@@ -7,14 +7,14 @@ Para refazer com a sua máquina, troque os números e rode: python3 scripts/gen_
 """
 from pathlib import Path
 
-GPU = "Intel Iris Xe (integrada) · 1280x720 · release"
+GPU = "Intel Iris Xe (integrated) · 1280x720 · release"
 CENARIOS = [
-    # (rótulo, FPS médio, RAM em MB)
-    ("Mundo pequeno (raio 3)", 1225, 141),
-    ("Mundo grande (raio 12)", 466, 169),
-    ("200 entidades", 418, 143),
-    ("Partículas em massa", 306, 170),
-    ("Tudo junto", 162, 169),
+    # (label, average FPS, RAM in MB)
+    ("Small world (radius 3)", 1225, 141),
+    ("Large world (radius 12)", 466, 169),
+    ("200 entities", 418, 143),
+    ("Mass particles", 306, 170),
+    ("Everything combined", 162, 169),
 ]
 
 OUT = Path(__file__).resolve().parent.parent / "docs"
@@ -39,7 +39,7 @@ def barras(nome, titulo, unidade, valores, cor, maximo):
         p.append(f"<rect x='{esq}' y='{y + 6}' width='{largura}' height='26' rx='6' fill='#161b22'/>")
         p.append(f"<rect x='{esq}' y='{y + 6}' width='{bw:.1f}' height='26' rx='6' fill='{cor}'/>")
         p.append(f"<text x='{esq + bw + 10:.1f}' y='{y + 24}' font-size='14' font-weight='700' fill='#e6edf3'>{v} {unidade}</text>")
-    p.append(f"<text x='24' y='{h - 16}' font-size='12' fill='{MUTED}'>Mundo de teste do próprio cliente (--test-world). Números da sua máquina vão variar.</text>")
+    p.append(f"<text x='24' y='{h - 16}' font-size='12' fill='{MUTED}'>Client's own test world (--test-world). Numbers on your machine will vary.</text>")
     p.append("</svg>")
     (OUT / nome).write_text("\n".join(p) + "\n")
 
@@ -47,19 +47,19 @@ def barras(nome, titulo, unidade, valores, cor, maximo):
 def arquitetura():
     w, h = 760, 320
     caixas = [
-        ("mc-protocol", "protocolo 47, NBT, slots", 24, 196),
-        ("mc-net", "conexão e criptografia", 24, 100),
-        ("mc-world", "chunks, blocos, luz, malhas", 272, 196),
+        ("mc-protocol", "protocol 47, NBT, slots", 24, 196),
+        ("mc-net", "connection and encryption", 24, 100),
+        ("mc-world", "chunks, blocks, light, meshes", 272, 196),
         ("mc-render", "wgpu/Vulkan, atlas, UI", 272, 100),
-        ("mc-client", "física, entidades, HUD", 520, 148),
+        ("mc-client", "physics, entities, HUD", 520, 148),
     ]
     p = [
         f"<svg xmlns='http://www.w3.org/2000/svg' width='{w}' height='{h}' viewBox='0 0 {w} {h}' {FONT}>",
         f"<rect width='{w}' height='{h}' rx='14' fill='#0d1117'/>",
         "<defs><marker id='s' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto'>"
         f"<path d='M0 0L10 5L0 10z' fill='{MUTED}'/></marker></defs>",
-        "<text x='24' y='36' font-size='20' font-weight='700' fill='#e6edf3'>Arquitetura</text>",
-        f"<text x='24' y='58' font-size='13' fill='{MUTED}'>Cinco crates; cada seta aponta de quem usa para quem é usado.</text>",
+        "<text x='24' y='36' font-size='20' font-weight='700' fill='#e6edf3'>Architecture</text>",
+        f"<text x='24' y='58' font-size='13' fill='{MUTED}'>Five crates; each arrow points from the crate that uses to the one it uses.</text>",
     ]
     retas = [(520, 168, 478, 130), (520, 188, 478, 226), (375, 160, 375, 196), (272, 226, 230, 226), (127, 160, 127, 196)]
     for x1, y1, x2, y2 in retas:
@@ -78,7 +78,7 @@ def arquitetura():
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    barras("fps.svg", "Quadros por segundo", "FPS", [(c[0], c[1]) for c in CENARIOS], "#f97316", 1300)
-    barras("ram.svg", "Memória usada (RAM)", "MB", [(c[0], c[2]) for c in CENARIOS], "#3fb950", 400)
+    barras("fps.svg", "Frames per second", "FPS", [(c[0], c[1]) for c in CENARIOS], "#f97316", 1300)
+    barras("ram.svg", "Memory used (RAM)", "MB", [(c[0], c[2]) for c in CENARIOS], "#3fb950", 400)
     arquitetura()
     print("docs/fps.svg, docs/ram.svg, docs/arquitetura.svg")

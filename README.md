@@ -1,110 +1,113 @@
+🇧🇷 Leia em português: [README.pt-BR.md](README.pt-BR.md)
+
 <div align="center">
 
-<img src="docs/logo.png" alt="Logo do Minecraft 1.8.9 Rust: uma mesa de trabalho em voxel" width="160">
+<img src="docs/logo.png" alt="Minecraft 1.8.9 Rust logo: a voxel crafting table" width="160">
 
 # Minecraft 1.8.9 Rust
 
-**Um cliente do Minecraft Java 1.8.9 reescrito do zero em Rust.**
-Para jogar em servidores 1.8 com o jogo vanilla de sempre, mas usando uma fração da memória.
+**A Minecraft Java 1.8.9 client rewritten from scratch in Rust.**
+Play on 1.8 servers with the same vanilla game, using a fraction of the memory.
 
 ![Rust](https://img.shields.io/badge/Rust-2021-f97316?logo=rust&logoColor=white)
-![Protocolo](https://img.shields.io/badge/protocolo-47%20(1.8.x)-3fb950)
-![Gráficos](https://img.shields.io/badge/gr%C3%A1ficos-wgpu%20%2F%20Vulkan-8957e5)
+![Protocol](https://img.shields.io/badge/protocol-47%20(1.8.x)-3fb950)
+![Graphics](https://img.shields.io/badge/graphics-wgpu%20%2F%20Vulkan-8957e5)
 ![RAM](https://img.shields.io/badge/RAM-~150%20MB-1f6feb)
-![Licença](https://img.shields.io/badge/licen%C3%A7a-GPL--3.0-blue)
+![License](https://img.shields.io/badge/license-GPL--3.0-blue)
 
-<img src="docs/tela-mundo.png" alt="Mundo do jogo com mobs, construções e a mão do jogador" width="820">
+<img src="docs/tela-mundo.png" alt="In-game world with mobs, buildings and the player's hand" width="820">
 
 </div>
 
 ---
 
-## Sumário
+## Table of contents
 
-- [O que é](#o-que-é)
-- [Desempenho](#desempenho)
+- [What it is](#what-it-is)
+- [Performance](#performance)
 - [Windows](#windows)
-- [Instalação](#instalação)
-- [Primeiro uso](#primeiro-uso)
-- [Conta](#conta)
-- [Opções gráficas do OptiFine](#opções-gráficas-do-optifine)
-- [Como funciona](#como-funciona)
-- [Estrutura do código](#estrutura-do-código)
-- [Testes](#testes)
-- [Licença](#licença)
-- [Aviso legal](#aviso-legal)
-- [English](#english)
+- [Installation](#installation)
+- [First run](#first-run)
+- [Account](#account)
+- [OptiFine graphics options](#optifine-graphics-options)
+- [How it works](#how-it-works)
+- [Code structure](#code-structure)
+- [Tests](#tests)
+- [License](#license)
+- [Legal notice](#legal-notice)
 
-## O que é
+## What it is
 
-O cliente é um port do jogo original: rede, login, mundo, física, renderização, HUD, inventários e menus foram traduzidos método por método do código do Minecraft 1.8.9, com os mesmos números. O objetivo é o comportamento do jogo vanilla com desempenho alto. Não há hacks nem mods de jogabilidade.
+The client is a port of the original game: networking, login, world, physics, rendering, HUD, inventories and menus were translated method by method from the Minecraft 1.8.9 code, with the same numbers. The goal is vanilla gameplay behavior with high performance. There are no hacks and no gameplay mods.
 
 | | |
 | --- | --- |
-| 🌐 **Multiplayer** | protocolo 47, compressão, criptografia, login online (Microsoft) ou offline |
-| 🧱 **Mundo** | chunks, luz, malhas com iluminação suave, água, lava, clima, céu, nuvens, borda do mundo |
-| 🐄 **Entidades** | jogadores com skin e capa, todos os mobs, itens, projéteis, armor stands, hologramas |
-| 🎒 **Interface** | HUD, chat com componentes, tab, placar, inventários, criativo, baús, fornos, encantamentos |
-| ⚙️ **Opções** | `options.txt` do jogo, pacotes de recursos e as opções gráficas do OptiFine |
+| 🌐 **Multiplayer** | protocol 47, compression, encryption, online (Microsoft) or offline login |
+| 🧱 **World** | chunks, lighting, smooth-lit meshes, water, lava, weather, sky, clouds, world border |
+| 🐄 **Entities** | players with skin and cape, all mobs, items, projectiles, armor stands, holograms |
+| 🎒 **Interface** | HUD, chat with components, tab list, scoreboard, inventories, creative, chests, furnaces, enchanting |
+| ⚙️ **Options** | the game's `options.txt`, resource packs and the OptiFine graphics options |
 
-<img src="docs/tela-inventario.png" alt="Inventário criativo com o painel de efeitos de poção" width="640">
+<img src="docs/tela-inventario.png" alt="Creative inventory with the potion effects panel" width="640">
 
-## Desempenho
+## Performance
 
-Medido no mundo de teste do próprio cliente (`--test-world`), em 1280x720, numa GPU **integrada** (Intel Iris Xe).
+Measured in the client's own test world (`--test-world`), at 1280x720, on an **integrated** GPU (Intel Iris Xe).
 
-<img src="docs/fps.svg" alt="Gráfico de FPS por cenário" width="760">
+<img src="docs/fps.svg" alt="FPS chart by scenario" width="760">
 
-<img src="docs/ram.svg" alt="Gráfico de memória usada por cenário" width="760">
+<img src="docs/ram.svg" alt="Memory usage chart by scenario" width="760">
 
-| Cenário | FPS | Tempo por quadro | RAM |
+| Scenario | FPS | Frame time | RAM |
 | --- | ---: | ---: | ---: |
-| Mundo pequeno (raio 3) | 1225 | 0,8 ms | 141 MB |
-| Mundo grande (raio 12) | 466 | 2,1 ms | 169 MB |
-| 200 entidades | 418 | 2,4 ms | 143 MB |
-| Partículas em massa | 306 | 3,3 ms | 170 MB |
-| Tudo junto | 162 | 6,2 ms | 169 MB |
+| Small world (radius 3) | 1225 | 0.8 ms | 141 MB |
+| Large world (radius 12) | 466 | 2.1 ms | 169 MB |
+| 200 entities | 418 | 2.4 ms | 143 MB |
+| Mass particles | 306 | 3.3 ms | 170 MB |
+| Everything combined | 162 | 6.2 ms | 169 MB |
 
-De onde vem o desempenho:
+Where the performance comes from:
 
-- **Sem JVM nem coletor de lixo:** a memória fica estável, sem os travamentos de GC.
-- **Terreno em draw indirect:** cada camada de blocos sai numa chamada só, com culling por seção.
-- **Partículas por instância:** uma instância por partícula, com o quadrado montado no shader.
-- **Tick paralelo:** entidades e partículas atualizam em várias threads quando são muitas, na mesma ordem do jogo.
-- **Lote único por quadro:** entidades, textos e GUI sobem para a GPU num upload só.
+- **No JVM and no garbage collector:** memory stays stable, with no GC stutter.
+- **Indirect-draw terrain:** each block layer is drawn in a single call, with per-section culling.
+- **Instanced particles:** one instance per particle, with the quad built in the shader.
+- **Parallel tick:** entities and particles update across several threads when there are many, in the same order as the game.
+- **Single batch per frame:** entities, text and GUI go to the GPU in one upload.
 
-Para medir na sua máquina:
+To measure on your machine:
 
 ```bash
 MINE_RS_STATS=1 target/release/mc-client --test-world --offline
 ```
 
-Os gráficos são gerados por [`scripts/gen_docs_graficos.py`](scripts/gen_docs_graficos.py); troque os números e rode de novo.
+The charts are generated by [`scripts/gen_docs_graficos.py`](scripts/gen_docs_graficos.py); change the numbers and run it again.
 
 ## Windows
 
-1. Baixe o instalador: **[Minecraft-1.8.9-Rust-Instalador.exe](https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases/latest/download/Minecraft-1.8.9-Rust-Instalador.exe)**.
-2. Dê dois cliques nele. Não precisa de administrador; o jogo vai para `%LOCALAPPDATA%\Minecraft 1.8.9 Rust`.
-3. Abra pelo atalho **Minecraft 1.8.9 Rust** na Área de Trabalho ou no Menu Iniciar.
+1. Download the installer: **[Minecraft-1.8.9-Rust-Instalador.exe](https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases/latest/download/Minecraft-1.8.9-Rust-Instalador.exe)**.
+2. Double-click it. No administrator rights needed; the game goes to `%LOCALAPPDATA%\Minecraft 1.8.9 Rust`.
+3. Open it from the **Minecraft 1.8.9 Rust** shortcut on the Desktop or in the Start menu.
 
-Na primeira vez, uma janela preta mostra o download dos arquivos do jogo direto da Mojang (alguns minutos, só uma vez) e some sozinha. Para remover, use **Configurações → Aplicativos** (ou "Adicionar ou remover programas").
+The first time, a black window shows the game files downloading straight from Mojang (a few minutes, only once) and closes by itself. To uninstall, use **Settings → Apps** (or "Add or remove programs").
 
-Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações → Executar assim mesmo**: o instalador não tem assinatura digital paga.
+If Windows shows "Windows protected your PC", click **More info → Run anyway**: the installer does not have a paid digital signature.
 
-| Pasta | Conteúdo |
+**Updating:** there is no auto-update. Close the game and run the newest installer over the old one; it replaces the game and keeps your settings, account and downloads (if the game is still open, the installer asks you to close it). Press **F3** in-game to see the installed version (`Rust: mine-rs 0.1.x`). The Windows and Linux builds come from the same code, so each release carries every fix.
+
+| Folder | Contents |
 | --- | --- |
-| `%APPDATA%\mine-rs` | `options.txt`, `servers.dat`, conta |
-| `%LOCALAPPDATA%\mine-rs` | jar, sons, cache de skins e terreno guardado |
+| `%APPDATA%\mine-rs` | `options.txt`, `servers.dat`, account |
+| `%LOCALAPPDATA%\mine-rs` | jar, sounds, skin cache and saved terrain |
 
-Se você já tem o Minecraft 1.8.9 no launcher oficial (`%APPDATA%\.minecraft`) ou no Prism Launcher, o jogo usa esses arquivos e não baixa nada. Para gerar o instalador a partir do código (num Linux com `mingw-w64` e `nsis`): `scripts/build-windows.sh`.
+If you already have Minecraft 1.8.9 in the official launcher (`%APPDATA%\.minecraft`) or in Prism Launcher, the game uses those files and downloads nothing. To build the installer from source (on Linux with `mingw-w64` and `nsis`): `scripts/build-windows.sh`.
 
-## Instalação
+## Installation
 
-O cliente é testado no **Linux**; no Windows, use o [instalador](#windows). macOS ainda não foi testado.
+The client is tested on **Linux**; on Windows, use the [installer](#windows). macOS has not been tested yet.
 
-### 1. Dependências
+### 1. Dependencies
 
-Precisa de uma placa de vídeo com **Vulkan** e do **Rust 1.88** ou mais novo (é a versão mínima das crates do `Cargo.lock`).
+You need a graphics card with **Vulkan** and **Rust 1.88** or newer (the minimum version required by the crates in `Cargo.lock`).
 
 ```bash
 # Debian / Ubuntu
@@ -114,13 +117,13 @@ sudo apt install build-essential pkg-config libvulkan1 mesa-vulkan-drivers libxk
 sudo pacman -S base-devel vulkan-icd-loader libxkbcommon-x11
 ```
 
-Instale o Rust pelo [rustup](https://rustup.rs):
+Install Rust with [rustup](https://rustup.rs):
 
 ```bash
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
 
-### 2. Compilar
+### 2. Build
 
 ```bash
 git clone https://github.com/lzofseven/Minecraft-1.8.9-Rust.git
@@ -128,120 +131,106 @@ cd Minecraft-1.8.9-Rust
 cargo build --release -p mc-client
 ```
 
-O binário fica em `target/release/mc-client`. A primeira compilação leva alguns minutos.
+The binary ends up at `target/release/mc-client`. The first build takes a few minutes.
 
-### 3. Instalar (opcional)
+### 3. Install (optional)
 
 ```bash
 install -Dm755 target/release/mc-client ~/.local/bin/minecraft-rust
 ```
 
-Depois é só rodar `minecraft-rust`.
+Then just run `minecraft-rust`.
 
-## Primeiro uso
+## First run
 
 ```bash
-target/release/mc-client                    # abre o menu
-target/release/mc-client mc.exemplo.com     # entra direto num servidor
+target/release/mc-client                    # opens the menu
+target/release/mc-client mc.exemplo.com     # joins a server directly
 ```
 
-O jogo **não distribui nada da Mojang**. Na primeira vez ele procura o Minecraft 1.8.9 que você já tem:
+The game **distributes nothing from Mojang**. On first run it looks for the Minecraft 1.8.9 you already have:
 
-1. `~/.minecraft/versions/1.8.9/1.8.9.jar` (launcher oficial)
-2. a cópia do Prism Launcher
-3. sem nenhum dos dois, baixa o jar e os sons dos servidores oficiais da Mojang para `~/.local/share/mine-rs`, conferindo o SHA-1 de cada arquivo
+1. `~/.minecraft/versions/1.8.9/1.8.9.jar` (official launcher)
+2. the Prism Launcher copy
+3. if neither exists, it downloads the jar and sounds from Mojang's official servers to `~/.local/share/mine-rs`, checking the SHA-1 of each file
 
-| Pasta | Conteúdo |
+| Folder | Contents |
 | --- | --- |
-| `~/.config/mine-rs` | `options.txt`, `servers.dat`, conta, `optionsof.txt` |
-| `~/.local/share/mine-rs` | jar e assets baixados |
+| `~/.config/mine-rs` | `options.txt`, `servers.dat`, account, `optionsof.txt` |
+| `~/.local/share/mine-rs` | downloaded jar and assets |
 
-`MINE_RS_CONFIG` troca a pasta de configuração.
+`MINE_RS_CONFIG` changes the configuration folder.
 
-## Conta
+## Account
 
-Sem conta salva, o jogo abre a tela **Conta** (também no botão "Conta" do menu principal):
+With no saved account, the game opens the **Account** screen (also available from the "Conta" button on the main menu):
 
-- **Entrar com Microsoft:** o jogo mostra um link e um código. Abra o link, digite o código e aprove. A conta fica salva em `~/.config/mine-rs/conta.json`, que só o seu usuário lê, e o token é renovado sozinho.
-- **Jogar offline:** escolha um nick com 3 a 16 letras, números ou `_`.
+- **Sign in with Microsoft:** the game shows a link and a code. Open the link, enter the code and approve. The account is saved in `~/.config/mine-rs/conta.json`, readable only by your user, and the token renews itself.
+- **Play offline:** pick a nick with 3 to 16 letters, digits or `_`.
 
-Não precisa configurar nada: o app do projeto ("Rust 1.8.9 Client") já vem no jogo, e é o nome dele que aparece na tela de login da Microsoft. Quem preferir usar um app próprio do Azure pode trocar pelo Client ID dele com a variável `MINE_RS_MS_CLIENT_ID` ou o arquivo `~/.config/mine-rs/microsoft-client-id`.
+Nothing to configure: the project's app ("Rust 1.8.9 Client") ships with the game, and its name is what appears on the Microsoft login screen. If you prefer your own Azure app, you can swap in its Client ID with the `MINE_RS_MS_CLIENT_ID` variable or the `~/.config/mine-rs/microsoft-client-id` file.
 
-| Opção | O que faz |
+| Option | What it does |
 | --- | --- |
-| `--offline --name NICK` | joga offline com o nick |
-| `--session auth.json` | usa a sessão de um launcher (JSON com `name`, `uuid` e `access_token`) |
-| `--jar minecraft-1.8.9.jar` | usa outro jar do jogo |
-| `--test-world --offline` | abre o mundo de teste, sem servidor |
+| `--offline --name NICK` | plays offline with that nick |
+| `--session auth.json` | uses a launcher session (JSON with `name`, `uuid` and `access_token`) |
+| `--jar minecraft-1.8.9.jar` | uses a different game jar |
+| `--test-world --offline` | opens the test world, no server |
 
-## Opções gráficas do OptiFine
+## OptiFine graphics options
 
-Se existir `~/.config/mine-rs/optionsof.txt` (o mesmo formato do OptiFine), o jogo lê:
+If `~/.config/mine-rs/optionsof.txt` exists (same format as OptiFine), the game reads:
 
-| Opção | Valor | Efeito |
+| Option | Value | Effect |
 | --- | --- | --- |
-| `ofFogType` | `3` | sem névoa de distância |
-| `ofSky`, `ofStars`, `ofSunMoon` | `false` | sem céu, estrelas ou sol e lua |
-| `ofClouds` | `3` | sem nuvens |
-| `ofRain` | `3` | sem chuva |
-| `ofWeather` | `false` | sem chuva nem trovão |
-| `ofDynamicFov` | `false` | o FOV não muda com corrida e arco |
-| `ofAnimatedWater`, `ofAnimatedLava` | `2` | texturas paradas |
-| `ofAnimatedFire` | `false` | fogo parado |
-| `ofVignette` | `1` ou `2` | vinheta desligada ou ligada |
+| `ofFogType` | `3` | no distance fog |
+| `ofSky`, `ofStars`, `ofSunMoon` | `false` | no sky, stars, or sun and moon |
+| `ofClouds` | `3` | no clouds |
+| `ofRain` | `3` | no rain |
+| `ofWeather` | `false` | no rain or thunder |
+| `ofDynamicFov` | `false` | FOV does not change with sprinting and bow |
+| `ofAnimatedWater`, `ofAnimatedLava` | `2` | static textures |
+| `ofAnimatedFire` | `false` | static fire |
+| `ofVignette` | `1` ou `2` | vignette off or on |
 
-## Como funciona
+## How it works
 
-**Nada é recriado à mão.** Tudo o que o jogo tem como dado (modelos de bloco e item, texturas, sons, traduções, fonte) é lido do jar original em tempo de execução. Já o que na 1.8 só existe como código (modelos de mob, colisões, dureza, receitas, layouts das telas) é portado com os números exatos ou gerado pelos scripts em [`scripts/`](scripts), a partir de uma cópia local do código descompilado. Essa cópia fica em `.local/` e não vai para o repositório.
+**Nothing is recreated by hand.** Everything the game has as data (block and item models, textures, sounds, translations, font) is read from the original jar at runtime. What exists in 1.8 only as code (mob models, collisions, hardness, recipes, screen layouts) is ported with the exact numbers or generated by the scripts in [`scripts/`](scripts), from a local copy of the decompiled code. That copy lives in `.local/` and is not committed to the repository.
 
 | | |
 | --- | --- |
-| <img src="docs-ceu/meiodia.png" alt="Céu ao meio-dia" width="380"> | <img src="docs-ceu/por_do_sol.png" alt="Pôr do sol" width="380"> |
-| <img src="docs-ceu/noite.png" alt="Céu à noite" width="380"> | <img src="docs-ceu/nuvens_baixo.png" alt="Nuvens vistas de baixo" width="380"> |
+| <img src="docs-ceu/meiodia.png" alt="Sky at noon" width="380"> | <img src="docs-ceu/por_do_sol.png" alt="Sunset" width="380"> |
+| <img src="docs-ceu/noite.png" alt="Sky at night" width="380"> | <img src="docs-ceu/nuvens_baixo.png" alt="Clouds seen from below" width="380"> |
 
-O céu, a névoa, as nuvens e o mapa de luz foram conferidos contra o jogo original com as tabelas de `mc-render/src/sky_golden.txt`.
+The sky, fog, clouds and light map were checked against the original game using the tables in `mc-render/src/sky_golden.txt`.
 
-## Estrutura do código
+## Code structure
 
-<img src="docs/arquitetura.svg" alt="Diagrama das crates do projeto" width="760">
+<img src="docs/arquitetura.svg" alt="Diagram of the project crates" width="760">
 
-| Crate | Conteúdo |
+| Crate | Contents |
 | --- | --- |
-| [`mc-protocol`](mc-protocol) | protocolo 47 (1.8): pacotes, NBT, slots |
-| [`mc-net`](mc-net) | conexão, compressão e criptografia |
-| [`mc-world`](mc-world) | chunks, blocos, luz e malhas |
-| [`mc-render`](mc-render) | renderizador wgpu: terreno, entidades, partículas, atlas, UI |
-| [`mc-client`](mc-client) | o jogo: física, entidades, HUD, inventários, menus, som |
-| [`scripts`](scripts) | geradores das tabelas a partir do código do jogo descompilado |
+| [`mc-protocol`](mc-protocol) | protocol 47 (1.8): packets, NBT, slots |
+| [`mc-net`](mc-net) | connection, compression and encryption |
+| [`mc-world`](mc-world) | chunks, blocks, light and meshes |
+| [`mc-render`](mc-render) | wgpu renderer: terrain, entities, particles, atlas, UI |
+| [`mc-client`](mc-client) | the game: physics, entities, HUD, inventories, menus, sound |
+| [`scripts`](scripts) | table generators built from the decompiled game code |
 
-As notas do port estão em [`PORT.md`](PORT.md).
+The port notes are in [`PORT.md`](PORT.md).
 
-## Testes
+## Tests
 
 ```bash
 cargo test --release
 ```
 
-São mais de 350 testes: protocolo, física, iluminação, malhas, céu, chat, inventários, receitas e renderização das entidades, quase todos comparando com valores tirados do jogo original.
+There are over 350 tests: protocol, physics, lighting, meshes, sky, chat, inventories, recipes and entity rendering, almost all compared against values taken from the original game.
 
-## Licença
+## License
 
-Código sob a [GPL-3.0](LICENSE): use, estude, modifique e distribua à vontade. Quem distribuir uma versão modificada precisa publicar o código dela sob a mesma licença.
+Code under the [GPL-3.0](LICENSE): use, study, modify and distribute freely. Anyone who distributes a modified version must publish its code under the same license.
 
-## Aviso legal
+## Legal notice
 
-Projeto independente, **sem ligação com a Mojang ou a Microsoft**. Minecraft é marca da Mojang AB. O repositório não contém nenhum arquivo do jogo: texturas, sons e modelos são lidos da sua própria cópia do Minecraft 1.8.9.
-
----
-
-## English
-
-**Minecraft 1.8.9 Rust** is a Minecraft Java Edition 1.8.9 client rewritten from scratch in Rust. It is a method-by-method port of the original game: networking (protocol 47), Microsoft login, world, physics, wgpu/Vulkan rendering, HUD, inventories and menus. It runs at about **150 MB of RAM** and reaches **400+ FPS** on an integrated GPU (see [Desempenho](#desempenho)). No game files are distributed: textures, sounds and models are loaded from your own 1.8.9 jar, which it finds in your launcher or downloads from Mojang's official servers.
-
-```bash
-cargo build --release -p mc-client
-target/release/mc-client            # menu
-target/release/mc-client host:port  # join a server
-```
-
-Tested on Linux with Vulkan. On Windows, download the [one-click installer](https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases/latest/download/Minecraft-1.8.9-Rust-Instalador.exe). Licensed under [GPL-3.0](LICENSE). Not affiliated with Mojang or Microsoft.
+Independent project, **not affiliated with Mojang or Microsoft**. Minecraft is a trademark of Mojang AB. The repository contains no game files: textures, sounds and models are read from your own copy of Minecraft 1.8.9.

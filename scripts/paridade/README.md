@@ -1,65 +1,67 @@
-# Paridade visual mine-rs x Minecraft 1.8.9 vanilla
+🇧🇷 Leia em português: [README.pt-BR.md](README.pt-BR.md)
 
-Harness que tira prints iguais do cliente Java 1.8.9 vanilla e do mine-rs, na mesma pose,
-no mesmo servidor local, e une os dois lado a lado. Serve para achar diferenças visuais.
+# Visual parity: mine-rs vs vanilla Minecraft 1.8.9
 
-## O que sobe
+A harness that takes matching screenshots of the vanilla Java 1.8.9 client and of mine-rs, in the same pose,
+on the same local server, and joins the two side by side. Use it to find visual differences.
 
-- **Servidor:** `minecraft_server.1.8.9.jar` oficial em `~/mine-rs-servidor-teste` (ou `PARIDADE_SERVIDOR`)
-  (offline, 127.0.0.1:25577, `level-seed=1`, sem mobs naturais, `doDaylightCycle` desligado).
-  O console recebe comandos por um FIFO (`server.stdin`).
-- **Cliente Java:** `minecraft-1.8.9-client.jar` vanilla do PrismLauncher, classe
-  `net.minecraft.client.main.Main`, sem mods, no display `:124`. Jogo em `/tmp/paridade-java`.
-- **mine-rs:** `target/release/mc-client`, no display `:125`, `--offline`, nome `Teste2`.
-  Configuração em `/tmp/paridade-rs` (`MINE_RS_CONFIG`).
-- Os dois usam o mesmo `options.txt`: render distance 8, GUI scale 2, gráficos fancy,
-  sem resource packs, idioma en_US, FOV 70.
-- Jogadores: Java = `Teste`, mine-rs = `Teste2`.
+## What gets started
 
-Só 127.0.0.1 e só os displays `:124` e `:125`. Nunca `:0`. Nenhuma conta Microsoft é usada.
+- **Server:** official `minecraft_server.1.8.9.jar` in `~/mine-rs-servidor-teste` (or `PARIDADE_SERVIDOR`)
+  (offline, 127.0.0.1:25577, `level-seed=1`, no natural mobs, `doDaylightCycle` off).
+  The console receives commands through a FIFO (`server.stdin`).
+- **Java client:** vanilla `minecraft-1.8.9-client.jar` from PrismLauncher, class
+  `net.minecraft.client.main.Main`, no mods, on display `:124`. Game directory `/tmp/paridade-java`.
+- **mine-rs:** `target/release/mc-client`, on display `:125`, `--offline`, name `Teste2`.
+  Configuration in `/tmp/paridade-rs` (`MINE_RS_CONFIG`).
+- Both use the same `options.txt`: render distance 8, GUI scale 2, fancy graphics,
+  no resource packs, en_US language, FOV 70.
+- Players: Java = `Teste`, mine-rs = `Teste2`.
 
-## Pré-requisitos
+Only 127.0.0.1 and only displays `:124` and `:125`. Never `:0`. No Microsoft account is used.
 
-- Java 8 do PrismLauncher (`~/.local/share/PrismLauncher/java/jre-legacy`), jar do 1.8.9 e
-  bibliotecas em `~/.local/share/PrismLauncher/libraries`.
+## Prerequisites
+
+- Java 8 from PrismLauncher (`~/.local/share/PrismLauncher/java/jre-legacy`), the 1.8.9 jar and
+  libraries in `~/.local/share/PrismLauncher/libraries`.
 - `Xvfb`, `xdotool`, `xwd`, `ffmpeg`, `python3`, `timeout`.
-- Build do mine-rs: `cargo build --release -p mc-client`.
+- mine-rs build: `cargo build --release -p mc-client`.
 
-## Como rodar
+## How to run
 
 ```sh
-scripts/paridade/paridade.sh tudo                    # servidor + mundo + clientes + todas as cenas
-scripts/paridade/paridade.sh cenas 05_blocos 08_f3   # só algumas cenas
-scripts/paridade/paridade.sh parar                   # derruba clientes e servidor
+scripts/paridade/paridade.sh tudo                    # server + world + clients + all scenes
+scripts/paridade/paridade.sh cenas 05_blocos 08_f3   # only some scenes
+scripts/paridade/paridade.sh parar                   # stops clients and server
 ```
 
-Outros comandos: `servidor`, `preparar` (refaz o mundo de teste), `clientes`, `spawn`.
-Variáveis úteis: `PARIDADE_SERVIDOR`, `PARIDADE_RS_BIN`, `PARIDADE_SAIDA`, `PARIDADE_ESPERA`.
+Other commands: `servidor`, `preparar` (rebuilds the test world), `clientes`, `spawn`.
+Useful variables: `PARIDADE_SERVIDOR`, `PARIDADE_RS_BIN`, `PARIDADE_SAIDA`, `PARIDADE_ESPERA`.
 
-Saídas:
-- `~/mine-rs-prints/paridade/NN_nome.png` (ou `PARIDADE_SAIDA`): Java à esquerda, mine-rs à direita.
-- `/tmp/paridade-logs/brutas/`: os dois prints separados.
-- `/tmp/paridade-logs/`: logs do servidor e dos clientes.
+Outputs:
+- `~/mine-rs-prints/paridade/NN_nome.png` (or `PARIDADE_SAIDA`): Java on the left, mine-rs on the right.
+- `/tmp/paridade-logs/brutas/`: the two screenshots, separate.
+- `/tmp/paridade-logs/`: server and client logs.
 
-## Como cada cena funciona
+## How each scene works
 
-Cada cena fica em `cenas.sh` como `cena_NN_nome`, com a pose `x y z yaw pitch` (igual para os dois),
-comandos de console (hora, clima, entidades), teclas a apertar e teclas para desfazer.
-`SPAWN` vira o ponto de entrada lido do log do servidor.
+Each scene lives in `cenas.sh` as `cena_NN_nome`, with the pose `x y z yaw pitch` (the same for both),
+console commands (time, weather, entities), keys to press and keys to undo them.
+`SPAWN` becomes the entry point read from the server log.
 
-Para não ter os dois jogadores na tela um do outro, e sem mexer nos chunks:
-1. os dois vão para espectador, 40 blocos acima da pose (`PARQUE_CENA`);
-2. espera `PARIDADE_ESPERA` segundos para os chunks carregarem;
-3. cada cliente desce para a pose, espera 3 s, aperta as teclas, tira o print e volta ao parque.
+To keep the two players off each other's screens, without touching the chunks:
+1. both go to spectator mode, 40 blocks above the pose (`PARQUE_CENA`);
+2. it waits `PARIDADE_ESPERA` seconds for the chunks to load;
+3. each client descends to the pose, waits 3 s, presses the keys, takes the screenshot and returns to the park.
 
-Para o Java, ao focar a janela, o harness move o mouse para o centro antes do print.
-Sem isso o 1.8.9 pode abrir o menu de pausa (perda de foco).
+For Java, when focusing the window, the harness moves the mouse to the center before the screenshot.
+Without that, 1.8.9 may open the pause menu (focus loss).
 
-## Limitações conhecidas
+## Known limitations
 
-- **Bug do mine-rs:** ao teleportar para chunks ainda não carregados, o cliente pode abortar
-  com `fs_overlay ... expects a BindGroup` (mira desenhada sem bind group 0). O harness evita
-  isso com o parque acima da pose. A correção está sendo feita no master.
-- Itens giram e flutuam pela idade do item; mobs e fogo animam. Diferenças de frame nesses
-  elementos não são diferença de render.
-- O F3 mostra FPS, memória e tempo de frame: sempre diferente.
+- **mine-rs bug:** when teleporting to chunks that are not loaded yet, the client may abort
+  with `fs_overlay ... expects a BindGroup` (crosshair drawn without bind group 0). The harness avoids
+  this with the park above the pose. The fix is being made on master.
+- Items spin and bob according to the item's age; mobs and fire animate. Frame differences in these
+  elements are not render differences.
+- F3 shows FPS, memory and frame time: always different.
