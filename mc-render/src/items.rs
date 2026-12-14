@@ -466,7 +466,8 @@ mod tests {
     #[test]
     fn folha_de_icones() {
         let Some(out) = std::env::var_os("MINE_RS_FOLHA") else { return };
-        let jar_path = dirs_jar();
+        let Some(jar_path) = crate::resources::prism_dir() else { return };
+        let jar_path = jar_path.join("libraries/com/mojang/minecraft/1.8.9/minecraft-1.8.9-client.jar");
         let Ok(mut jar) = Jar::open(&jar_path) else { return };
         let mut icons = ItemIcons::default();
         let list: &[(i16, i16, u32)] = &[
@@ -486,10 +487,5 @@ mod tests {
             }
         }
         sheet.save(out).unwrap();
-    }
-
-    fn dirs_jar() -> std::path::PathBuf {
-        let home = std::env::var("HOME").unwrap_or_default();
-        format!("{home}/.local/share/PrismLauncher/libraries/com/mojang/minecraft/1.8.9/minecraft-1.8.9-client.jar").into()
     }
 }

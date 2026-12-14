@@ -1095,8 +1095,9 @@ key_key.sprint:33\nkey_key.hotbar.8:-96\nkey_of.key.zoom:0\nsoundCategory_master
 
     #[test]
     fn real_options_round_trip() {
-        let home = std::env::var("HOME").unwrap_or_default();
-        let Ok(text) = std::fs::read_to_string(format!("{home}/.minecraft/options.txt")) else { return };
+        // `~/.minecraft` no Linux, `%APPDATA%\.minecraft` no Windows.
+        let Some(dir) = mc_render::resources::minecraft_dir() else { return };
+        let Ok(text) = std::fs::read_to_string(dir.join("options.txt")) else { return };
         let mut a = Settings::default();
         a.parse(&text);
         let mut b = Settings::default();

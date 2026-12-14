@@ -1286,10 +1286,19 @@ pub(crate) mod jar_tests {
     use super::*;
     use std::io::Read;
 
-    /// Jar do jogo instalado pelo Prism (os testes que dependem dele são pulados sem ele).
+    /// Jar do jogo instalado pelo Prism (os testes que dependem dele são pulados sem ele): `~/.local/share/PrismLauncher`
+    /// no Linux e `%APPDATA%\PrismLauncher` no Windows, as mesmas pastas de `mc_render::resources::prism_dir`.
+    pub fn jar_path() -> Option<std::path::PathBuf> {
+        let prism = if cfg!(windows) {
+            std::path::PathBuf::from(std::env::var_os("APPDATA").filter(|v| !v.is_empty())?).join("PrismLauncher")
+        } else {
+            std::path::PathBuf::from(std::env::var_os("HOME").filter(|v| !v.is_empty())?).join(".local/share/PrismLauncher")
+        };
+        Some(prism.join("libraries/com/mojang/minecraft/1.8.9/minecraft-1.8.9-client.jar"))
+    }
+
     pub fn jar_loader() -> Option<impl FnMut(&str) -> Option<Vec<u8>>> {
-        let home = std::env::var("HOME").ok()?;
-        let path = format!("{home}/.local/share/PrismLauncher/libraries/com/mojang/minecraft/1.8.9/minecraft-1.8.9-client.jar");
+        let path = jar_path()?;
         let mut zip = zip::ZipArchive::new(std::fs::File::open(path).ok()?).ok()?;
         Some(move |p: &str| {
             let mut f = zip.by_name(p).ok()?;

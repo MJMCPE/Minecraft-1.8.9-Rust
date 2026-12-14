@@ -1,12 +1,15 @@
 //! Captura do mouse no jogo (`MouseHelper.grabMouseCursor` do 1.8.9).
 //!
 //! O LWJGL prende o cursor e o devolve ao centro da janela; os cliques chegam sempre, onde quer que o mouse "ande".
-//! O winit não trava o cursor no X11 nem no Windows (`CursorGrabMode::Locked` não existe lá): sobra o `Confined`,
-//! em que o cursor escondido continua andando pela janela. No X11, um clique com o cursor escondido em cima de outra
-//! janela (a faixa de uma dock que se esconde, um painel, um aviso) é entregue pelo servidor X como evento "core" da
-//! captura, que o winit não lê: o aperto ou a soltura some. Olhando para baixo o cursor escondido para na borda de
-//! baixo, onde ficam as docks: a fireball no chão não saía, o bloco falhava e o ataque ficava "preso" (a soltura
-//! perdida). Duas proteções, as duas como o GLFW faz no modo de cursor desativado:
+//! O winit não trava o cursor no X11 (`CursorGrabMode::Locked` não existe lá): sobra o `Confined`, em que o cursor
+//! escondido continua andando pela janela. No Windows o `Locked` existe (um `ClipCursor` de 1 px, que o `set_grab`
+//! põe no centro) e nenhuma das duas proteções abaixo entra; se ele falhar, o `Confined` cai na volta ao centro.
+//!
+//! No X11, um clique com o cursor escondido em cima de outra janela (a faixa de uma dock que se esconde, um painel,
+//! um aviso) é entregue pelo servidor X como evento "core" da captura, que o winit não lê: o aperto ou a soltura
+//! some. Olhando para baixo o cursor escondido para na borda de baixo, onde ficam as docks: a fireball no chão não
+//! saía, o bloco falhava e o ataque ficava "preso" (a soltura perdida).
+//! Duas proteções, as duas como o GLFW faz no modo de cursor desativado:
 //!
 //! - [`fora_do_miolo`]: sem trava de verdade, o cursor volta ao centro antes de chegar perto de qualquer borda;
 //! - [`Captura::botao_cru`]: no X11, com o mouse capturado, os botões vêm do dispositivo (XInput2 cru), que não

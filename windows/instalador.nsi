@@ -9,7 +9,7 @@ Target amd64-unicode
 !define NOME "Minecraft 1.8.9 Rust"
 !define CHAVE "Software\Microsoft\Windows\CurrentVersion\Uninstall\MineRs189"
 !ifndef VERSAO
-  !define VERSAO "0.1.5"
+  !define VERSAO "0.1.6"
 !endif
 
 Name "${NOME}"
@@ -42,6 +42,16 @@ VIAddVersionKey /LANG=${LANG_PORTUGUESEBR} "LegalCopyright" "GPL-3.0"
 Section "Jogo"
   SetShellVarContext current
   SetOutPath "$INSTDIR"
+  ; Atualização com o jogo aberto: o Windows não deixa sobrescrever um .exe em uso, e o "Ignorar" do erro do
+  ; NSIS deixava a versão antiga instalada. Pede para fechar o jogo antes de copiar.
+  IfFileExists "$INSTDIR\mine-rs.exe" 0 copiar
+  tentar:
+    ClearErrors
+    Delete "$INSTDIR\mine-rs.exe"
+    IfErrors 0 copiar
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "O ${NOME} está aberto. Feche o jogo e clique em Repetir para atualizar." /SD IDCANCEL IDRETRY tentar
+    Abort "O jogo continua aberto: a atualização foi cancelada e a versão anterior ficou instalada."
+  copiar:
   File "/oname=mine-rs.exe" "${EXE}"
   File "icone.ico"
   WriteUninstaller "$INSTDIR\desinstalar.exe"

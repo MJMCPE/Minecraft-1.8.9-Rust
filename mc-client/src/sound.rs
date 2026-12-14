@@ -860,8 +860,8 @@ mod tests {
     #[test]
     #[ignore = "precisa dos assets da 1.8 instalados (Prism Launcher ou MINE_RS_ASSETS)"]
     fn real_assets() {
-        let home = std::env::var("HOME").unwrap_or_default();
-        let mut jar = Jar::open(std::path::Path::new(&format!("{home}/.local/share/PrismLauncher/libraries/com/mojang/minecraft/1.8.9/minecraft-1.8.9-client.jar"))).expect("jar");
+        let path = crate::setup::launcher_jars().into_iter().find(|p| p.is_file()).expect("jar da 1.8.9 (launcher oficial ou Prism)");
+        let mut jar = Jar::open(&path).expect("jar");
         let a = SoundAssets::load(&mut jar).expect("assets");
         assert!(a.events.len() > 200, "{} eventos", a.events.len());
         for ev in ["random.click", "dig.stone", "step.grass", "mob.villager.idle", "note.harp", "gui.button.press"] {

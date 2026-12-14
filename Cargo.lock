@@ -1442,7 +1442,7 @@ dependencies = [
 
 [[package]]
 name = "mc-client"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "ab_glyph",
  "flate2",
@@ -1469,7 +1469,7 @@ dependencies = [
 
 [[package]]
 name = "mc-net"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "aes",
  "cfb8",
@@ -1482,14 +1482,14 @@ dependencies = [
 
 [[package]]
 name = "mc-protocol"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "mc-render"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "bytemuck",
  "glam",
@@ -1503,7 +1503,7 @@ dependencies = [
 
 [[package]]
 name = "mc-world"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "bytemuck",
  "image",
