@@ -9,7 +9,7 @@ Target amd64-unicode
 !define NOME "Minecraft 1.8.9 Rust"
 !define CHAVE "Software\Microsoft\Windows\CurrentVersion\Uninstall\MineRs189"
 !ifndef VERSAO
-  !define VERSAO "0.1.6"
+  !define VERSAO "0.1.7"
 !endif
 
 Name "${NOME}"

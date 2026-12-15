@@ -6,7 +6,7 @@ default-members = ["mc-protocol", "mc-net", "mc-world", "mc-render", "mc-client"
 
 [workspace.package]
 edition = "2021"
-version = "0.1.6"
+version = "0.1.7"
 rust-version = "1.88"
 
 [workspace.dependencies]
