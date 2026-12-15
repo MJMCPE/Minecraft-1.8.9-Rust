@@ -480,6 +480,8 @@ struct SkyKey {
 struct Part {
     v: crate::arena::Slice,
     i: crate::arena::Slice,
+    /// Grupos por direção das faces (`mc_world::faces`): o desenho pula os de costas para o olho.
+    faces: Option<mc_world::faces::Faces>,
 }
 
 /// Camadas da seção: SOLID, CUTOUT_MIPPED, CUTOUT e TRANSLUCENT.
@@ -493,6 +495,15 @@ struct SectionGpu {
 /// `DrawIndexedIndirectArgs`: contagem, instâncias, primeiro índice, vértice base, primeira instância.
 fn draw_args(p: &Part) -> [u32; 5] {
     [p.i.len, 1, p.i.start, p.v.start, 0]
+}
+
+/// Os desenhos de uma parte só com os grupos de faces que podem estar de frente para `olho` (o
+/// `ModelQuadFacing` do Sodium); sem grupos ou sem olho, a parte inteira.
+fn draw_args_olho(p: &Part, olho: Option<[f32; 3]>, out: &mut Vec<[u32; 5]>) {
+    match (&p.faces, olho) {
+        (Some(f), Some(olho)) => f.faixas(olho, |a, n| out.push([n, 1, p.i.start + a, p.v.start, 0])),
+        _ => out.push(draw_args(p)),
+    }
 }
 
 /// Intervalo de uma geometria do quadro dentro do lote: índices a partir de `first`, vértices somados a `base`.
@@ -1466,6 +1477,9 @@ impl Renderer {
         for (n, g) in [&mesh.opaque, &mesh.cutout_mipped, &mesh.cutout, &mesh.translucent].into_iter().enumerate() {
             if !g.is_empty() {
                 s.parts[n] = self.put_part(g);
+                if let (Some(p), Some(f)) = (s.parts[n].as_mut(), mesh.faces.get(n).copied().flatten()) {
+                    p.faces = Some(f);
+                }
             }
         }
         if s.parts[3].is_some() {
@@ -1479,7 +1493,7 @@ impl Renderer {
     fn put_part(&mut self, g: &Geometry) -> Option<Part> {
         let v = self.sec_vb.put(&self.device, &self.queue, bytemuck::cast_slice(&g.vertices))?;
         match self.sec_ib.put(&self.device, &self.queue, bytemuck::cast_slice(&g.indices)) {
-            Some(i) => Some(Part { v, i }),
+            Some(i) => Some(Part { v, i, faces: None }),
             None => {
                 self.sec_vb.release(v);
                 None
@@ -1836,12 +1850,17 @@ impl Renderer {
         // Argumentos dos desenhos indiretos: SOLID, CUTOUT_MIPPED e CUTOUT de frente para trás (o teste de
         // profundidade corta o que fica atrás), TRANSLUCENT de trás para a frente.
         visible.sort_by(|a, b| center(a.0).distance_squared(cam.eye).total_cmp(&center(b.0).distance_squared(cam.eye)));
-        let mut args: Vec<[u32; 5]> = Vec::with_capacity(visible.len() * 2);
+        // Até 4 faixas por camada opaca de cada seção (`Faces::faixas`): reservado de uma vez, sem crescer.
+        let mut args: Vec<[u32; 5]> = Vec::with_capacity(visible.len() * 14);
         let mut layers = [(0u32, 0u32); 4];
+        // Sem shaderpack os vértices do terreno não andam na GPU: o grupo de costas para o olho fica todo de costas.
+        let olho = Some(cam.eye.to_array());
         for (n, layer) in layers.iter_mut().enumerate() {
             let first = args.len() as u32;
             if n < 3 {
-                args.extend(visible.iter().filter_map(|(_, s)| s.parts[n].as_ref()).map(draw_args));
+                for p in visible.iter().filter_map(|(_, s)| s.parts[n].as_ref()) {
+                    draw_args_olho(p, olho, &mut args);
+                }
             } else {
                 args.extend(visible.iter().rev().filter_map(|(_, s)| s.parts[n].as_ref()).map(draw_args));
             }
@@ -2232,7 +2251,27 @@ impl Renderer {
 
 #[cfg(test)]
 mod tests {
-    use super::{dispor_regioes, preencher_regioes, Regiao, SHADER};
+    use super::{dispor_regioes, draw_args_olho, preencher_regioes, Part, Regiao, SHADER};
+
+    /// As faixas viram desenhos na posição da parte dentro da arena (primeiro índice e vértice base).
+    #[test]
+    fn faixas_das_faces_caem_na_posicao_da_parte_na_arena() {
+        use crate::arena::Slice;
+        use mc_world::faces::Faces;
+        // Cubo agrupado: 6 índices por grupo, planos de um bloco em (0, 0, 0).
+        let faces = Faces { conta: [6, 6, 6, 6, 6, 6, 0], plano: [0.0, 1.0, 0.0, 1.0, 0.0, 1.0] };
+        let p = Part { v: Slice { start: 1000, len: 24 }, i: Slice { start: 5000, len: 36 }, faces: Some(faces) };
+        let mut out = Vec::new();
+        // De cima, do sul e do leste: grupos 1, 3 e 5.
+        draw_args_olho(&p, Some([5.0, 5.0, 5.0]), &mut out);
+        assert_eq!(out, [[6, 1, 5006, 1000, 0], [6, 1, 5018, 1000, 0], [6, 1, 5030, 1000, 0]]);
+        out.clear();
+        // Sem olho (shaderpack) ou sem grupos: a parte inteira.
+        draw_args_olho(&p, None, &mut out);
+        let inteira = Part { faces: None, ..p };
+        draw_args_olho(&inteira, Some([5.0, 5.0, 5.0]), &mut out);
+        assert_eq!(out, [[36, 1, 5000, 1000, 0]; 2]);
+    }
 
     #[test]
     fn regioes_alinhadas_em_sequencia_sem_sobrepor() {

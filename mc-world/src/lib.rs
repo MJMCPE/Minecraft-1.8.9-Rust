@@ -3,6 +3,7 @@
 pub mod biome;
 pub mod blocks;
 pub mod chunk;
+pub mod faces;
 pub mod gen_items;
 pub mod gen_biomes;
 pub mod fluid;

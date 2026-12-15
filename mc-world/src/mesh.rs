@@ -79,6 +79,9 @@ pub struct MeshData {
     pub translucent: Geometry,
     /// Pares de faces ligados pelo ar dentro da seção (`culling` do cliente).
     pub visibility: SetVisibility,
+    /// Triângulos de SOLID, CUTOUT_MIPPED e CUTOUT agrupados por direção (`crate::faces`), para o desenho pular
+    /// os grupos de costas para o olho. `None`: geometria na ordem original, desenhada inteira.
+    pub faces: [Option<crate::faces::Faces>; 3],
 }
 
 /// Seção com `BORDER` blocos de borda em cada direção.
@@ -345,6 +348,10 @@ impl Ctx<'_> {
             }
             _ => {}
         }
+        // Folhas inteligentes (`BlockTable::set_fancy_leaves`): a face entre duas folhas do mesmo bloco some.
+        if nid == id && self.t.get(st).cull_same {
+            return false;
+        }
         // isOpaqueCube do vizinho; as folhas mudam com os gráficos (BlockTable::set_fancy_leaves).
         !self.t.get(n).full_opaque
     }
@@ -526,6 +533,11 @@ pub fn mesh_section(p: &Padded, origin: [i32; 3], t: &BlockTable) -> MeshData {
         }
     }
     m.visibility = section_visibility(p, t);
+    for (f, g) in m.faces.iter_mut().zip([&mut m.opaque, &mut m.cutout_mipped, &mut m.cutout]) {
+        if !g.is_empty() {
+            *f = Some(crate::faces::agrupar(g));
+        }
+    }
     m
 }
 
@@ -676,6 +688,28 @@ mod tests {
         }
         let m = mesh_section(&p, [0, 0, 0], &t);
         assert_eq!(m.opaque.indices.len(), 6 * 5 * 6);
+    }
+
+    #[test]
+    fn folhas_inteligentes_tiram_so_a_face_entre_folhas() {
+        use crate::blocks::Folhas;
+        let mut p = Padded::new(0xF0);
+        // Duas folhas de carvalho lado a lado e uma pedra encostada na segunda.
+        p.blocks[Padded::idx(5, 5, 5)] = 18 << 4;
+        p.blocks[Padded::idx(6, 5, 5)] = 18 << 4;
+        p.blocks[Padded::idx(7, 5, 5)] = 1 << 4;
+        let faces = |p: &Padded, folhas| {
+            let mut t = BlockTable::new();
+            t.set_fancy_leaves(folhas);
+            mesh_section(p, [0, 0, 0], &t).cutout_mipped.indices.len() / 6
+        };
+        // Bonitas: 6 + 6, menos a face que encosta na pedra.
+        assert_eq!(faces(&p, Folhas::Bonitas), 11);
+        // Inteligentes: some o par de faces entre as duas folhas; a de fora fica igual.
+        assert_eq!(faces(&p, Folhas::Inteligentes), 9);
+        // Folha de outro bloco (161, acácia) não esconde a de carvalho.
+        p.blocks[Padded::idx(6, 5, 5)] = 161 << 4;
+        assert_eq!(faces(&p, Folhas::Inteligentes), 11);
     }
 
     #[test]

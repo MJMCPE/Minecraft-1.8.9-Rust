@@ -309,7 +309,7 @@ pub fn run(opts: Options) -> Result<(), BoxErr> {
         println!("pacotes de recursos: {}", chosen.iter().map(|e| e.name.as_str()).collect::<Vec<_>>().join(", "));
     }
     let mut table = BlockTable::with_models(&mut |p| jar.bytes(p));
-    table.set_fancy_leaves(settings.fancy_graphics);
+    table.set_fancy_leaves(mc_world::blocks::Folhas::dos_graficos(settings.fancy_graphics));
     let table = Arc::new(table);
     let (atlas, missing) = build_atlas(&mut jar, &table.textures)?;
     let atlas_tile = atlas.tile;
@@ -3476,7 +3476,7 @@ impl Game {
         // GameSettings.setOptionValue(GRAPHICS) -> RenderGlobal.loadRenderers: folhas novas e todas as malhas de novo.
         if old.as_ref().is_some_and(|o| o.fancy_graphics != s.fancy_graphics) {
             let mut table = (*self.table).clone();
-            table.set_fancy_leaves(s.fancy_graphics);
+            table.set_fancy_leaves(mc_world::blocks::Folhas::dos_graficos(s.fancy_graphics));
             self.table = Arc::new(table);
             self.world.mark_all_dirty();
         }
@@ -3657,7 +3657,7 @@ impl Game {
             eprintln!("pacote de recursos ignorado: {e}");
         }
         let mut table = BlockTable::with_models(&mut |p| self.jar.bytes(p));
-        table.set_fancy_leaves(self.menu.settings.fancy_graphics);
+        table.set_fancy_leaves(mc_world::blocks::Folhas::dos_graficos(self.menu.settings.fancy_graphics));
         self.table = Arc::new(table);
         let (atlas, missing) = match build_atlas(&mut self.jar, &self.table.textures) {
             Ok(v) => v,
