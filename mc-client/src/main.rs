@@ -1,5 +1,4 @@
-// Windows: sem janela de console no executável final (veja `winapp`).
-#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+// Raiz do jogo, incluída por `bin.rs` (o executável) e por `mc-android` (a biblioteca do APK).
 
 mod achievement_toast;
 mod atmosphere;
@@ -181,7 +180,21 @@ fn join_headless(addr: &str, name: &str, session: Option<auth::Session>) -> Resu
     Ok(())
 }
 
-fn main() {
+#[cfg(target_os = "android")]
+static ANDROID_APP: std::sync::OnceLock<winit::platform::android::activity::AndroidApp> = std::sync::OnceLock::new();
+
+/// Android: the activity that `android_main` received (the event loop needs it).
+#[cfg(target_os = "android")]
+pub(crate) fn set_android_app(app: winit::platform::android::activity::AndroidApp) {
+    let _ = ANDROID_APP.set(app);
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn android_app() -> Option<winit::platform::android::activity::AndroidApp> {
+    ANDROID_APP.get().cloned()
+}
+
+pub(crate) fn main() {
     winapp::init();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let positional: Vec<&str> = {

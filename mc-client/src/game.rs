@@ -492,7 +492,14 @@ pub fn run(opts: Options) -> Result<(), BoxErr> {
         game.menu.screen = crate::menu::Screen::None;
         game.spawned = true;
     }
+    #[cfg(not(target_os = "android"))]
     let event_loop = EventLoop::new()?;
+    #[cfg(target_os = "android")]
+    let event_loop = {
+        use winit::platform::android::EventLoopBuilderExtAndroid;
+        let app = crate::android_app().ok_or("Android: sem a activity")?;
+        EventLoop::builder().with_android_app(app).build()?
+    };
     event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now()));
     event_loop.run_app(&mut game)?;
     game.far.save(true);
@@ -4272,10 +4279,14 @@ impl ApplicationHandler for Game {
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 let PhysicalKey::Code(code) = event.physical_key else { return };
+                // O Android não tem a tecla sem modificadores; lá vale a tecla lógica do evento.
+                #[cfg(not(target_os = "android"))]
                 {
                     use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
                     crate::settings::learn_key(code, &event.key_without_modifiers());
                 }
+                #[cfg(target_os = "android")]
+                crate::settings::learn_key(code, &event.logical_key);
                 if matches!(code, KeyCode::ShiftLeft | KeyCode::ShiftRight) {
                     self.shift_held = event.state == ElementState::Pressed;
                 }
