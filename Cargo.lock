@@ -1441,6 +1441,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "mc-android"
+version = "0.1.6"
+dependencies = [
+ "ab_glyph",
+ "flate2",
+ "glam",
+ "hickory-resolver",
+ "image",
+ "mc-net",
+ "mc-protocol",
+ "mc-render",
+ "mc-world",
+ "num-bigint",
+ "pollster",
+ "rand",
+ "rayon",
+ "rodio",
+ "rsa",
+ "serde_json",
+ "sha1",
+ "tokio",
+ "ureq",
+ "winit",
+ "zip",
+]
+
+[[package]]
 name = "mc-client"
 version = "0.1.6"
 dependencies = [

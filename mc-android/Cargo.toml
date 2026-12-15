@@ -1,0 +1,37 @@
+[package]
+name = "mc-android"
+description = "Android build of mc-client (NativeActivity). Experimental."
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "mcclient"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+mc-protocol = { path = "../mc-protocol" }
+mc-net = { path = "../mc-net" }
+mc-world = { path = "../mc-world" }
+mc-render = { path = "../mc-render" }
+tokio.workspace = true
+rsa.workspace = true
+sha1.workspace = true
+rand.workspace = true
+num-bigint.workspace = true
+ureq.workspace = true
+serde_json.workspace = true
+hickory-resolver.workspace = true
+glam.workspace = true
+image.workspace = true
+winit.workspace = true
+pollster.workspace = true
+rayon.workspace = true
+flate2.workspace = true
+rodio.workspace = true
+ab_glyph = "0.2.32"
+zip.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+winit = { workspace = true, features = ["android-native-activity"] }

@@ -4,6 +4,10 @@ edition.workspace = true
 version.workspace = true
 rust-version.workspace = true
 
+[[bin]]
+name = "mc-client"
+path = "src/bin.rs"
+
 [dependencies]
 mc-protocol = { path = "../mc-protocol" }
 mc-net = { path = "../mc-net" }

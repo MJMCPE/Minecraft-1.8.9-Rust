@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
-members = ["mc-protocol", "mc-net", "mc-world", "mc-render", "mc-client"]
+members = ["mc-protocol", "mc-net", "mc-world", "mc-render", "mc-client", "mc-android"]
+# mc-android is built only for Android (scripts/build-android.sh).
+default-members = ["mc-protocol", "mc-net", "mc-world", "mc-render", "mc-client"]
 
 [workspace.package]
 edition = "2021"

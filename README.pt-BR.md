@@ -24,8 +24,10 @@ Para jogar em servidores 1.8 com o jogo vanilla de sempre, mas usando uma fraç�
 ## Sumário
 
 - [O que é](#o-que-é)
+- [Organização do repositório](#organização-do-repositório)
 - [Desempenho](#desempenho)
 - [Windows](#windows)
+- [Android (experimental)](#android-experimental)
 - [Instalação](#instalação)
 - [Primeiro uso](#primeiro-uso)
 - [Conta](#conta)
@@ -49,6 +51,19 @@ O cliente é um port do jogo original: rede, login, mundo, física, renderizaç�
 | ⚙️ **Opções** | `options.txt` do jogo, pacotes de recursos e as opções gráficas do OptiFine |
 
 <img src="docs/tela-inventario.png" alt="Inventário criativo com o painel de efeitos de poção" width="640">
+
+## Organização do repositório
+
+Tudo fica neste único repositório, todo o código aberto e sob a mesma licença:
+
+| Onde | O quê | Downloads |
+| --- | --- | --- |
+| [`master`](https://github.com/lzofseven/Minecraft-1.8.9-Rust/tree/master) | o cliente vanilla, **sem mods**: Linux e Windows do mesmo código | releases `vX.Y.Z` (instalador Windows) |
+| [`mods`](https://github.com/lzofseven/Minecraft-1.8.9-Rust/tree/mods) | o mesmo cliente **com mods**: mods de HUD, menu de mods (Shift direito), animações de abate, auras, trilhas, pets, gravação de replay | releases `mods-vX.Y.Z` (instalador Windows) |
+| `mc-android/` no `master` | versão **Android** (APK arm64), experimental: precisa de teclado e mouse USB/Bluetooth, ainda sem controles de toque | releases `android-vX.Y.Z` (APK) |
+
+O ramo `mods` é refeito em cima do `master` de tempos em tempos, então recebe todas as correções do vanilla. Nenhum dos
+dois tem fast place, fast break ou outra vantagem de jogo: os mods são só visuais, de HUD e de conforto.
 
 ## Desempenho
 
@@ -100,6 +115,17 @@ Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informa
 | `%LOCALAPPDATA%\mine-rs` | jar, sons, cache de skins e terreno guardado |
 
 Se você já tem o Minecraft 1.8.9 no launcher oficial (`%APPDATA%\.minecraft`) ou no Prism Launcher, o jogo usa esses arquivos e não baixa nada. Para gerar o instalador a partir do código (num Linux com `mingw-w64` e `nsis`): `scripts/build-windows.sh`.
+
+## Android (experimental)
+
+`mc-android/` gera o mesmo cliente como APK arm64 (Android 8.0+, Vulkan ou OpenGL ES 3). É o jogo do desktop rodando
+numa `NativeActivity`: precisa de **teclado e mouse USB ou Bluetooth**, ainda não tem controles de toque, e o
+primeiro uso baixa os arquivos do jogo da Mojang como no desktop. Para gerar (Linux, Android SDK + NDK):
+
+```sh
+rustup target add aarch64-linux-android
+scripts/build-android.sh   # -> target/android/minecraft-1.8.9-rust-arm64.apk
+```
 
 ## Instalação
 
