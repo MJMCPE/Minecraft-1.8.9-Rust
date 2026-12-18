@@ -9,6 +9,10 @@
 #   ANDROID_ABI       arm64 (default, phones) or x86_64 (the Android emulator, for testing)
 #   APK_VERSION_NAME  versionName (default: the workspace version)
 #   APK_VERSION_CODE  versionCode (default 2; raise it on every published APK so Android accepts the update)
+#   APK_PACKAGE       package name (default io.github.lzofseven.minecraft189rust; the mods APK uses another one so both
+#                     install side by side)
+#   APK_LABEL         app name on the launcher (default "Minecraft 1.8.9 Rust")
+#   APK_SUFFIX        extra suffix on the output file name (e.g. "-mods")
 #
 # Output: target/android/minecraft-1.8.9-rust-arm64.apk (or -x86_64.apk)
 set -euo pipefail
@@ -52,12 +56,12 @@ CODE="${APK_VERSION_CODE:-2}"
 cat > "$OUT/AndroidManifest.xml" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="io.github.lzofseven.minecraft189rust"
+    package="${APK_PACKAGE:-io.github.lzofseven.minecraft189rust}"
     android:versionCode="$CODE" android:versionName="$VERSION">
     <uses-sdk android:minSdkVersion="$API" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
-    <application android:label="Minecraft 1.8.9 Rust" android:hasCode="false" android:extractNativeLibs="true">
+    <application android:label="${APK_LABEL:-Minecraft 1.8.9 Rust}" android:hasCode="false" android:extractNativeLibs="true">
         <activity android:name="android.app.NativeActivity" android:exported="true"
             android:screenOrientation="sensorLandscape"
             android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
@@ -90,7 +94,7 @@ if [ ! -f "$KS" ]; then
     keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias debug \
         -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null
 fi
-APK="$OUT/minecraft-1.8.9-rust-$SUFIXO.apk"
+APK="$OUT/minecraft-1.8.9-rust${APK_SUFFIX:-}-$SUFIXO.apk"
 "$BT/apksigner" sign --ks "$KS" --ks-pass "pass:${APK_KEYSTORE_PASS:-android}" --out "$APK" "$OUT/aligned.apk"
 "$BT/apksigner" verify "$APK"
 rm -f "$OUT/base.apk" "$OUT/aligned.apk"
