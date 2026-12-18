@@ -1,6 +1,8 @@
 // Raiz do jogo, incluída por `bin.rs` (o executável) e por `mc-android` (a biblioteca do APK).
 
 mod achievement_toast;
+#[cfg(target_os = "android")]
+mod android_fps;
 mod atmosphere;
 mod auth;
 mod block_physics;

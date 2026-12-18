@@ -790,6 +790,8 @@ pub struct Renderer {
     pub adapter_name: String,
     /// O que o F3 mostra no lugar de `GL_VENDOR`/`GL_RENDERER`/`GL_VERSION`.
     pub adapter_info: wgpu::AdapterInfo,
+    /// Sobe a cada `surface.configure` (Android/GL: o jogo reaplica o swap interval 0 depois de cada um).
+    pub configuracoes: u64,
     /// Seções com malha desenhadas no último quadro (o `C:` do F3).
     pub drawn_sections: std::cell::Cell<usize>,
     present_modes: Vec<wgpu::PresentMode>,
@@ -1248,6 +1250,7 @@ impl Renderer {
             multi_draw,
             adapter_name,
             adapter_info: info.clone(),
+            configuracoes: 1,
             drawn_sections: std::cell::Cell::new(0),
             present_modes: caps.present_modes.clone(),
         })
@@ -1269,7 +1272,7 @@ impl Renderer {
         };
         if self.config.present_mode != mode && self.offscreen.is_none() {
             self.config.present_mode = mode;
-            self.surface.configure(&self.device, &self.config);
+            { self.configuracoes += 1; self.surface.configure(&self.device, &self.config) };
         }
     }
 
@@ -1281,7 +1284,7 @@ impl Renderer {
         self.config.height = h;
         match &mut self.offscreen {
             Some(t) => *t = create_offscreen(&self.device, &self.config),
-            None => self.surface.configure(&self.device, &self.config),
+            None => { self.configuracoes += 1; self.surface.configure(&self.device, &self.config) },
         }
         self.depth = create_depth(&self.device, w, h);
         self.queue.write_buffer(&self.crosshair, 0, bytemuck::cast_slice(&crosshair_vertices(w, h)));
@@ -1822,7 +1825,7 @@ impl Renderer {
             None => match self.surface.get_current_texture() {
                 Ok(fr) => Some(fr),
                 Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
-                    self.surface.configure(&self.device, &self.config);
+                    { self.configuracoes += 1; self.surface.configure(&self.device, &self.config) };
                     return Ok(());
                 }
                 Err(wgpu::SurfaceError::Timeout) => return Ok(()),
