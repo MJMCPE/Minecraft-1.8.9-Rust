@@ -114,15 +114,7 @@ pub async fn resolve_addr(addr: &str) -> (String, u16) {
     if let Some((h, p)) = addr.rsplit_once(':') {
         return (h.to_string(), p.parse().unwrap_or(25565));
     }
-    if let Ok(r) = hickory_resolver::TokioAsyncResolver::tokio_from_system_conf() {
-        if let Ok(srv) = r.srv_lookup(format!("_minecraft._tcp.{addr}.")).await {
-            if let Some(rec) = srv.iter().next() {
-                let host = rec.target().to_utf8().trim_end_matches('.').to_string();
-                return (host, rec.port());
-            }
-        }
-    }
-    (addr.to_string(), 25565)
+    crate::dns::srv_lookup(&format!("_minecraft._tcp.{addr}.")).await.unwrap_or_else(|| (addr.to_string(), 25565))
 }
 
 /// Ping de status (lista de servidores): JSON do servidor e latência em ms.

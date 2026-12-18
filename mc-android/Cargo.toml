@@ -38,3 +38,5 @@ winit = { workspace = true, features = ["android-native-activity"] }
 # Oboe (áudio) com o libc++ compartilhado que vai no APK. Com o estático, o libc++abi fica de fora e o
 # Android não carrega a biblioteca ("cannot locate symbol __cxa_pure_virtual").
 cpal = { version = "0.15", features = ["oboe-shared-stdcxx"] }
+# dlopen do `android_res_nquery` (SRV pelo DNS do sistema, `mc-client/src/dns.rs`).
+libc = "0.2"

@@ -11,6 +11,7 @@ mod banner;
 mod chat;
 mod chat_gui;
 mod desktop;
+mod dns;
 mod gen_chat_tables;
 mod snbt;
 mod culling;

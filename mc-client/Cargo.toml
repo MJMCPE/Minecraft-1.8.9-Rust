@@ -30,3 +30,7 @@ flate2.workspace = true
 rodio.workspace = true
 ab_glyph = "0.2.32"
 zip.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+# dlopen do `android_res_nquery` (SRV pelo DNS do sistema, `src/dns.rs`).
+libc = "0.2"
