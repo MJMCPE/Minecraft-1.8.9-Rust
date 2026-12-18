@@ -898,7 +898,14 @@ impl Renderer {
         } else {
             surface.get_capabilities(&adapter)
         };
-        let format = caps.formats.iter().copied().find(|f| f.is_srgb()).unwrap_or(caps.formats[0]);
+        // O jogo desenha sem correção de gama (`ui_format`, a vista não-sRGB da superfície sRGB). Sem vistas de outro
+        // formato (GLES: emulador do Android e celulares sem Vulkan), a superfície já é a não-sRGB.
+        let sem_vistas = !adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::SURFACE_VIEW_FORMATS);
+        let format = if sem_vistas {
+            caps.formats.iter().copied().find(|f| !f.is_srgb()).unwrap_or(caps.formats[0])
+        } else {
+            caps.formats.iter().copied().find(|f| f.is_srgb()).unwrap_or(caps.formats[0])
+        };
         let ui_format = format.remove_srgb_suffix();
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
