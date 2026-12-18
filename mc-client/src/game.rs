@@ -715,9 +715,11 @@ impl Game {
         }
         let size = w.inner_size();
         let center = winit::dpi::PhysicalPosition::new(size.width as f64 / 2.0, size.height as f64 / 2.0);
-        if self.toque.ativo {
-            // Toque: não há cursor para prender ou esconder (no PC de teste o mouse faz o papel do dedo).
+        if self.toque.ativo && !self.toque.mouse {
+            // Toque: não há cursor para prender ou esconder (no PC de teste o mouse faz o papel do dedo). Solta a
+            // captura que tenha sobrado do mouse (o dedo mexeu por último), senão o mouse não clica nos menus.
             if !on {
+                let _ = w.set_cursor_grab(CursorGrabMode::None);
                 self.keys.clear();
                 self.left_down = false;
                 self.right_down = false;
@@ -2219,7 +2221,8 @@ impl Game {
             self.hud.achievements.draw(&mut self.ui, w, &self.icon_map);
         }
         // Controles de toque por cima de tudo (com F1 somem só os do jogo).
-        if self.toque.ativo && !(self.hide_gui && self.toque.modo() == Some(crate::touch::Modo::Jogo)) {
+        let botoes_toque = !self.toque.mouse || self.menu.settings.touchscreen;
+        if self.toque.ativo && botoes_toque && !(self.hide_gui && self.toque.modo() == Some(crate::touch::Modo::Jogo)) {
             let (w, h) = (size.0 as f32 / gui_scale, size.1 as f32 / gui_scale);
             let digitando = if self.hud.chat_open {
                 self.hud.chat_screen.as_ref().map(|c| c.text().to_string())
@@ -3512,6 +3515,8 @@ impl Game {
         self.camera.view_bobbing = s.view_bobbing;
         if let Some(r) = &mut self.renderer {
             r.set_vsync(s.enable_vsync);
+            #[cfg(target_os = "android")]
+            crate::android_fps::aplicar(r, s.enable_vsync);
         }
         if let Some(w) = &self.window {
             if old.as_ref().map(|o| o.fullscreen) != Some(s.fullscreen) && (w.fullscreen().is_some() != s.fullscreen) {
@@ -4185,6 +4190,9 @@ impl ApplicationHandler for Game {
         if self.toque.ativo {
             match &event {
                 WindowEvent::Touch(t) => {
+                    if t.phase == winit::event::TouchPhase::Started {
+                        self.toque.mouse = false;
+                    }
                     self.toque_evento(el, t.id, t.phase, (t.location.x, t.location.y));
                     return;
                 }
@@ -4202,6 +4210,9 @@ impl ApplicationHandler for Game {
                     let fase = if apertou { winit::event::TouchPhase::Started } else { winit::event::TouchPhase::Ended };
                     self.toque_evento(el, 0, fase, self.mouse_emulado.0);
                     return;
+                }
+                WindowEvent::CursorMoved { .. } | WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. } => {
+                    self.usar_mouse();
                 }
                 _ => {}
             }
@@ -4225,6 +4236,9 @@ impl ApplicationHandler for Game {
             return;
         }
         if let DeviceEvent::MouseMotion { delta: (dx, dy) } = event {
+            if self.toque.ativo {
+                self.usar_mouse();
+            }
             if self.grabbed {
                 self.olhar(dx, dy);
             }
@@ -4534,6 +4548,18 @@ impl Game {
                 }
                 self.keys.remove(&code);
             }
+        }
+    }
+
+    /// Android: chegou evento de um mouse de verdade. A partir daqui ele é tratado como no PC: no jogo o cursor fica
+    /// preso no centro (captura do ponteiro) e só o deslocamento gira a câmera.
+    fn usar_mouse(&mut self) {
+        if self.toque.emular_mouse || self.toque.mouse {
+            return;
+        }
+        self.toque.mouse = true;
+        if self.grabbed {
+            self.set_grab(true);
         }
     }
 

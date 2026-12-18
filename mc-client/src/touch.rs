@@ -225,6 +225,9 @@ pub struct Toque {
     pub correndo: bool,
     /// Teclado do Android aberto (pedido por nós).
     pub teclado: bool,
+    /// Android: o último a mexer foi um mouse de verdade (USB/Bluetooth), não o dedo. O mouse é capturado como no
+    /// PC e os botões somem, a não ser com "Tela de toque" ligada em Controles.
+    pub mouse: bool,
     modo: Option<Modo>,
     /// Botão segurado agora (para desenhar apertado).
     segurados: Vec<Botao>,
@@ -242,6 +245,7 @@ impl Toque {
             agachado: false,
             correndo: false,
             teclado: false,
+            mouse: false,
             modo: None,
             segurados: Vec::new(),
         }
