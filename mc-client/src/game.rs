@@ -259,6 +259,8 @@ struct Game {
     far: crate::far::Far,
     fps_frames: u32,
     fps_timer: Instant,
+    /// Linha da tela no F3 (Android): taxa, imagens entregues por segundo e espera, lidas uma vez por segundo.
+    linha_tela: String,
     /// `RenderChunk.renderChunksUpdated`: malhas enviadas neste segundo e no anterior (F3).
     chunk_updates: u32,
     chunk_updates_shown: u32,
@@ -454,6 +456,7 @@ pub fn run(opts: Options) -> Result<(), BoxErr> {
         far: crate::far::Far::default(),
         fps_frames: 0,
         fps_timer: Instant::now(),
+        linha_tela: String::new(),
         chunk_updates: 0,
         chunk_updates_shown: 0,
         mesh_in_flight: 0,
@@ -2309,6 +2312,21 @@ impl Game {
                 let ram = crate::debug_overlay::memory().0 / (1024 * 1024);
                 w.set_title(&format!("{fps} FPS · {ram} MB RAM"));
             }
+            if cfg!(target_os = "android") {
+                if let Some(r) = &mut self.renderer {
+                    let i = r.tirar_info_tela();
+                    let ms = |d: Duration| d.as_secs_f32() * 1000.0;
+                    let media = if i.apresentados > 0 { ms(i.espera_total) / i.apresentados as f32 } else { 0.0 };
+                    self.linha_tela = format!(
+                        "Tela {} Hz: {}/s na tela, espera {:.1} ms (máx {:.1}), {}",
+                        i.hz.map_or("?".to_string(), |h| format!("{h:.0}")),
+                        (i.apresentados as f32 / elapsed).round(),
+                        media,
+                        ms(i.espera_max),
+                        if i.desacoplado { "cópia" } else { "direto" },
+                    );
+                }
+            }
             self.fps_frames = 0;
             self.chunk_updates_shown = self.chunk_updates;
             self.chunk_updates = 0;
@@ -3344,7 +3362,7 @@ impl Game {
         let gl = self.renderer.as_ref().map_or(Default::default(), |r| {
             let i = &r.adapter_info;
             let vendor = if i.driver.is_empty() { format!("0x{:04X}", i.vendor) } else { i.driver.clone() };
-            [vendor, i.name.clone(), format!("{:?} {} {:?}", i.backend, i.driver_info, r.present_mode())]
+            [vendor, i.name.clone(), format!("{:?} {} {:?}{}", i.backend, i.driver_info, r.present_mode(), if r.desacoplado() { " +cópia" } else { "" }), self.linha_tela.clone()]
         });
         DebugInfo {
             fps: self.fps,
@@ -3530,6 +3548,11 @@ impl Game {
 
     /// Aplica o que mudou nas opções: som, vsync, tela cheia, idioma e pacote de opções.
     fn apply_settings(&mut self) {
+        // A cada quadro (só age depois de um `surface.configure`): o intervalo 0 do Android e a taxa da tela.
+        #[cfg(target_os = "android")]
+        if let Some(r) = &mut self.renderer {
+            crate::android_fps::aplicar(r, self.menu.settings.enable_vsync);
+        }
         if self.applied.as_ref() == Some(&self.menu.settings) {
             return;
         }
@@ -3541,8 +3564,6 @@ impl Game {
         self.camera.view_bobbing = s.view_bobbing;
         if let Some(r) = &mut self.renderer {
             r.set_vsync(s.enable_vsync);
-            #[cfg(target_os = "android")]
-            crate::android_fps::aplicar(r, s.enable_vsync);
         }
         if let Some(w) = &self.window {
             if old.as_ref().map(|o| o.fullscreen) != Some(s.fullscreen) && (w.fullscreen().is_some() != s.fullscreen) {

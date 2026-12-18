@@ -34,3 +34,5 @@ zip.workspace = true
 [target.'cfg(target_os = "android")'.dependencies]
 # dlopen do `android_res_nquery` (SRV pelo DNS do sistema, `src/dns.rs`).
 libc = "0.2"
+# Taxa de atualização da tela (`src/android_fps.rs`); a mesma versão do patch do winit.
+jni = "0.21"

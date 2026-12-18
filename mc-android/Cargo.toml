@@ -40,3 +40,5 @@ winit = { workspace = true, features = ["android-native-activity"] }
 cpal = { version = "0.15", features = ["oboe-shared-stdcxx"] }
 # dlopen do `android_res_nquery` (SRV pelo DNS do sistema, `mc-client/src/dns.rs`).
 libc = "0.2"
+# Taxa de atualização da tela (`mc-client/src/android_fps.rs`); a mesma versão do patch do winit.
+jni = "0.21"

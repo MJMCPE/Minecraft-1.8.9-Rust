@@ -710,11 +710,55 @@ fn make_texture(device: &wgpu::Device, queue: &wgpu::Queue, label: &str, w: u32,
     t
 }
 
+/// A apresentação desde a última leitura ([`Renderer::tirar_info_tela`]), para o F3.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct InfoTela {
+    /// Taxa da tela recebida em [`Renderer::set_taxa_tela`].
+    pub hz: Option<f32>,
+    pub desacoplado: bool,
+    /// Imagens entregues à tela (`present`).
+    pub apresentados: u32,
+    /// Tempo parado esperando uma imagem livre da tela, somado e o pior caso.
+    pub espera_total: std::time::Duration,
+    pub espera_max: std::time::Duration,
+}
+
+impl InfoTela {
+    fn contar(&mut self, espera: std::time::Duration) {
+        self.apresentados += 1;
+        self.espera_total += espera;
+        self.espera_max = self.espera_max.max(espera);
+    }
+}
+
+/// Ritmo da cópia para a tela no modo desacoplado ([`Renderer::set_taxa_tela`]).
+struct Desacoplado {
+    /// Quando copiar o próximo quadro para a tela.
+    proximo: std::time::Instant,
+    /// Fim do quadro anterior (mede quanto dura um quadro).
+    ultimo: std::time::Instant,
+}
+
 pub struct Renderer {
     surface: wgpu::Surface<'static>,
-    /// `MINE_RS_FORA_DA_TELA`: alvo fora da tela na GPU de alto desempenho, sem apresentar (benchmark no
-    /// display escondido com a GPU de verdade). `None` = desenha no surface da janela.
+    /// Alvo fora da tela. `MINE_RS_FORA_DA_TELA` ([`Renderer::sem_tela`]): na GPU de alto desempenho, sem
+    /// apresentar (benchmark no display escondido com a GPU de verdade). No modo desacoplado o quadro também é
+    /// desenhado aqui. `None` = desenha no surface da janela.
     offscreen: Option<wgpu::Texture>,
+    /// `MINE_RS_FORA_DA_TELA`: não há superfície, só o `offscreen`.
+    sem_tela: bool,
+    /// Android com VSync OFF: o Android não entrega à tela mais quadros que a taxa dela e segura o jogo esperando
+    /// uma imagem livre do swapchain (120 FPS num celular de 120 Hz mesmo em `Mailbox`). Aqui o jogo desenha no
+    /// `offscreen` sem esperar e copia o quadro mais novo para a superfície uma vez por atualização da tela.
+    desacoplado: Option<Desacoplado>,
+    /// A superfície aceita receber a cópia (`COPY_DST`); condição do modo desacoplado.
+    sup_copy_dst: bool,
+    vsync: bool,
+    /// Período de atualização da tela ([`Renderer::set_taxa_tela`]); sem ele o modo desacoplado não liga.
+    periodo_tela: Option<std::time::Duration>,
+    info_tela: InfoTela,
+    /// Espera pela imagem da tela no quadro em curso (modo direto).
+    espera_tela: std::time::Duration,
     /// Envios ainda na GPU no modo fora da tela: no máximo 2, como o `desired_maximum_frame_latency`.
     inflight: std::collections::VecDeque<wgpu::SubmissionIndex>,
     /// Teste no modo fora da tela: o próximo quadro é lido da GPU e salvo neste PNG.
@@ -866,6 +910,7 @@ impl Renderer {
         });
         let surface = instance.create_surface(window).map_err(|e| e.to_string())?;
         let offscreen = std::env::var_os("MINE_RS_FORA_DA_TELA").is_some();
+        let sem_tela = offscreen;
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::HighPerformance,
@@ -909,8 +954,13 @@ impl Renderer {
             caps.formats.iter().copied().find(|f| f.is_srgb()).unwrap_or(caps.formats[0])
         };
         let ui_format = format.remove_srgb_suffix();
+        // MINE_RS_TETO_TELA=1: desliga o modo desacoplado (volta a desenhar direto na superfície).
+        let sup_copy_dst = cfg!(target_os = "android")
+            && !offscreen
+            && caps.usages.contains(wgpu::TextureUsages::COPY_DST)
+            && std::env::var_os("MINE_RS_TETO_TELA").is_none();
         let config = wgpu::SurfaceConfiguration {
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            usage: if sup_copy_dst { wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST } else { wgpu::TextureUsages::RENDER_ATTACHMENT },
             format,
             width: size.width.max(1),
             height: size.height.max(1),
@@ -1198,6 +1248,13 @@ impl Renderer {
             sky_lote: Vec::new(),
             surface,
             offscreen,
+            sem_tela,
+            desacoplado: None,
+            sup_copy_dst,
+            vsync: false,
+            periodo_tela: None,
+            info_tela: InfoTela::default(),
+            espera_tela: std::time::Duration::ZERO,
             inflight: std::collections::VecDeque::new(),
             espera_gpu: std::time::Duration::ZERO,
             pedido_print: None,
@@ -1265,8 +1322,94 @@ impl Renderer {
         self.config.present_mode
     }
 
+    /// O modo desacoplado está ligado (o F3 mostra junto do modo de apresentação).
+    pub fn desacoplado(&self) -> bool {
+        self.desacoplado.is_some()
+    }
+
+    /// Lê e zera os números da apresentação (o F3 lê uma vez por segundo).
+    pub fn tirar_info_tela(&mut self) -> InfoTela {
+        let hz = self.periodo_tela.map(|p| 1.0 / p.as_secs_f32());
+        let i = std::mem::take(&mut self.info_tela);
+        InfoTela { hz, desacoplado: self.desacoplado.is_some(), ..i }
+    }
+
+    /// Taxa de atualização da tela em Hz (Android: a maior que o aparelho oferece). `None` ou fora de 20..=1000
+    /// desliga o modo desacoplado.
+    pub fn set_taxa_tela(&mut self, hz: Option<f32>) {
+        let p = hz.filter(|h| h.is_finite() && (20.0..=1000.0).contains(h)).map(|h| std::time::Duration::from_secs_f64(1.0 / h as f64));
+        if p != self.periodo_tela {
+            self.periodo_tela = p;
+            self.ajustar_desacoplado();
+        }
+    }
+
+    /// Liga o modo desacoplado com VSync OFF quando a superfície aceita a cópia e a taxa da tela é conhecida.
+    fn ajustar_desacoplado(&mut self) {
+        let on = !self.vsync && self.sup_copy_dst && self.periodo_tela.is_some() && !self.sem_tela;
+        if on == self.desacoplado.is_some() {
+            return;
+        }
+        if on {
+            self.offscreen = Some(create_offscreen(&self.device, &self.config));
+            let agora = std::time::Instant::now();
+            self.desacoplado = Some(Desacoplado { proximo: agora, ultimo: agora });
+        } else {
+            self.offscreen = None;
+            self.desacoplado = None;
+        }
+        // Uma imagem a mais no swapchain: uma cópia adiantada não espera a tela liberar outra.
+        self.config.desired_maximum_frame_latency = if on { 3 } else { 2 };
+        self.configuracoes += 1;
+        self.surface.configure(&self.device, &self.config);
+    }
+
+    /// Modo desacoplado: copia o `offscreen` (o quadro que acabou de ser enviado) para a superfície e apresenta,
+    /// no máximo uma vez por atualização da tela. Os quadros entre uma cópia e outra não aparecem, mas a imagem
+    /// mostrada é sempre a mais nova.
+    fn apresentar_copia(&mut self) {
+        let Some(periodo) = self.periodo_tela else { return };
+        let Some(d) = &mut self.desacoplado else { return };
+        let agora = std::time::Instant::now();
+        let quadro = agora.saturating_duration_since(d.ultimo);
+        d.ultimo = agora;
+        // Copia no quadro mais perto da hora marcada (o seguinte já passaria dela).
+        if agora + quadro / 2 < d.proximo {
+            return;
+        }
+        let Some(tex) = &self.offscreen else { return };
+        let fr = match self.surface.get_current_texture() {
+            Ok(fr) => fr,
+            Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
+                self.configuracoes += 1;
+                self.surface.configure(&self.device, &self.config);
+                return;
+            }
+            Err(_) => return,
+        };
+        let esperou = agora.elapsed();
+        self.espera_gpu += esperou;
+        self.info_tela.contar(esperou);
+        let s = fr.texture.size();
+        let (w, h) = (s.width.min(tex.width()), s.height.min(tex.height()));
+        let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("copia_tela") });
+        enc.copy_texture_to_texture(tex.as_image_copy(), fr.texture.as_image_copy(), wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
+        self.queue.submit([enc.finish()]);
+        fr.present();
+        let depois = std::time::Instant::now();
+        // Um pouco mais rápido que a tela (nunca deixa uma atualização sem quadro novo); se a imagem demorou a sair, a
+        // tela ainda não tinha liberado: recomeça a contagem a partir de agora.
+        let passo = periodo.mul_f64(0.995);
+        if let Some(d) = &mut self.desacoplado {
+            let p = d.proximo + passo;
+            d.proximo = if esperou > std::time::Duration::from_millis(2) || p < depois { depois + passo } else { p };
+        }
+    }
+
     /// Liga/desliga o vsync (`Display.setVSyncEnabled`): Fifo com, Mailbox/Immediate sem.
     pub fn set_vsync(&mut self, on: bool) {
+        self.vsync = on;
+        self.ajustar_desacoplado();
         let mode = if on {
             wgpu::PresentMode::Fifo
         } else {
@@ -1275,7 +1418,7 @@ impl Renderer {
                 .find(|m| self.present_modes.contains(m))
                 .unwrap_or(wgpu::PresentMode::Fifo)
         };
-        if self.config.present_mode != mode && self.offscreen.is_none() {
+        if self.config.present_mode != mode && !self.sem_tela {
             self.config.present_mode = mode;
             { self.configuracoes += 1; self.surface.configure(&self.device, &self.config) };
         }
@@ -1287,9 +1430,12 @@ impl Renderer {
         }
         self.config.width = w;
         self.config.height = h;
-        match &mut self.offscreen {
-            Some(t) => *t = create_offscreen(&self.device, &self.config),
-            None => { self.configuracoes += 1; self.surface.configure(&self.device, &self.config) },
+        if let Some(t) = &mut self.offscreen {
+            *t = create_offscreen(&self.device, &self.config);
+        }
+        if !self.sem_tela {
+            self.configuracoes += 1;
+            self.surface.configure(&self.device, &self.config);
         }
         self.depth = create_depth(&self.device, w, h);
         self.queue.write_buffer(&self.crosshair, 0, bytemuck::cast_slice(&crosshair_vertices(w, h)));
@@ -1838,6 +1984,7 @@ impl Renderer {
             },
         };
         self.espera_gpu = espera.elapsed();
+        self.espera_tela = self.espera_gpu;
         let view = wgpu::TextureViewDescriptor { format: Some(self.ui_format), ..Default::default() };
         let target = match (&frame, &self.offscreen) {
             (Some(fr), _) => fr.texture.create_view(&view),
@@ -2247,8 +2394,14 @@ impl Renderer {
             }
         }
         match frame {
-            Some(fr) => fr.present(),
+            Some(fr) => {
+                self.info_tela.contar(self.espera_tela);
+                fr.present()
+            }
             None => {
+                if self.desacoplado.is_some() {
+                    self.apresentar_copia();
+                }
                 // Sem apresentar, nada segura a CPU: espera o envio de dois quadros atrás, como a fila do surface.
                 self.inflight.push_back(idx);
                 let espera = std::time::Instant::now();

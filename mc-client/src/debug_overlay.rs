@@ -45,7 +45,8 @@ pub struct DebugInfo {
     pub reduced: bool,
     pub display: (u32, u32),
     /// Como `GL_VENDOR`, `GL_RENDERER` e `GL_VERSION`.
-    pub gl: [String; 3],
+    /// Fabricante, GPU, backend/driver/modo de apresentação e (Android) a linha da tela.
+    pub gl: [String; 4],
 }
 
 /// `MathHelper.wrapAngleTo180_float`.
@@ -293,6 +294,9 @@ pub fn right(d: &DebugInfo) -> Vec<String> {
         d.gl[1].clone(),
         d.gl[2].clone(),
     ];
+    if !d.gl[3].is_empty() {
+        l.push(d.gl[3].clone());
+    }
     if d.reduced {
         return l;
     }

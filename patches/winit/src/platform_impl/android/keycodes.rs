@@ -131,6 +131,8 @@ pub fn to_physical_key(keycode: Keycode) -> PhysicalKey {
         Keycode::ScrollLock => KeyCode::ScrollLock,
 
         Keycode::Yen => KeyCode::IntlYen,
+        // mine-rs: a tecla do "/?" do ABNT2, ao lado do Shift direito (sem isso o jogo não via o "/").
+        Keycode::Ro => KeyCode::IntlRo,
         Keycode::Kana => KeyCode::Lang1,
         Keycode::KatakanaHiragana => KeyCode::KanaMode,
 
