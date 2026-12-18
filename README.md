@@ -12,7 +12,7 @@ Play on 1.8 servers with the same vanilla game, using a fraction of the memory.
 ### ⬇️ Baixar e jogar (sem compilar nada)
 
 <a href="https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases/latest/download/Minecraft-1.8.9-Rust-Instalador.exe"><img src="https://img.shields.io/badge/%E2%AC%87%20Baixar%20pro%20PC-Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Baixar pro PC (Windows)" width="364"></a>
-<a href="https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases/download/android-v0.1.7/minecraft-1.8.9-rust-arm64.apk"><img src="https://img.shields.io/badge/%E2%AC%87%20Baixar%20APK-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Baixar APK Android" width="348"></a>
+<a href="https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases/download/android-v0.1.7-toque/minecraft-1.8.9-rust-arm64.apk"><img src="https://img.shields.io/badge/%E2%AC%87%20Baixar%20APK-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Baixar APK Android" width="348"></a>
 <br>
 <a href="https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases/download/mods-v0.1.7/Minecraft-1.8.9-Rust-Mods-Instalador.exe"><img src="https://img.shields.io/badge/Vers%C3%A3o%20com%20mods-Windows-8957E5?style=for-the-badge&logo=windows&logoColor=white" alt="Baixar versão com mods (Windows)" width="380"></a>
 <a href="https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases"><img src="https://img.shields.io/badge/Todas%20as%20vers%C3%B5es-Releases-555555?style=for-the-badge&logo=github&logoColor=white" alt="Todas as versões (Releases)" width="408"></a>
@@ -25,7 +25,7 @@ Play on 1.8 servers with the same vanilla game, using a fraction of the memory.
 1. Clique em **Baixar pro PC** e abra o arquivo baixado (se o Windows avisar "O Windows protegeu o computador", clique em **Mais informações → Executar assim mesmo**).
 2. Abra o atalho **Minecraft 1.8.9 Rust** na Área de Trabalho. Na primeira vez ele baixa os arquivos do jogo (alguns minutos, só uma vez).
 
-**Android (experimental):** baixe o APK no celular, toque nele e permita "instalar apps desconhecidos". Precisa de Android 8.0+ (arm64) e **teclado e mouse** USB ou Bluetooth: ainda não tem controle de toque.
+**Android (experimental):** baixe o APK no celular, toque nele e permita "instalar apps desconhecidos" (Android 8.0+, arm64). Joga só com o dedo: arraste no canto esquerdo para andar, arraste à direita para olhar, toque para colocar e segure para quebrar; os outros botões ficam na tela. Se você instalou uma versão Android anterior, desinstale-a antes. Por enquanto foi testado só no emulador do Android, ainda não em celular de verdade.
 
 **Linux:** ainda não há versão pronta; siga a [Instalação](#installation) (precisa compilar).
 
@@ -82,7 +82,7 @@ Everything lives in this one repository, all of it open source under the same li
 | --- | --- | --- |
 | [`master`](https://github.com/lzofseven/Minecraft-1.8.9-Rust/tree/master) | the vanilla client, **no mods**: Linux and Windows from the same code | releases `vX.Y.Z` (Windows installer) |
 | [`mods`](https://github.com/lzofseven/Minecraft-1.8.9-Rust/tree/mods) | the same client **with mods**: HUD mods, mod menu (Right Shift), kill animations, auras, trails, pets, replay recording | releases `mods-vX.Y.Z` (Windows installer) |
-| `mc-android/` on `master` | **Android** build (arm64 APK), experimental: needs a USB/Bluetooth keyboard and mouse, no touch controls yet | releases `android-vX.Y.Z` (APK) |
+| `mc-android/` on `master` | **Android** build (arm64 APK), experimental, with touch controls | releases `android-vX.Y.Z` (APK) |
 
 The `mods` branch is rebuilt on top of `master` from time to time, so it gets every vanilla fix. Neither branch has
 fast place, fast break or any other gameplay advantage: the mods are visual, HUD and quality of life only.
@@ -141,8 +141,14 @@ If you already have Minecraft 1.8.9 in the official launcher (`%APPDATA%\.minecr
 ## Android (experimental)
 
 `mc-android/` builds the same client as an arm64 APK (Android 8.0+, Vulkan or OpenGL ES 3). It is the desktop game
-running in a `NativeActivity`: it needs a **USB or Bluetooth keyboard and mouse**, there are no touch controls yet,
-and the first run downloads the game files from Mojang like on the desktop. To build it (Linux, Android SDK + NDK):
+running in a `NativeActivity`, with **touch controls** (`mc-client/src/touch.rs`): a floating joystick on the left
+(push it all the way to sprint), drag on the right to look, tap the world to use/place and hold to break/attack,
+buttons for jump, sneak, sprint, attack, use, drop, inventory, chat, camera (F5) and pause, and tap the hotbar to pick
+a slot. In menus and the inventory the finger is the mouse (hold in the inventory = right click); the phone keyboard
+opens by itself in chat and text fields and the typed text shows at the top. A USB/Bluetooth keyboard and mouse also
+work. So far it was tested on the Android emulator only, not yet on a real phone. The first run downloads the game
+files from Mojang like on the desktop. On the desktop, `MINE_RS_TOUCH=1` shows the same controls with the mouse acting
+as a finger. To build it (Linux, Android SDK + NDK; `ANDROID_ABI=x86_64` builds for the emulator):
 
 ```sh
 rustup target add aarch64-linux-android
