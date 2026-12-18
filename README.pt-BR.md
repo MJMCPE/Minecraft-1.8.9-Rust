@@ -9,6 +9,26 @@
 **Um cliente do Minecraft Java 1.8.9 reescrito do zero em Rust.**
 Para jogar em servidores 1.8 com o jogo vanilla de sempre, mas usando uma fração da memória.
 
+### ⬇️ Baixar e jogar (sem compilar nada)
+
+<a href="https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases/latest/download/Minecraft-1.8.9-Rust-Instalador.exe"><img src="https://img.shields.io/badge/%E2%AC%87%20Baixar%20pro%20PC-Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Baixar pro PC (Windows)" height="52"></a>
+<a href="https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases/download/android-v0.1.7/minecraft-1.8.9-rust-arm64.apk"><img src="https://img.shields.io/badge/%E2%AC%87%20Baixar%20APK-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Baixar APK Android" height="52"></a>
+<br>
+<a href="https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases/download/mods-v0.1.7/Minecraft-1.8.9-Rust-Mods-Instalador.exe"><img src="https://img.shields.io/badge/Vers%C3%A3o%20com%20mods-Windows-8957E5?style=for-the-badge&logo=windows&logoColor=white" alt="Baixar versão com mods (Windows)" height="52"></a>
+<a href="https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases"><img src="https://img.shields.io/badge/Todas%20as%20vers%C3%B5es-Releases-555555?style=for-the-badge&logo=github&logoColor=white" alt="Todas as versões (Releases)" height="52"></a>
+
+</div>
+
+**Como instalar no PC (Windows):**
+1. Clique em **Baixar pro PC** e abra o arquivo baixado (se o Windows avisar "O Windows protegeu o computador", clique em **Mais informações → Executar assim mesmo**).
+2. Abra o atalho **Minecraft 1.8.9 Rust** na Área de Trabalho. Na primeira vez ele baixa os arquivos do jogo (alguns minutos, só uma vez).
+
+**Android (experimental):** baixe o APK no celular, toque nele e permita "instalar apps desconhecidos". Precisa de Android 8.0+ (arm64) e **teclado e mouse** USB ou Bluetooth: ainda não tem controle de toque.
+
+**Linux:** ainda não há versão pronta; siga a [Instalação](#instalação) (precisa compilar).
+
+<div align="center">
+
 ![Rust](https://img.shields.io/badge/Rust-2021-f97316?logo=rust&logoColor=white)
 ![Protocolo](https://img.shields.io/badge/protocolo-47%20(1.8.x)-3fb950)
 ![Gráficos](https://img.shields.io/badge/gr%C3%A1ficos-wgpu%20%2F%20Vulkan-8957e5)
