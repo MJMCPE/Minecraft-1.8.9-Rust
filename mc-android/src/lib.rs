@@ -2,7 +2,8 @@
 //! started by the NativeActivity through `android_main` instead of the binary's `main`.
 //!
 //! The desktop code finds its folders through `HOME`/`XDG_*`; on Android they point to the app's private storage.
-//! The game needs a physical keyboard and mouse (USB or Bluetooth): there are no touch controls yet.
+//! It plays by touch (on-screen joystick and buttons, `mc-client/src/touch.rs`); a USB or Bluetooth keyboard and
+//! mouse also work.
 
 #![allow(dead_code)]
 

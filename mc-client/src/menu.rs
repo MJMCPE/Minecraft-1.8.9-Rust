@@ -1279,6 +1279,16 @@ impl Menu {
     }
 
     /// Botão do mouse (0 esquerdo, 1 direito, 2 meio).
+    /// A tela tem campo de texto (nick, endereço do servidor): no Android o teclado abre sozinho.
+    pub fn has_text_field(&self) -> bool {
+        !self.fields.is_empty()
+    }
+
+    /// Texto do campo em foco (ou do primeiro): no Android o teclado cobre a tela e o texto aparece no topo.
+    pub fn focused_text(&self) -> Option<&str> {
+        self.fields.iter().find(|f| f.focused).or(self.fields.first()).map(|f| f.text.as_str())
+    }
+
     pub fn mouse_down(&mut self, ui: &mut UiBatch, button: u8) -> Option<Action> {
         let (mx, my) = self.ints();
         if button == 0 {

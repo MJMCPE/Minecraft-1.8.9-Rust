@@ -273,6 +273,12 @@ struct Game {
     /// `RenderManager.debugBoundingBox` (F3+B).
     debug_boxes: bool,
     exit_reason: Option<String>,
+    /// Controles de toque (Android; `MINE_RS_TOUCH=1` no PC).
+    toque: crate::touch::Toque,
+    /// PC de teste com toque: última posição do mouse e se o botão esquerdo (o "dedo") está apertado.
+    mouse_emulado: ((f64, f64), bool),
+    /// Tela da última troca de teclado automática do Android (abre uma vez por tela com campo de texto).
+    teclado_auto: Option<(crate::menu::Screen, bool, bool)>,
     sound: Sound,
     particles: crate::particles::Particles,
     /// Opções já aplicadas (para notar mudanças feitas nas telas).
@@ -453,6 +459,9 @@ pub fn run(opts: Options) -> Result<(), BoxErr> {
         hide_gui: false,
         debug_boxes: false,
         exit_reason: None,
+        toque: crate::touch::Toque::do_ambiente(),
+        mouse_emulado: ((0.0, 0.0), false),
+        teclado_auto: None,
         sound,
         particles: crate::particles::Particles::default(),
         applied: None,
@@ -700,12 +709,23 @@ impl Game {
     fn set_grab(&mut self, on: bool) {
         let Some(w) = &self.window else { return };
         // Minecraft.setIngameFocus: só com a janela ativa (Display.isActive); senão o clique captura depois.
-        if on && !w.has_focus() {
+        // Com toque não: o dedo só chega à janela ativa.
+        if on && !w.has_focus() && !self.toque.ativo {
             return;
         }
         let size = w.inner_size();
         let center = winit::dpi::PhysicalPosition::new(size.width as f64 / 2.0, size.height as f64 / 2.0);
-        if on {
+        if self.toque.ativo {
+            // Toque: não há cursor para prender ou esconder (no PC de teste o mouse faz o papel do dedo).
+            if !on {
+                self.keys.clear();
+                self.left_down = false;
+                self.right_down = false;
+                self.attack_presses = 0;
+                self.use_presses = 0;
+                self.pick_presses = 0;
+            }
+        } else if on {
             // Mouse.setGrabbed do LWJGL: o cursor preso fica no centro. No Windows o Locked do winit é um
             // ClipCursor de 1 px onde o cursor estiver; sem centralizar antes, ele fica preso onde a tela fechou.
             if !self.grabbed {
@@ -1433,7 +1453,7 @@ impl Game {
             return;
         }
         // KeyBinding.isKeyDown: com chat/inventário aberto as teclas ficam soltas.
-        let keys = if let Some(t) = &self.test {
+        let mut keys = if let Some(t) = &self.test {
             t.keys
         } else if self.grabbed && !self.hud.chat_open {
             // Teclas das keybinds do options.txt (GameSettings.isKeyDown).
@@ -1450,6 +1470,17 @@ impl Game {
         } else {
             Keys::default()
         };
+        // Controles de toque: o analógico e os botões valem como as teclas de andar, pular, agachar e correr.
+        if self.toque.ativo && self.grabbed && !self.hud.chat_open {
+            let d = self.toque.direcoes;
+            keys.forward |= d.frente;
+            keys.back |= d.tras;
+            keys.left |= d.esquerda;
+            keys.right |= d.direita;
+            keys.jump |= self.toque.pulando;
+            keys.sneak |= self.toque.agachado;
+            keys.sprint |= self.toque.correndo || d.correr;
+        }
         // Minecraft.runTick: soltar o botão direito encerra o uso do item (C07 RELEASE_USE_ITEM).
         // MINE_RS_TEST_CONQUISTA: no tick 40, com a janela já na tela (o aviso dura 3 s).
         if self.test.is_some() && self.hud.ticks == 40 {
@@ -1781,7 +1812,9 @@ impl Game {
         while let Ok(msg) = self.stdin_rx.try_recv() {
             self.send(serverbound::chat(&msg));
         }
-        let _ = el;
+        if self.toque.ativo {
+            self.toque_quadro(el);
+        }
         let now = Instant::now();
         self.tick_acc += (now - self.last_update).as_secs_f64();
         self.last_update = now;
@@ -2184,6 +2217,18 @@ impl Game {
             }
             let w = (size.0 as f32 / gui_scale).ceil() as i32;
             self.hud.achievements.draw(&mut self.ui, w, &self.icon_map);
+        }
+        // Controles de toque por cima de tudo (com F1 somem só os do jogo).
+        if self.toque.ativo && !(self.hide_gui && self.toque.modo() == Some(crate::touch::Modo::Jogo)) {
+            let (w, h) = (size.0 as f32 / gui_scale, size.1 as f32 / gui_scale);
+            let digitando = if self.hud.chat_open {
+                self.hud.chat_screen.as_ref().map(|c| c.text().to_string())
+            } else if self.menu.screen != crate::menu::Screen::None {
+                self.menu.focused_text().map(str::to_string)
+            } else {
+                None
+            };
+            self.toque.desenhar(&mut self.ui, w, h, digitando.as_deref());
         }
         for name in std::mem::take(&mut self.menu.sounds) {
             self.sound.play_ui(name, 0.25, 1.0);
@@ -4137,6 +4182,80 @@ impl ApplicationHandler for Game {
     }
 
     fn window_event(&mut self, el: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        if self.toque.ativo {
+            match &event {
+                WindowEvent::Touch(t) => {
+                    self.toque_evento(el, t.id, t.phase, (t.location.x, t.location.y));
+                    return;
+                }
+                // PC de teste (MINE_RS_TOUCH=1): o botão esquerdo é um dedo.
+                WindowEvent::CursorMoved { position, .. } if self.toque.emular_mouse => {
+                    self.mouse_emulado.0 = (position.x, position.y);
+                    if self.mouse_emulado.1 {
+                        self.toque_evento(el, 0, winit::event::TouchPhase::Moved, self.mouse_emulado.0);
+                    }
+                    return;
+                }
+                WindowEvent::MouseInput { state, button: MouseButton::Left, .. } if self.toque.emular_mouse => {
+                    let apertou = *state == ElementState::Pressed;
+                    self.mouse_emulado.1 = apertou;
+                    let fase = if apertou { winit::event::TouchPhase::Started } else { winit::event::TouchPhase::Ended };
+                    self.toque_evento(el, 0, fase, self.mouse_emulado.0);
+                    return;
+                }
+                _ => {}
+            }
+        }
+        self.evento_janela(el, event);
+    }
+
+    fn device_event(&mut self, _el: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
+        // PC de teste com toque: o mouse é o dedo, não gira a câmera nem clica pelo dispositivo.
+        if self.toque.emular_mouse {
+            return;
+        }
+        if let DeviceEvent::Button { button, state } = event {
+            // X11 com o mouse capturado: o botão vem do dispositivo e vale no lugar do evento da janela, que some
+            // quando o cursor escondido está em cima de outra janela (`crate::captura`).
+            let apertou = state == ElementState::Pressed;
+            let capturado = self.grabbed;
+            if let Some(lw) = self.captura.botao_cru(button, apertou, capturado) {
+                self.botao_do_jogo(lw, apertou);
+            }
+            return;
+        }
+        if let DeviceEvent::MouseMotion { delta: (dx, dy) } = event {
+            if self.grabbed {
+                self.olhar(dx, dy);
+            }
+        }
+    }
+
+    fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+        self.apply_settings();
+        let t = Instant::now();
+        self.update(el);
+        self.prof.add(0, t);
+        self.print_stats();
+        let now = Instant::now();
+        if now >= self.next_frame {
+            if let (Some(w), false) = (&self.window, self.occluded) {
+                w.request_redraw();
+            }
+            // limitFramerate 260 = ilimitado; vsync fica com o Fifo.
+            let fps = self.menu.settings.max_fps;
+            let frame = if fps >= 260 { Duration::ZERO } else { Duration::from_nanos(1_000_000_000 / fps.max(10) as u64) };
+            self.next_frame = now + frame;
+        }
+        // Acorda no próximo quadro ou no próximo tick, o que vier antes.
+        let next_tick = now + Duration::from_secs_f64((TICK - self.tick_acc).max(0.0));
+        el.set_control_flow(ControlFlow::WaitUntil(self.next_frame.min(next_tick)));
+    }
+}
+
+impl Game {
+    /// Os eventos da janela de verdade (e os do toque que viram mouse).
+    fn evento_janela(&mut self, el: &ActiveEventLoop, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => el.exit(),
             WindowEvent::Resized(s) => {
@@ -4278,7 +4397,12 @@ impl ApplicationHandler for Game {
                 }
             }
             WindowEvent::KeyboardInput { event, .. } => {
-                let PhysicalKey::Code(code) = event.physical_key else { return };
+                let code = match event.physical_key {
+                    PhysicalKey::Code(code) => code,
+                    // Voltar do Android: o Esc do jogo (fecha a tela, abre a pausa).
+                    _ if event.logical_key == winit::keyboard::Key::Named(winit::keyboard::NamedKey::BrowserBack) => KeyCode::Escape,
+                    _ => return,
+                };
                 // O Android não tem a tecla sem modificadores; lá vale a tecla lógica do evento.
                 #[cfg(not(target_os = "android"))]
                 {
@@ -4287,176 +4411,264 @@ impl ApplicationHandler for Game {
                 }
                 #[cfg(target_os = "android")]
                 crate::settings::learn_key(code, &event.logical_key);
-                if matches!(code, KeyCode::ShiftLeft | KeyCode::ShiftRight) {
-                    self.shift_held = event.state == ElementState::Pressed;
-                }
-                // GuiScreen.isCtrlKeyDown lê o teclado de verdade: o Ctrl apertado antes de abrir a tela também conta.
-                if matches!(code, KeyCode::ControlLeft | KeyCode::ControlRight) {
-                    self.ctrl_held = event.state == ElementState::Pressed;
-                }
-                if self.hud.chat_open {
-                    if matches!(code, KeyCode::ControlLeft | KeyCode::ControlRight) {
-                        self.ctrl_held = event.state == ElementState::Pressed;
-                    }
-                    if event.state == ElementState::Pressed && !self.sleep_key(code) {
-                        self.chat_key(code, event.text.as_deref());
-                    }
-                    return;
-                }
-                if self.menu.screen != crate::menu::Screen::None {
-                    if event.state == ElementState::Pressed {
-                        let ctrl = self.keys.contains(&KeyCode::ControlLeft) || self.ctrl_held;
-                        let a = self.menu.key(&mut self.ui, code, event.text.as_deref(), ctrl, self.shift_held);
-                        self.menu_action(a, el);
-                    }
-                    if matches!(code, KeyCode::ControlLeft | KeyCode::ControlRight) {
-                        self.ctrl_held = event.state == ElementState::Pressed;
-                    }
-                    return;
-                }
-                if self.inv.is_open() {
-                    if event.state == ElementState::Pressed {
-                        self.sync_inv_binds();
-                        let ctrl = self.keys.contains(&KeyCode::ControlLeft) || self.ctrl_held;
-                        let (gw, gh) = self.gui_size();
-                        let ev = KeyEvent { code, text: event.text.as_deref(), ctrl, shift: self.shift_held, repeat: event.repeat };
-                        self.inv.key(&mut self.ui, &ev, gw, gh);
-                        self.drain_inv();
-                    }
-                    if matches!(code, KeyCode::ControlLeft | KeyCode::ControlRight) {
-                        self.ctrl_held = event.state == ElementState::Pressed;
-                    }
-                    return;
-                }
-                if event.state == ElementState::Pressed && code == KeyCode::Escape && !event.repeat {
-                    if self.spawned {
-                        self.menu.show(crate::menu::Screen::Pause);
-                        self.set_grab(false);
-                    }
-                    return;
-                }
-                match event.state {
-                    ElementState::Pressed => {
-                        if self.keys.contains(&KeyCode::F3) && !event.repeat {
-                            self.f3_combo(code);
-                        }
-                        if self.grabbed && self.spawned && !event.repeat {
-                            if self.is_bind("key.pickItem", code) {
-                                self.pick_presses += 1;
-                            }
-                        }
-                        let chat = self.is_bind("key.chat", code);
-                        let command = self.is_bind("key.command", code);
-                        if self.spawned && !event.repeat && (chat || command) && self.menu.settings.chat_visibility != 2 {
-                            self.hud.open_chat(if command && !chat { "/" } else { "" });
-                            self.set_grab(false);
-                            return;
-                        } else if self.is_bind("key.inventory", code) && self.spawned && !event.repeat {
-                            // PlayerControllerMP.isRidingHorse: montado em cavalo (com ou sem sela) manda o C0B
-                            // OPEN_INVENTORY (sendHorseInventory) e o servidor abre a janela do cavalo.
-                            let riding_horse = self.player.riding.is_some_and(|id| self.hud.track.is_horse(id));
-                            match inventory_status(riding_horse) {
-                                Some(action) => {
-                                    self.send(serverbound::client_status(action));
-                                    self.inv.env = self.inv_env();
-                                    self.inv.open_own();
-                                    self.set_grab(false);
-                                }
-                                None => self.send(serverbound::entity_action(self.entities.own_id.unwrap_or(0), 6, 0)),
-                            }
-                            return;
-                        } else if self.is_bind("key.drop", code) && self.spawned && !event.repeat && self.hud.gamemode != 3 {
-                            // Um aperto, um item (o jogo não recebe a repetição do sistema); Ctrl solta a pilha.
-                            let status = if self.ctrl_held { 3 } else { 4 };
-                            // EntityPlayerSP.dropOneItem: só o C07, sem balançar o braço.
-                            self.send(serverbound::digging(status, (0, 0, 0), 0));
-                        } else if code == KeyCode::F1 && !event.repeat {
-                            self.hide_gui = !self.hide_gui;
-                        } else if self.is_bind("key.togglePerspective", code) && !event.repeat {
-                            // gameSettings.keyBindTogglePerspective: a tecla dos Controles (F5 por padrão), não o F5 fixo.
-                            self.camera.cycle();
-                        } else if code == KeyCode::F3 && !event.repeat {
-                            // Minecraft.runTick (k == 61); o gráfico do profiler (Shift) não foi portado.
-                            self.hud.show_debug = !self.hud.show_debug;
-                            self.hud.lagometer = self.keys.contains(&KeyCode::AltLeft) || self.keys.contains(&KeyCode::AltRight);
-                        } else if self.is_bind("key.playerlist", code) {
-                            if self.stats.is_some() && !self.hud.show_tab {
-                                println!("[debug] tab: {} jogadores na lista: {}", self.entities.players.len(), self.entities.players.values().map(|p| p.name.as_str()).collect::<Vec<_>>().join(" "));
-                            }
-                            self.hud.show_tab = true;
-                        } else if let Some(n) = (1..=9).position(|i| self.is_bind(&format!("key.hotbar.{i}"), code)) {
-                            self.select_slot(n as u8);
-                        } else if self.is_bind("key.fullscreen", code) && !event.repeat {
-                            // Minecraft.toggleFullscreen também grava a opção.
-                            self.menu.settings.fullscreen ^= true;
-                            self.menu.settings.save();
-                        }
-                        if self.grabbed {
-                            self.keys.insert(code);
-                        }
-                    }
-                    ElementState::Released => {
-                        if self.is_bind("key.playerlist", code) {
-                            self.hud.show_tab = false;
-                        }
-                        self.keys.remove(&code);
-                    }
-                }
+                self.tecla(el, code, event.state, event.text.as_deref(), event.repeat);
             }
             WindowEvent::RedrawRequested => self.frame(el),
             _ => {}
         }
     }
 
-    fn device_event(&mut self, _el: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
-        if let DeviceEvent::Button { button, state } = event {
-            // X11 com o mouse capturado: o botão vem do dispositivo e vale no lugar do evento da janela, que some
-            // quando o cursor escondido está em cima de outra janela (`crate::captura`).
-            let apertou = state == ElementState::Pressed;
-            let capturado = self.grabbed;
-            if let Some(lw) = self.captura.botao_cru(button, apertou, capturado) {
-                self.botao_do_jogo(lw, apertou);
+    /// Uma tecla apertada ou solta (do teclado, ou de um botão de toque).
+    fn tecla(&mut self, el: &ActiveEventLoop, code: KeyCode, state: ElementState, text: Option<&str>, repeat: bool) {
+        if matches!(code, KeyCode::ShiftLeft | KeyCode::ShiftRight) {
+            self.shift_held = state == ElementState::Pressed;
+        }
+        // GuiScreen.isCtrlKeyDown lê o teclado de verdade: o Ctrl apertado antes de abrir a tela também conta.
+        if matches!(code, KeyCode::ControlLeft | KeyCode::ControlRight) {
+            self.ctrl_held = state == ElementState::Pressed;
+        }
+        if self.hud.chat_open {
+            if matches!(code, KeyCode::ControlLeft | KeyCode::ControlRight) {
+                self.ctrl_held = state == ElementState::Pressed;
+            }
+            if state == ElementState::Pressed && !self.sleep_key(code) {
+                self.chat_key(code, text);
             }
             return;
         }
-        if let DeviceEvent::MouseMotion { delta: (dx, dy) } = event {
-            if self.grabbed {
-                // EntityRenderer.updateCameraAndRender: f = sens*0.6+0.2; f1 = f³*8; setAngles soma *0.15.
-                let s = &self.menu.settings;
-                let f = s.mouse_sensitivity * 0.6 + 0.2;
-                let f1 = f * f * f * 8.0;
-                let inv = if s.invert_mouse { -1.0 } else { 1.0 };
-                // Entity.setAngles: conta em double e anda o prevRotation junto, então a câmera interpolada já
-                // mostra o giro neste quadro (sem o atraso de até um tick).
-                let (f2, f3) = (dx as f32 * f1, dy as f32 * f1 * inv);
-                let (yaw0, pitch0) = (self.player.yaw, self.player.pitch);
-                self.player.yaw = (self.player.yaw as f64 + f2 as f64 * 0.15) as f32;
-                self.player.pitch = ((self.player.pitch as f64 + f3 as f64 * 0.15) as f32).clamp(-90.0, 90.0);
-                self.player.prev_pitch += self.player.pitch - pitch0;
-                self.player.prev_yaw += self.player.yaw - yaw0;
+        if self.menu.screen != crate::menu::Screen::None {
+            if state == ElementState::Pressed {
+                let ctrl = self.keys.contains(&KeyCode::ControlLeft) || self.ctrl_held;
+                let a = self.menu.key(&mut self.ui, code, text, ctrl, self.shift_held);
+                self.menu_action(a, el);
+            }
+            if matches!(code, KeyCode::ControlLeft | KeyCode::ControlRight) {
+                self.ctrl_held = state == ElementState::Pressed;
+            }
+            return;
+        }
+        if self.inv.is_open() {
+            if state == ElementState::Pressed {
+                self.sync_inv_binds();
+                let ctrl = self.keys.contains(&KeyCode::ControlLeft) || self.ctrl_held;
+                let (gw, gh) = self.gui_size();
+                let ev = KeyEvent { code, text: text, ctrl, shift: self.shift_held, repeat: repeat };
+                self.inv.key(&mut self.ui, &ev, gw, gh);
+                self.drain_inv();
+            }
+            if matches!(code, KeyCode::ControlLeft | KeyCode::ControlRight) {
+                self.ctrl_held = state == ElementState::Pressed;
+            }
+            return;
+        }
+        if state == ElementState::Pressed && code == KeyCode::Escape && !repeat {
+            if self.spawned {
+                self.menu.show(crate::menu::Screen::Pause);
+                self.set_grab(false);
+            }
+            return;
+        }
+        match state {
+            ElementState::Pressed => {
+                if self.keys.contains(&KeyCode::F3) && !repeat {
+                    self.f3_combo(code);
+                }
+                if self.grabbed && self.spawned && !repeat {
+                    if self.is_bind("key.pickItem", code) {
+                        self.pick_presses += 1;
+                    }
+                }
+                let chat = self.is_bind("key.chat", code);
+                let command = self.is_bind("key.command", code);
+                if self.spawned && !repeat && (chat || command) && self.menu.settings.chat_visibility != 2 {
+                    self.hud.open_chat(if command && !chat { "/" } else { "" });
+                    self.set_grab(false);
+                    return;
+                } else if self.is_bind("key.inventory", code) && self.spawned && !repeat {
+                    // PlayerControllerMP.isRidingHorse: montado em cavalo (com ou sem sela) manda o C0B
+                    // OPEN_INVENTORY (sendHorseInventory) e o servidor abre a janela do cavalo.
+                    let riding_horse = self.player.riding.is_some_and(|id| self.hud.track.is_horse(id));
+                    match inventory_status(riding_horse) {
+                        Some(action) => {
+                            self.send(serverbound::client_status(action));
+                            self.inv.env = self.inv_env();
+                            self.inv.open_own();
+                            self.set_grab(false);
+                        }
+                        None => self.send(serverbound::entity_action(self.entities.own_id.unwrap_or(0), 6, 0)),
+                    }
+                    return;
+                } else if self.is_bind("key.drop", code) && self.spawned && !repeat && self.hud.gamemode != 3 {
+                    // Um aperto, um item (o jogo não recebe a repetição do sistema); Ctrl solta a pilha.
+                    let status = if self.ctrl_held { 3 } else { 4 };
+                    // EntityPlayerSP.dropOneItem: só o C07, sem balançar o braço.
+                    self.send(serverbound::digging(status, (0, 0, 0), 0));
+                } else if code == KeyCode::F1 && !repeat {
+                    self.hide_gui = !self.hide_gui;
+                } else if self.is_bind("key.togglePerspective", code) && !repeat {
+                    // gameSettings.keyBindTogglePerspective: a tecla dos Controles (F5 por padrão), não o F5 fixo.
+                    self.camera.cycle();
+                } else if code == KeyCode::F3 && !repeat {
+                    // Minecraft.runTick (k == 61); o gráfico do profiler (Shift) não foi portado.
+                    self.hud.show_debug = !self.hud.show_debug;
+                    self.hud.lagometer = self.keys.contains(&KeyCode::AltLeft) || self.keys.contains(&KeyCode::AltRight);
+                } else if self.is_bind("key.playerlist", code) {
+                    if self.stats.is_some() && !self.hud.show_tab {
+                        println!("[debug] tab: {} jogadores na lista: {}", self.entities.players.len(), self.entities.players.values().map(|p| p.name.as_str()).collect::<Vec<_>>().join(" "));
+                    }
+                    self.hud.show_tab = true;
+                } else if let Some(n) = (1..=9).position(|i| self.is_bind(&format!("key.hotbar.{i}"), code)) {
+                    self.select_slot(n as u8);
+                } else if self.is_bind("key.fullscreen", code) && !repeat {
+                    // Minecraft.toggleFullscreen também grava a opção.
+                    self.menu.settings.fullscreen ^= true;
+                    self.menu.settings.save();
+                }
+                if self.grabbed {
+                    self.keys.insert(code);
+                }
+            }
+            ElementState::Released => {
+                if self.is_bind("key.playerlist", code) {
+                    self.hud.show_tab = false;
+                }
+                self.keys.remove(&code);
             }
         }
     }
 
-    fn about_to_wait(&mut self, el: &ActiveEventLoop) {
-        self.apply_settings();
-        let t = Instant::now();
-        self.update(el);
-        self.prof.add(0, t);
-        self.print_stats();
-        let now = Instant::now();
-        if now >= self.next_frame {
-            if let (Some(w), false) = (&self.window, self.occluded) {
-                w.request_redraw();
-            }
-            // limitFramerate 260 = ilimitado; vsync fica com o Fifo.
-            let fps = self.menu.settings.max_fps;
-            let frame = if fps >= 260 { Duration::ZERO } else { Duration::from_nanos(1_000_000_000 / fps.max(10) as u64) };
-            self.next_frame = now + frame;
+    /// Em que tela os toques estão agora.
+    fn modo_toque(&self) -> crate::touch::Modo {
+        use crate::touch::Modo;
+        if self.menu.screen != crate::menu::Screen::None || !self.spawned {
+            Modo::Menu { fechar: false }
+        } else if self.inv.is_open() {
+            Modo::Inventario
+        } else if self.hud.chat_open {
+            Modo::Menu { fechar: true }
+        } else {
+            Modo::Jogo
         }
-        // Acorda no próximo quadro ou no próximo tick, o que vier antes.
-        let next_tick = now + Duration::from_secs_f64((TICK - self.tick_acc).max(0.0));
-        el.set_control_flow(ControlFlow::WaitUntil(self.next_frame.min(next_tick)));
+    }
+
+    /// Todo quadro com toque: acompanha a tela, captura o jogo sem precisar de clique, segura/solta pelo tempo e
+    /// abre o teclado do Android nas telas com texto.
+    fn toque_quadro(&mut self, el: &ActiveEventLoop) {
+        use crate::touch::Modo;
+        let modo = self.modo_toque();
+        self.toque.trocar_modo(modo);
+        // No PC o clique captura o mouse; no toque não há o que capturar: sem tela aberta, o jogo já recebe.
+        if modo == Modo::Jogo && !self.grabbed {
+            self.set_grab(true);
+        }
+        self.toque.tick(Instant::now());
+        // Teclado do Android: abre ao entrar numa tela com campo de texto ou no chat, fecha ao voltar ao jogo.
+        let com_texto = self.hud.chat_open || (self.menu.screen != crate::menu::Screen::None && self.menu.has_text_field());
+        // Os campos da tela nascem no primeiro desenho dela: `com_texto` entra na chave para abrir no quadro seguinte.
+        let agora = (self.menu.screen.clone(), self.hud.chat_open, com_texto);
+        if self.teclado_auto.as_ref() != Some(&agora) {
+            self.teclado_auto = Some(agora);
+            if com_texto != self.toque.teclado {
+                self.mostrar_teclado(com_texto);
+            }
+        }
+        self.aplicar_toque(el);
+    }
+
+    fn mostrar_teclado(&mut self, sim: bool) {
+        self.toque.teclado = sim;
+        if let Some(w) = &self.window {
+            w.set_ime_allowed(sim);
+        }
+    }
+
+    /// Um dedo encostou, andou ou saiu (`pos` em pixels da janela).
+    fn toque_evento(&mut self, el: &ActiveEventLoop, id: u64, fase: winit::event::TouchPhase, pos: (f64, f64)) {
+        use winit::event::TouchPhase;
+        let modo = self.modo_toque();
+        self.toque.trocar_modo(modo);
+        let s = self.gui_scale();
+        let p = (pos.0 as f32 / s, pos.1 as f32 / s);
+        let agora = Instant::now();
+        match fase {
+            TouchPhase::Started => self.toque.comecou(id, p, self.gui_size(), agora),
+            TouchPhase::Moved => self.toque.moveu(id, p),
+            TouchPhase::Ended | TouchPhase::Cancelled => self.toque.terminou(id, agora),
+        }
+        self.aplicar_toque(el);
+    }
+
+    /// Faz o que os toques pediram pelos mesmos caminhos do mouse e do teclado.
+    fn aplicar_toque(&mut self, el: &ActiveEventLoop) {
+        use crate::touch::{Botao, Saida};
+        for saida in self.toque.drenar() {
+            match saida {
+                Saida::Olhar(dx, dy) => {
+                    if self.grabbed {
+                        self.olhar(dx as f64, dy as f64);
+                    }
+                }
+                Saida::BotaoJogo(lw, apertou) => {
+                    if self.grabbed || !apertou {
+                        self.botao_do_jogo(lw, apertou);
+                    }
+                }
+                Saida::Slot(n) => {
+                    if self.spawned && self.hud.gamemode != 3 {
+                        self.select_slot(n);
+                    }
+                }
+                Saida::Teclado => {
+                    let sim = !self.toque.teclado;
+                    self.mostrar_teclado(sim);
+                }
+                Saida::Tecla(b) => {
+                    let (bind, padrao) = match b {
+                        Botao::Inventario => ("key.inventory", KeyCode::KeyE),
+                        Botao::Chat => ("key.chat", KeyCode::KeyT),
+                        Botao::Soltar => ("key.drop", KeyCode::KeyQ),
+                        Botao::Camera => ("key.togglePerspective", KeyCode::F5),
+                        _ => ("", KeyCode::Escape),
+                    };
+                    let code = if bind.is_empty() {
+                        padrao
+                    } else {
+                        crate::settings::winit_key(self.menu.settings.key(bind)).unwrap_or(padrao)
+                    };
+                    self.tecla(el, code, ElementState::Pressed, None, false);
+                    self.tecla(el, code, ElementState::Released, None, false);
+                }
+                Saida::Mouse(x, y) => {
+                    let s = self.gui_scale() as f64;
+                    let position = winit::dpi::PhysicalPosition::new(x as f64 * s, y as f64 * s);
+                    let device_id = DeviceId::dummy();
+                    self.evento_janela(el, WindowEvent::CursorMoved { device_id, position });
+                }
+                Saida::Clique(b, apertou) => {
+                    let button = if b == 1 { MouseButton::Right } else { MouseButton::Left };
+                    let state = if apertou { ElementState::Pressed } else { ElementState::Released };
+                    let device_id = DeviceId::dummy();
+                    self.evento_janela(el, WindowEvent::MouseInput { device_id, state, button });
+                }
+            }
+        }
+    }
+
+    /// Gira a câmera com `(dx, dy)` do mouse (ou do dedo).
+    fn olhar(&mut self, dx: f64, dy: f64) {
+        // EntityRenderer.updateCameraAndRender: f = sens*0.6+0.2; f1 = f³*8; setAngles soma *0.15.
+        let s = &self.menu.settings;
+        let f = s.mouse_sensitivity * 0.6 + 0.2;
+        let f1 = f * f * f * 8.0;
+        let inv = if s.invert_mouse { -1.0 } else { 1.0 };
+        // Entity.setAngles: conta em double e anda o prevRotation junto, então a câmera interpolada já
+        // mostra o giro neste quadro (sem o atraso de até um tick).
+        let (f2, f3) = (dx as f32 * f1, dy as f32 * f1 * inv);
+        let (yaw0, pitch0) = (self.player.yaw, self.player.pitch);
+        self.player.yaw = (self.player.yaw as f64 + f2 as f64 * 0.15) as f32;
+        self.player.pitch = ((self.player.pitch as f64 + f3 as f64 * 0.15) as f32).clamp(-90.0, 90.0);
+        self.player.prev_pitch += self.player.pitch - pitch0;
+        self.player.prev_yaw += self.player.yaw - yaw0;
     }
 }
 

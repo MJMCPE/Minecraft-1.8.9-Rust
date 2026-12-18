@@ -82,6 +82,7 @@ mod sound;
 mod tab_list;
 mod test_world;
 mod tile_entities;
+mod touch;
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
