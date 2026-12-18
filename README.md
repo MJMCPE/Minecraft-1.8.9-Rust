@@ -12,9 +12,10 @@ Play on 1.8 servers with the same vanilla game, using a fraction of the memory.
 ### ⬇️ Baixar e jogar (sem compilar nada)
 
 <a href="https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases/latest/download/Minecraft-1.8.9-Rust-Instalador.exe"><img src="https://img.shields.io/badge/%E2%AC%87%20Baixar%20pro%20PC-Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Baixar pro PC (Windows)" width="364"></a>
-<a href="https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases/download/android-v0.1.7-toque.2/minecraft-1.8.9-rust-arm64.apk"><img src="https://img.shields.io/badge/%E2%AC%87%20Baixar%20APK-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Baixar APK Android" width="348"></a>
+<a href="https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases/download/android-v0.1.7-toque.3/minecraft-1.8.9-rust-arm64.apk"><img src="https://img.shields.io/badge/%E2%AC%87%20Baixar%20APK-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Baixar APK Android" width="348"></a>
 <br>
 <a href="https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases/download/mods-v0.1.7/Minecraft-1.8.9-Rust-Mods-Instalador.exe"><img src="https://img.shields.io/badge/Vers%C3%A3o%20com%20mods-Windows-8957E5?style=for-the-badge&logo=windows&logoColor=white" alt="Baixar versão com mods (Windows)" width="380"></a>
+<a href="https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases/download/mods-android-v0.1.7-toque.3/minecraft-1.8.9-rust-mods-arm64.apk"><img src="https://img.shields.io/badge/Vers%C3%A3o%20com%20mods-Android-8957E5?style=for-the-badge&logo=android&logoColor=white" alt="Baixar versão com mods (Android)" width="370"></a>
 <a href="https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases"><img src="https://img.shields.io/badge/Todas%20as%20vers%C3%B5es-Releases-555555?style=for-the-badge&logo=github&logoColor=white" alt="Todas as versões (Releases)" width="408"></a>
 
 </div>
