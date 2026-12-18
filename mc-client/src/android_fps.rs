@@ -1,9 +1,11 @@
-//! Android com GLES: FPS sem o teto da tela quando o VSync está desligado.
+//! Android: FPS sem o teto da tela quando o VSync está desligado.
 //!
 //! O wgpu 24 no GL (EGL) só oferece `Fifo` e nunca chama `eglSwapInterval(0)`: com VSync OFF e FPS "Ilimitado" o
-//! jogo ainda ficava preso na taxa da tela (120 FPS num celular de 120 Hz). No Vulkan o `Mailbox` já resolve. Aqui o
-//! `ANativeWindow` recebe `setSwapInterval(0)` direto (o mesmo que o EGL do Android faz no `eglSwapInterval(0)`),
-//! depois de cada `surface.configure`, porque o wgpu recria a superfície EGL e ela volta ao intervalo 1.
+//! jogo ficava preso na taxa da tela (120 FPS num celular de 120 Hz). No Vulkan o carregador do Android só põe o
+//! intervalo 0 com `Mailbox`; quando a superfície não oferece esse modo o wgpu cai no `Fifo` e o teto volta (Adreno
+//! do Poco F7 Pro ainda em 120). Aqui o `ANativeWindow` recebe `setSwapInterval(0)` direto (o mesmo que o EGL do
+//! Android faz no `eglSwapInterval(0)` e o Vulkan no `Mailbox`), em qualquer backend, depois de cada
+//! `surface.configure`, porque o wgpu recria a superfície ou o swapchain e eles voltam ao intervalo 1.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -32,10 +34,6 @@ static FEITO: AtomicU64 = AtomicU64::new(0);
 
 /// Chamado a cada quadro; só age quando a superfície foi reconfigurada ou o VSync mudou.
 pub fn aplicar(r: &mc_render::Renderer, vsync: bool) {
-    // `wgpu::Backend::Gl` (o mc-client não depende do wgpu direto).
-    if format!("{:?}", r.adapter_info.backend) != "Gl" {
-        return;
-    }
     let chave = (r.configuracoes << 1) | vsync as u64;
     if FEITO.swap(chave, Ordering::Relaxed) == chave {
         return;

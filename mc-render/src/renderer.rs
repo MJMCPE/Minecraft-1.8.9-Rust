@@ -1260,6 +1260,11 @@ impl Renderer {
         (self.config.width, self.config.height)
     }
 
+    /// Modo de apresentação em uso (o F3 mostra: no Android diz se o VSync OFF virou `Mailbox` ou caiu no `Fifo`).
+    pub fn present_mode(&self) -> wgpu::PresentMode {
+        self.config.present_mode
+    }
+
     /// Liga/desliga o vsync (`Display.setVSyncEnabled`): Fifo com, Mailbox/Immediate sem.
     pub fn set_vsync(&mut self, on: bool) {
         let mode = if on {

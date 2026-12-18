@@ -277,6 +277,9 @@ struct Game {
     toque: crate::touch::Toque,
     /// PC de teste com toque: última posição do mouse e se o botão esquerdo (o "dedo") está apertado.
     mouse_emulado: ((f64, f64), bool),
+    /// Android com mouse e uma tela aberta: o cursor que o jogo desenha (px da janela). O mouse segue capturado nos
+    /// menus porque o Android não deixa o app mover o ponteiro do sistema para o centro.
+    cursor_virtual: Option<(f64, f64)>,
     /// Tela da última troca de teclado automática do Android (abre uma vez por tela com campo de texto).
     teclado_auto: Option<(crate::menu::Screen, bool, bool)>,
     sound: Sound,
@@ -461,6 +464,7 @@ pub fn run(opts: Options) -> Result<(), BoxErr> {
         exit_reason: None,
         toque: crate::touch::Toque::do_ambiente(),
         mouse_emulado: ((0.0, 0.0), false),
+        cursor_virtual: None,
         teclado_auto: None,
         sound,
         particles: crate::particles::Particles::default(),
@@ -720,6 +724,7 @@ impl Game {
             // captura que tenha sobrado do mouse (o dedo mexeu por último), senão o mouse não clica nos menus.
             if !on {
                 let _ = w.set_cursor_grab(CursorGrabMode::None);
+                self.cursor_virtual = None;
                 self.keys.clear();
                 self.left_down = false;
                 self.right_down = false;
@@ -728,6 +733,7 @@ impl Game {
                 self.pick_presses = 0;
             }
         } else if on {
+            self.cursor_virtual = None;
             // Mouse.setGrabbed do LWJGL: o cursor preso fica no centro. No Windows o Locked do winit é um
             // ClipCursor de 1 px onde o cursor estiver; sem centralizar antes, ele fica preso onde a tela fechou.
             if !self.grabbed {
@@ -738,6 +744,23 @@ impl Game {
                 let _ = w.set_cursor_grab(CursorGrabMode::Confined);
             }
             w.set_cursor_visible(false);
+        } else if cfg!(target_os = "android") && self.toque.ativo {
+            // Android com mouse: o sistema não move o ponteiro (`set_cursor_position` não existe lá) e ele voltava
+            // onde estava ao abrir o inventário. O mouse segue capturado e o jogo desenha o cursor, que nasce no
+            // centro (MouseHelper.ungrabMouseCursor) e anda com o deslocamento cru (`device_event`).
+            let _ = w.set_cursor_grab(CursorGrabMode::Locked);
+            if self.grabbed || self.cursor_virtual.is_none() {
+                self.cursor_virtual = Some((center.x, center.y));
+                let s = self.gui_scale() as f64;
+                self.inv.mouse = ((center.x / s) as f32, (center.y / s) as f32);
+                self.menu.mouse_move(self.inv.mouse.0, self.inv.mouse.1);
+            }
+            self.keys.clear();
+            self.left_down = false;
+            self.right_down = false;
+            self.attack_presses = 0;
+            self.use_presses = 0;
+            self.pick_presses = 0;
         } else {
             // Solta antes de mover: com o Locked ainda valendo (Windows), o SetCursorPos fica dentro do
             // retângulo de 1 px e o cursor reaparece onde estava, não no centro.
@@ -2233,6 +2256,9 @@ impl Game {
             };
             self.toque.desenhar(&mut self.ui, w, h, digitando.as_deref());
         }
+        if let Some((cx, cy)) = self.cursor_virtual.filter(|_| self.toque.mouse && !self.grabbed) {
+            desenhar_cursor(&mut self.ui, (cx as f32 / gui_scale, cy as f32 / gui_scale), size.1 as f32 / 480.0 / gui_scale);
+        }
         for name in std::mem::take(&mut self.menu.sounds) {
             self.sound.play_ui(name, 0.25, 1.0);
         }
@@ -3318,7 +3344,7 @@ impl Game {
         let gl = self.renderer.as_ref().map_or(Default::default(), |r| {
             let i = &r.adapter_info;
             let vendor = if i.driver.is_empty() { format!("0x{:04X}", i.vendor) } else { i.driver.clone() };
-            [vendor, i.name.clone(), format!("{:?} {}", i.backend, i.driver_info)]
+            [vendor, i.name.clone(), format!("{:?} {} {:?}", i.backend, i.driver_info, r.present_mode())]
         });
         DebugInfo {
             fps: self.fps,
@@ -4212,6 +4238,10 @@ impl ApplicationHandler for Game {
                     return;
                 }
                 WindowEvent::CursorMoved { .. } | WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. } => {
+                    // Posição de verdade = o Android tirou a captura (app em segundo plano): vale o ponteiro dele.
+                    if matches!(event, WindowEvent::CursorMoved { .. }) {
+                        self.cursor_virtual = None;
+                    }
                     self.usar_mouse();
                 }
                 _ => {}
@@ -4220,7 +4250,7 @@ impl ApplicationHandler for Game {
         self.evento_janela(el, event);
     }
 
-    fn device_event(&mut self, _el: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
+    fn device_event(&mut self, el: &ActiveEventLoop, id: DeviceId, event: DeviceEvent) {
         // PC de teste com toque: o mouse é o dedo, não gira a câmera nem clica pelo dispositivo.
         if self.toque.emular_mouse {
             return;
@@ -4241,6 +4271,15 @@ impl ApplicationHandler for Game {
             }
             if self.grabbed {
                 self.olhar(dx, dy);
+            } else if let (Some((x, y)), Some(w)) = (self.cursor_virtual, &self.window) {
+                // Cursor desenhado dos menus no Android: o deslocamento cru em contagens do mouse, ampliado porque
+                // a tela do celular tem muito mais pixels por polegada que um monitor.
+                const GANHO: f64 = 1.5;
+                let size = w.inner_size();
+                let x = (x + dx * GANHO).clamp(0.0, size.width.saturating_sub(1) as f64);
+                let y = (y + dy * GANHO).clamp(0.0, size.height.saturating_sub(1) as f64);
+                self.cursor_virtual = Some((x, y));
+                self.evento_janela(el, WindowEvent::CursorMoved { device_id: id, position: winit::dpi::PhysicalPosition::new(x, y) });
             }
         }
     }
@@ -4711,6 +4750,25 @@ fn local_pack_path(name: &str) -> Option<PathBuf> {
         return None;
     }
     Some(mc_render::resources::minecraft_dir()?.join("saves").join(name))
+}
+
+/// Seta do cursor dos menus no Android (X contorno, O miolo), uma célula por caractere.
+const CURSOR: [&str; 16] = [
+    "X", "XX", "XOX", "XOOX", "XOOOX", "XOOOOX", "XOOOOOX", "XOOOOOOX", "XOOOOOOOX", "XOOOOOXXXX", "XOOXOOX", "XOX XOOX",
+    "XX  XOOX", "X    XOOX", "     XOOX", "      XX",
+];
+
+fn desenhar_cursor(ui: &mut UiBatch, (x, y): (f32, f32), celula: f32) {
+    for (l, linha) in CURSOR.iter().enumerate() {
+        for (c, ch) in linha.bytes().enumerate() {
+            let cor = match ch {
+                b'X' => 0xFF00_0000,
+                b'O' => 0xFFFF_FFFF,
+                _ => continue,
+            };
+            ui.rect(x + c as f32 * celula, y + l as f32 * celula, celula, celula, cor);
+        }
+    }
 }
 
 #[cfg(test)]
