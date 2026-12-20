@@ -32,7 +32,7 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 rodio = { version = "0.20", default-features = false, features = ["vorbis"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 
-# winit 0.30.13 com o mouse do Android (eventos de mouse e captura do ponteiro): `patches/winit`, ver
-# `patches/winit/src/platform_impl/android/mod.rs` (`mine_rs_mouse`). O resto é o original.
+# winit 0.30.13 with Android mouse support (mouse events and pointer capture): `patches/winit`, see
+# `patches/winit/src/platform_impl/android/mod.rs` (`mine_rs_mouse`). The rest is the original.
 [patch.crates-io]
 winit = { path = "patches/winit" }

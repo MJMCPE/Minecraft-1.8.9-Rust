@@ -512,6 +512,6 @@ features = [
     "Win32_UI_WindowsAndMessaging",
 ]
 
-# Patch do mine-rs (Android): JNI para a captura do mouse (`View.requestPointerCapture`).
+# mine-rs patch (Android): JNI for mouse capture (`View.requestPointerCapture`).
 [target.'cfg(target_os = "android")'.dependencies.jni]
 version = "0.21"

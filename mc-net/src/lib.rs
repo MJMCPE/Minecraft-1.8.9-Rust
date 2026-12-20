@@ -1,4 +1,4 @@
-//! Conexão TCP com framing, compressão e criptografia do protocolo 47.
+//! TCP connection with framing, compression and encryption of protocol 47.
 
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicI32, Ordering};
@@ -27,14 +27,14 @@ pub enum NetError {
 
 pub type Result<T> = std::result::Result<T, NetError>;
 
-/// Pacote recebido: id + corpo (sem o id).
+/// Received packet: id + body (without the id).
 #[derive(Debug)]
 pub struct Packet {
     pub id: i32,
     pub body: Vec<u8>,
 }
 
-/// Limiar de compressão compartilhado entre leitor e escritor (-1 = desligada).
+/// Compression threshold shared between reader and writer (-1 = off).
 type Threshold = Arc<AtomicI32>;
 
 fn threshold(t: &Threshold) -> Option<i32> {
@@ -75,7 +75,7 @@ impl Connection {
         self.reader.set_compression(t);
     }
 
-    /// Liga AES-128/CFB8 com o segredo compartilhado (key = iv = segredo).
+    /// Turns on AES-128/CFB8 with the shared secret (key = iv = secret).
     pub fn enable_encryption(&mut self, secret: &[u8; 16]) {
         self.reader.dec = Some(cfb8::Decryptor::<Aes128>::new(secret.into(), secret.into()));
         self.writer.enc = Some(cfb8::Encryptor::<Aes128>::new(secret.into(), secret.into()));
@@ -85,7 +85,7 @@ impl Connection {
         self.reader.dec.is_some()
     }
 
-    /// Envia um pacote já montado (`varint id` + corpo).
+    /// Sends an already assembled packet (`varint id` + body).
     pub async fn send(&mut self, packet: &[u8]) -> Result<()> {
         self.writer.send(packet).await
     }
@@ -94,14 +94,14 @@ impl Connection {
         self.reader.recv().await
     }
 
-    /// Separa leitura e escrita para rodarem em tarefas diferentes.
+    /// Splits reading and writing so they run in different tasks.
     pub fn into_split(self) -> (ConnReader, ConnWriter) {
         (self.reader, self.writer)
     }
 }
 
 impl ConnReader {
-    /// Vale para as duas metades (o limiar é compartilhado).
+    /// Applies to both halves (the threshold is shared).
     pub fn set_compression(&self, t: i32) {
         self.threshold.store(if t >= 0 { t } else { -1 }, Ordering::Relaxed);
     }
@@ -150,7 +150,7 @@ impl ConnWriter {
     }
 }
 
-/// Monta o frame: `length` + (com compressão: `data_length` + dados).
+/// Builds the frame: `length` + (with compression: `data_length` + data).
 pub fn encode_frame(packet: &[u8], threshold: Option<i32>) -> Result<Vec<u8>> {
     let mut inner = Vec::new();
     match threshold {
@@ -172,7 +172,7 @@ pub fn encode_frame(packet: &[u8], threshold: Option<i32>) -> Result<Vec<u8>> {
     Ok(frame)
 }
 
-/// Decodifica o conteúdo de um frame (sem o prefixo `length`).
+/// Decodes the contents of a frame (without the `length` prefix).
 pub fn decode_frame(buf: &[u8], compressed: bool) -> Result<Packet> {
     let data: Vec<u8> = if compressed {
         let mut r = Reader::new(buf);

@@ -377,8 +377,8 @@ impl<T: 'static> EventLoop<T> {
                 let window_id = window::WindowId(WindowId);
                 let device_id = event::DeviceId(DeviceId(motion_event.device_id()));
 
-                // Patch do mine-rs: mouse de verdade (USB/Bluetooth/touchpad) vira evento de mouse, não de toque.
-                // Sem isso o clique do mouse era um dedo, o direito não existia e o cursor não ficava preso.
+                // mine-rs patch: a real mouse (USB/Bluetooth/touchpad) becomes a mouse event, not a touch one.
+                // Without this the mouse click was a finger, the right button did not exist and the cursor was not grabbed.
                 if let Some(relativo) = mine_rs_mouse::fonte(motion_event.source().into()) {
                     for event in mine_rs_mouse::eventos(motion_event, relativo, device_id) {
                         callback(event, self.window_target());
@@ -944,8 +944,8 @@ impl Window {
         Err(error::ExternalError::NotSupported(error::NotSupportedError::new()))
     }
 
-    /// Patch do mine-rs: `Locked` é a captura do ponteiro do Android (`View.requestPointerCapture`, Android 8+):
-    /// o sistema esconde a seta e manda só o deslocamento (`DeviceEvent::MouseMotion`). `Confined` não existe.
+    /// mine-rs patch: `Locked` is Android's pointer capture (`View.requestPointerCapture`, Android 8+):
+    /// the system hides the arrow and sends only the displacement (`DeviceEvent::MouseMotion`). `Confined` does not exist.
     pub fn set_cursor_grab(&self, mode: CursorGrabMode) -> Result<(), error::ExternalError> {
         let capturar = match mode {
             CursorGrabMode::Locked => true,
@@ -1159,7 +1159,7 @@ impl VideoModeHandle {
     }
 }
 
-/// Patch do mine-rs: mouse no Android (o winit 0.30 entrega tudo como toque e não captura o ponteiro).
+/// mine-rs patch: mouse on Android (winit 0.30 delivers everything as touch and does not capture the pointer).
 mod mine_rs_mouse {
     use android_activity::input::{Axis, Button, MotionAction, MotionEvent};
     use android_activity::AndroidApp;
@@ -1172,7 +1172,7 @@ mod mine_rs_mouse {
     const SOURCE_MOUSE: u32 = 0x0000_2002;
     const SOURCE_MOUSE_RELATIVE: u32 = 0x0002_0004;
 
-    /// `Some(relativo)` quando o evento é de mouse; `None` para dedo, caneta e o resto.
+    /// `Some(relative)` when the event is from a mouse; `None` for finger, pen and the rest.
     pub fn fonte(source: u32) -> Option<bool> {
         if source & SOURCE_MOUSE_RELATIVE == SOURCE_MOUSE_RELATIVE {
             Some(true)
@@ -1233,14 +1233,14 @@ mod mine_rs_mouse {
                     phase: TouchPhase::Moved,
                 }));
             },
-            // Os botões chegam pelo ButtonPress/ButtonRelease; Down/Up do mouse só trazem a posição.
+            // The buttons arrive through ButtonPress/ButtonRelease; the mouse's Down/Up only carry the position.
             MotionAction::HoverMove
             | MotionAction::Move
             | MotionAction::HoverEnter
             | MotionAction::Down
             | MotionAction::Up => {
                 if relativo {
-                    // Capturado: x/y são o deslocamento, e o Android junta as amostras antigas no histórico.
+                    // Captured: x/y are the displacement, and Android merges the old samples into the history.
                     let (mut dx, mut dy) = (p.x() as f64, p.y() as f64);
                     for h in p.history() {
                         dx += h.x() as f64;

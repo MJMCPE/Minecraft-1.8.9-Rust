@@ -1,5 +1,5 @@
-//! No Windows, embute `windows/icone.ico` no executável (ícone no Explorer e na barra de tarefas) com o
-//! `windres` do mingw-w64. Nos outros sistemas não faz nada.
+//! On Windows, embeds `windows/icone.ico` in the executable (icon in Explorer and the taskbar) with
+//! mingw-w64's `windres`. Does nothing on other systems.
 
 use std::path::PathBuf;
 use std::process::Command;

@@ -1,4 +1,4 @@
-//! Tipos primitivos e pacotes do protocolo 47 (Minecraft 1.8.x).
+//! Primitive types and packets of protocol 47 (Minecraft 1.8.x).
 
 use thiserror::Error;
 
@@ -20,7 +20,7 @@ pub enum ProtocolError {
 
 pub type Result<T> = std::result::Result<T, ProtocolError>;
 
-/// Leitor sobre um slice de bytes.
+/// Reader over a byte slice.
 pub struct Reader<'a> {
     data: &'a [u8],
     pos: usize,
@@ -100,7 +100,7 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// Escritores de primitivos para um `Vec<u8>`.
+/// Primitive writers for a `Vec<u8>`.
 pub trait WriteExt {
     fn put_u8(&mut self, v: u8);
     fn put_i64(&mut self, v: i64);
@@ -148,7 +148,7 @@ impl WriteExt for Vec<u8> {
     }
 }
 
-/// Estados da conexão.
+/// Connection states.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
     Handshaking,
@@ -157,7 +157,7 @@ pub enum State {
     Play,
 }
 
-/// Pacotes do cliente para o servidor (serverbound) usados nesta fase.
+/// Client-to-server (serverbound) packets used in this phase.
 pub mod serverbound {
     use super::*;
 
@@ -209,7 +209,7 @@ pub mod serverbound {
         p
     }
 
-    /// Tab-Complete (0x14): texto até o cursor e, se o jogador mira num bloco, a posição dele.
+    /// Tab-Complete (0x14): text up to the cursor and, if the player aims at a block, its position.
     pub fn tab_complete(text: &str, looking_at: Option<(i32, i32, i32)>) -> Vec<u8> {
         let mut p = Vec::new();
         p.put_varint(0x14);
@@ -221,7 +221,7 @@ pub mod serverbound {
         p
     }
 
-    /// Player (0x03): só o estado no chão.
+    /// Player (0x03): only the on-ground state.
     pub fn player(on_ground: bool) -> Vec<u8> {
         let mut p = Vec::new();
         p.put_varint(0x03);
@@ -229,7 +229,7 @@ pub mod serverbound {
         p
     }
 
-    /// Player Position (0x04). `y` é a altura dos pés.
+    /// Player Position (0x04). `y` is the feet height.
     pub fn player_pos(x: f64, y: f64, z: f64, on_ground: bool) -> Vec<u8> {
         let mut p = Vec::new();
         p.put_varint(0x04);
@@ -263,7 +263,7 @@ pub mod serverbound {
         p
     }
 
-    /// Confirm Transaction (0x0F): resposta ao 0x32 recusado (anticheats medem o lag com isso).
+    /// Confirm Transaction (0x0F): reply to a rejected 0x32 (anticheats measure lag with this).
     pub fn confirm_transaction(window: u8, action: u16) -> Vec<u8> {
         let mut p = Vec::new();
         p.put_varint(0x0F);
@@ -281,7 +281,7 @@ pub mod serverbound {
         p
     }
 
-    /// Click Window (0x0E). `clicked` é o item que estava no slot antes do clique.
+    /// Click Window (0x0E). `clicked` is the item that was in the slot before the click.
     pub fn click_window(window: u8, slot: i16, button: u8, action: u16, mode: u8, clicked: Option<&nbt::Slot>) -> Vec<u8> {
         use nbt::WriteSlot;
         let mut p = Vec::new();
@@ -295,14 +295,14 @@ pub mod serverbound {
         p
     }
 
-    /// Animation (0x0A): balançar o braço.
+    /// Animation (0x0A): swing the arm.
     pub fn swing() -> Vec<u8> {
         let mut p = Vec::new();
         p.put_varint(0x0A);
         p
     }
 
-    /// Player Block Placement (0x08). Sem bloco (usar item no ar): posição -1 e face 255.
+    /// Player Block Placement (0x08). Without a block (using an item in the air): position -1 and face 255.
     pub fn block_placement(pos: Option<(i32, i32, i32)>, face: u8, held: Option<&nbt::Slot>, cursor: [u8; 3]) -> Vec<u8> {
         use nbt::WriteSlot;
         let (x, y, z) = pos.unwrap_or((-1, -1, -1));
@@ -315,7 +315,7 @@ pub mod serverbound {
         p
     }
 
-    /// Player Digging (0x07): 0 começar, 1 cancelar, 2 terminar, 3 soltar pilha, 4 soltar item.
+    /// Player Digging (0x07): 0 start, 1 cancel, 2 finish, 3 drop stack, 4 drop item.
     pub fn digging(status: u8, pos: (i32, i32, i32), face: u8) -> Vec<u8> {
         let (x, y, z) = pos;
         let mut p = Vec::new();
@@ -326,7 +326,7 @@ pub mod serverbound {
         p
     }
 
-    /// Use Entity (0x02): 0 interagir, 1 atacar, 2 interagir em (x, y, z).
+    /// Use Entity (0x02): 0 interact, 1 attack, 2 interact at (x, y, z).
     pub fn use_entity(target: i32, kind: i32, at: Option<[f32; 3]>) -> Vec<u8> {
         let mut p = Vec::new();
         p.put_varint(0x02);
@@ -340,7 +340,7 @@ pub mod serverbound {
         p
     }
 
-    /// Held Item Change (0x09): slot da hotbar 0..8.
+    /// Held Item Change (0x09): hotbar slot 0..8.
     pub fn held_item_change(slot: u16) -> Vec<u8> {
         let mut p = Vec::new();
         p.put_varint(0x09);
@@ -348,7 +348,7 @@ pub mod serverbound {
         p
     }
 
-    /// Entity Action (0x0B): 0/1 agachar, 3/4 correr, 6 abrir inventário (montaria).
+    /// Entity Action (0x0B): 0/1 sneak, 3/4 sprint, 6 open inventory (mount).
     pub fn entity_action(entity_id: i32, action: i32, jump_boost: i32) -> Vec<u8> {
         let mut p = Vec::new();
         p.put_varint(0x0B);
@@ -358,7 +358,7 @@ pub mod serverbound {
         p
     }
 
-    /// Steer Vehicle (0x0C): lado, frente e bits 1 = pular, 2 = desmontar (agachar).
+    /// Steer Vehicle (0x0C): sideways, forward and bits 1 = jump, 2 = dismount (sneak).
     pub fn steer_vehicle(strafe: f32, forward: f32, jump: bool, sneak: bool) -> Vec<u8> {
         let mut p = Vec::new();
         p.put_varint(0x0C);
@@ -378,7 +378,7 @@ pub mod serverbound {
         p
     }
 
-    /// Client Settings (0x15). Na 1.8 o modo de chat ainda é um byte.
+    /// Client Settings (0x15). In 1.8 the chat mode is still a byte.
     pub fn client_settings(locale: &str, view_distance: u8) -> Vec<u8> {
         let mut p = Vec::new();
         p.put_varint(0x15);
@@ -390,8 +390,8 @@ pub mod serverbound {
         p
     }
 
-    /// Client Settings (0x15) completo: idioma, distância, chat (0 tudo, 1 comandos, 2 nada),
-    /// cores no chat e partes da skin ligadas.
+    /// Full Client Settings (0x15): language, distance, chat (0 all, 1 commands, 2 none),
+    /// colors in chat and skin parts on.
     pub fn client_settings_full(locale: &str, view_distance: u8, chat_mode: u8, colors: bool, skin_parts: u8) -> Vec<u8> {
         let mut p = Vec::new();
         p.put_varint(0x15);
@@ -405,10 +405,10 @@ pub mod serverbound {
 
     /// `C16PacketClientStatus.EnumState.PERFORM_RESPAWN`.
     pub const STATUS_PERFORM_RESPAWN: i32 = 0;
-    /// `C16PacketClientStatus.EnumState.OPEN_INVENTORY_ACHIEVEMENT`: a conquista "Taking Inventory".
+    /// `C16PacketClientStatus.EnumState.OPEN_INVENTORY_ACHIEVEMENT`: the "Taking Inventory" achievement.
     pub const STATUS_OPEN_INVENTORY_ACHIEVEMENT: i32 = 2;
 
-    /// Client Status (0x16). Ações: `STATUS_PERFORM_RESPAWN`, `STATUS_OPEN_INVENTORY_ACHIEVEMENT`.
+    /// Client Status (0x16). Actions: `STATUS_PERFORM_RESPAWN`, `STATUS_OPEN_INVENTORY_ACHIEVEMENT`.
     pub fn client_status(action: i32) -> Vec<u8> {
         let mut p = Vec::new();
         p.put_varint(0x16);
@@ -416,7 +416,7 @@ pub mod serverbound {
         p
     }
 
-    /// Plugin Message MC|Brand (0x17). Na 1.8 os dados não têm prefixo de tamanho.
+    /// Plugin Message MC|Brand (0x17). In 1.8 the data has no length prefix.
     pub fn brand(name: &str) -> Vec<u8> {
         let mut p = Vec::new();
         p.put_varint(0x17);

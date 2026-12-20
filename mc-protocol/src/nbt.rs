@@ -1,4 +1,4 @@
-//! NBT sem compressão (formato dos slots na 1.8) e o slot de item.
+//! Uncompressed NBT (the slots' format in 1.8) and the item slot.
 
 use std::collections::HashMap;
 
@@ -38,7 +38,7 @@ impl Nbt {
 fn nbt_string(r: &mut Reader) -> Result<String> {
     let len = r.u16()? as usize;
     let b = r.bytes(len)?;
-    // NBT usa UTF-8 modificado; para textos comuns é igual ao UTF-8.
+    // NBT uses modified UTF-8; for ordinary text it is the same as UTF-8.
     Ok(String::from_utf8_lossy(b).into_owned())
 }
 
@@ -96,7 +96,7 @@ fn payload(r: &mut Reader, tag: u8, depth: u32) -> Result<Nbt> {
     })
 }
 
-/// Tag raiz com nome (o nome é descartado). `None` se for TAG_End (sem NBT).
+/// Named root tag (the name is discarded). `None` if it is TAG_End (no NBT).
 pub fn read_root(r: &mut Reader) -> Result<Option<Nbt>> {
     let t = r.u8()?;
     if t == 0 {
@@ -106,8 +106,8 @@ pub fn read_root(r: &mut Reader) -> Result<Option<Nbt>> {
     Ok(Some(payload(r, t, 0)?))
 }
 
-/// `DataOutputStream.writeUTF` (UTF-8 modificado do NBT): NUL vira C0 80 e fora do plano básico
-/// vai em pares substitutos de 3 bytes cada.
+/// `DataOutputStream.writeUTF` (NBT's modified UTF-8): NUL becomes C0 80 and characters outside the basic plane
+/// go as surrogate pairs of 3 bytes each.
 fn put_nbt_string(out: &mut Vec<u8>, s: &str) {
     let mut b = Vec::with_capacity(s.len());
     for u in s.encode_utf16() {
@@ -129,7 +129,7 @@ fn put_nbt_string(out: &mut Vec<u8>, s: &str) {
 }
 
 impl Nbt {
-    /// Número da tag (`NBTBase.getId`).
+    /// Tag number (`NBTBase.getId`).
     fn tag_id(&self) -> u8 {
         match self {
             Nbt::Byte(_) => 1,
@@ -160,7 +160,7 @@ impl Nbt {
             }
             Nbt::String(s) => put_nbt_string(out, s),
             Nbt::List(v) => {
-                // NBTTagList.write: o tipo é o do primeiro elemento (0 se vazia).
+                // NBTTagList.write: the type is that of the first element (0 if empty).
                 out.push(v.first().map_or(0, Nbt::tag_id));
                 out.extend_from_slice(&(v.len() as i32).to_be_bytes());
                 for e in v {
@@ -168,7 +168,7 @@ impl Nbt {
                 }
             }
             Nbt::Compound(m) => {
-                // A ordem das chaves não importa para o NBT; ordenar deixa a saída estável.
+                // The key order does not matter for NBT; sorting makes the output stable.
                 let mut keys: Vec<&String> = m.keys().collect();
                 keys.sort();
                 for k in keys {
@@ -188,7 +188,7 @@ impl Nbt {
         }
     }
 
-    /// Tag raiz sem nome, como vai no slot (`CompressedStreamTools.write` sem compressão).
+    /// Unnamed root tag, as it goes in the slot (`CompressedStreamTools.write` without compression).
     pub fn write_root(&self) -> Vec<u8> {
         let mut out = vec![self.tag_id()];
         put_nbt_string(&mut out, "");
@@ -197,19 +197,19 @@ impl Nbt {
     }
 }
 
-/// Item num slot (`ItemStack` como vai na rede).
+/// Item in a slot (`ItemStack` as it goes on the network).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Slot {
     pub id: i16,
     pub count: u8,
     pub damage: i16,
     pub nbt: Option<Nbt>,
-    /// Bytes do NBT como vieram, para devolver igual ao servidor.
+    /// NBT bytes as they came, to return the same to the server.
     pub raw_nbt: Vec<u8>,
 }
 
 impl Slot {
-    /// Nome customizado (`tag.display.Name`).
+    /// Custom name (`tag.display.Name`).
     pub fn display_name(&self) -> Option<&str> {
         self.nbt.as_ref()?.get("display")?.get("Name")?.as_str()
     }
@@ -222,7 +222,7 @@ impl Slot {
         }
     }
 
-    /// `EnchantmentHelper.getEnchantmentLevel`: nível do encantamento `id` na lista "ench" (0 sem ele).
+    /// `EnchantmentHelper.getEnchantmentLevel`: level of enchantment `id` in the "ench" list (0 without it).
     pub fn enchantment_level(&self, id: i32) -> i32 {
         let Some(Nbt::List(list)) = self.nbt.as_ref().and_then(|n| n.get("ench")) else { return 0 };
         let num = |n: Option<&Nbt>| match n {
@@ -234,14 +234,14 @@ impl Slot {
         list.iter().find(|e| num(e.get("id")) == Some(id)).and_then(|e| num(e.get("lvl"))).unwrap_or(0)
     }
 
-    /// Item encantado (brilho).
+    /// Enchanted item (glint).
     pub fn enchanted(&self) -> bool {
         matches!(self.nbt.as_ref().and_then(|n| n.get("ench")), Some(Nbt::List(v)) if !v.is_empty())
     }
 }
 
 impl Reader<'_> {
-    /// Slot da 1.8: id (-1 = vazio), quantidade, dano e NBT.
+    /// 1.8 slot: id (-1 = empty), count, damage and NBT.
     pub fn slot(&mut self) -> Result<Option<Slot>> {
         let id = self.u16()? as i16;
         if id < 0 {
@@ -289,7 +289,7 @@ mod tests {
 
     #[test]
     fn slot_with_display_name_and_lore_roundtrip() {
-        // Bússola com nome e lore.
+        // Compass with name and lore.
         let mut b = Vec::new();
         b.put_u16(345);
         b.put_u8(1);
@@ -336,8 +336,8 @@ mod tests {
         let mut r = Reader::new(&bytes);
         let back = read_root(&mut r).unwrap().unwrap();
         assert!(r.remaining().is_empty());
-        // O emoji vira par substituto em 2 x 3 bytes; a leitura (UTF-8 comum) não o reconstrói,
-        // então só o resto precisa voltar igual.
+        // The emoji becomes a surrogate pair in 2 x 3 bytes; the read (plain UTF-8) does not reconstruct it,
+        // so only the rest needs to come back the same.
         let Nbt::Compound(b) = &back else { panic!() };
         assert_eq!(b["title"], Nbt::String("Livro".into()));
         assert_eq!(b["generation"], Nbt::Int(2));
@@ -346,7 +346,7 @@ mod tests {
         let Nbt::List(p) = &b["pages"] else { panic!() };
         assert_eq!(p.len(), 2);
         assert_eq!(p[1], Nbt::String(String::new()));
-        // Mesma entrada, mesma saída (chaves ordenadas).
+        // Same input, same output (sorted keys).
         assert_eq!(tag.write_root(), bytes);
     }
 
