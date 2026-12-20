@@ -1,5 +1,5 @@
-//! Atmosfera do cliente: liga o mundo (biomas, hora, clima, bloco no olho) às contas de céu,
-//! neblina, nuvens e mapa de luz de `mc_render::sky` (portadas de WorldProvider/World/
+//! Client atmosphere: connects the world (biomes, time, weather, block at the eye) to the sky, fog,
+//! cloud and light map computations of `mc_render::sky` (ported from WorldProvider/World/
 //! EntityRenderer da 1.8.9).
 
 use mc_render::sky::{self, Effects, FogIn, FogMode, Medium, SkyWorld};
@@ -12,34 +12,34 @@ use mc_world::World;
 
 use crate::rain::{add_rain_particles, RainFx};
 
-/// Tudo que `sky::lightmap` lê: dimensão, hora, chuva, trovão, relâmpago, cintilar, gama, visão noturna e o `pt`.
+/// Everything `sky::lightmap` reads: dimension, time, rain, thunder, lightning, flicker, gamma, night vision and the `pt`.
 type ChaveLuz = (i32, i64, u32, u32, i32, u32, u32, Option<i32>, u32);
 
 fn chave_luz(w: &SkyWorld, flicker: f32, gamma: f32, night_vision: Option<i32>, pt: f32) -> ChaveLuz {
-    // Sem `..`: um campo novo em SkyWorld quebra a compilação e obriga a decidir se entra na chave.
-    // `flat` não entra: o mapa de luz não o lê.
+    // No `..`: a new field in SkyWorld breaks the build and forces a decision on whether it goes into the key.
+    // `flat` is not included: the light map does not read it.
     let SkyWorld { dimension, time, flat: _, rain, thunder, lightning } = *w;
-    // O `pt` só pesa na visão noturna que ainda pisca (<= 200 ticks); fora disso o mapa não depende dele.
+    // `pt` only matters for night vision that still flickers (<= 200 ticks); otherwise the map does not depend on it.
     let pt = if matches!(night_vision, Some(t) if t <= 200) { pt.to_bits() } else { 0 };
     (dimension, time, rain.to_bits(), thunder.to_bits(), lightning, flicker.to_bits(), gamma.to_bits(), night_vision, pt)
 }
 
-/// Entrada de um quadro.
+/// Input for one frame.
 pub struct FrameIn {
-    /// Fração do tick (partialTicks).
+    /// Tick fraction (partialTicks).
     pub pt: f32,
-    /// Pés do jogador, já interpolados.
+    /// Player's feet, already interpolated.
     pub feet: [f64; 3],
-    /// Posição do tick (sem interpolar): `entity.posX/Y/Z`.
+    /// Tick position (not interpolated): `entity.posX/Y/Z`.
     pub pos: [f64; 3],
     pub eye_height: f64,
     pub yaw: f32,
     pub pitch: f32,
     pub render_distance: i32,
-    /// Opção "Distância LOD" ligada: fim da neblina do mundo em blocos (0 = a distância de renderização).
+    /// "LOD distance" option on: end of the world fog in blocks (0 = the render distance).
     pub lod_far: f32,
     pub fancy: bool,
-    /// Opção de nuvens: 0 desligadas, 1 rápidas, 2 fancy.
+    /// Clouds option: 0 off, 1 fast, 2 fancy.
     pub clouds: i32,
     pub gamma: f32,
     pub fx: Effects,
@@ -48,12 +48,12 @@ pub struct FrameIn {
 pub struct FrameOut {
     pub sky: Sky,
     pub sky_draws: Vec<SkyDraw>,
-    /// Chuva e neve (`renderRainSnow`).
+    /// Rain and snow (`renderRainSnow`).
     pub weather_draws: Vec<SkyDraw>,
     pub late_draws: Vec<SkyDraw>,
 }
 
-/// O mundo carregado visto por `renderRainSnow`.
+/// The loaded world as seen by `renderRainSnow`.
 struct Ww<'a>(&'a World);
 
 impl WeatherWorld for Ww<'_> {
@@ -65,7 +65,7 @@ impl WeatherWorld for Ww<'_> {
         self.0.precipitation_height(x, z)
     }
 
-    /// `getLightFromNeighborsFor` (sem a regra dos blocos que olham os vizinhos), luz crua do chunk.
+    /// `getLightFromNeighborsFor` (without the rule for blocks that look at their neighbors), raw chunk light.
     fn light(&self, x: i32, y: i32, z: i32) -> (u8, u8) {
         if !(0..256).contains(&y) {
             return (if self.0.has_sky { 15 } else { 0 }, 0);
@@ -82,12 +82,12 @@ impl WeatherWorld for Ww<'_> {
 }
 
 pub struct Atmosphere {
-    /// OptiFine do jogador: névoa, céu, nuvens e chuva desligados.
+    /// Player's OptiFine: fog, sky, clouds and rain disabled.
     pub vis: crate::visuals::Visuals,
     pub world: SkyWorld,
-    /// Mistura de cor do céu em cache: (posição, raio, `World.biome_rev`) -> cor.
+    /// Cached sky color blend: (position, radius, `World.biome_rev`) -> color.
     blend: Option<((i32, i32, i32, i32, u32), i32)>,
-    /// Mapa de luz do último quadro com a chave das entradas que o geraram (só muda no tick, não por quadro).
+    /// Light map of the last frame with the key of the inputs that generated it (only changes on the tick, not per frame).
     lm: Option<(ChaveLuz, [[u8; 3]; 256])>,
     flicker: f32,
     flicker_d: f32,
@@ -108,13 +108,13 @@ impl Default for Atmosphere {
 }
 
 impl Atmosphere {
-    /// Novo mundo (entrada ou troca de dimensão).
+    /// New world (join or dimension change).
     pub fn reset(&mut self, dimension: i32) {
         self.world = SkyWorld { dimension, time: self.world.time, ..Default::default() };
         self.blend = None;
     }
 
-    /// Só para o modo de teste sem servidor: brilho do local já estabilizado em céu aberto.
+    /// Only for the test mode without a server: already stabilized brightness of the spot under open sky.
     pub fn open_sky_for_test(&mut self) {
         self.fog1 = 1.0;
         self.fog2 = 1.0;
@@ -126,7 +126,7 @@ impl Atmosphere {
 
     /// `S2BPacketChangeGameState` (NetHandlerPlayClient.handleChangeGameState).
     pub fn game_state(&mut self, reason: u8, value: f32) {
-        // ofWeather:false / mod_weather: chuva e trovão ficam em 0 (nem o céu escurece).
+        // ofWeather:false / mod_weather: rain and thunder stay at 0 (even the sky does not darken).
         if !self.vis.weather {
             self.world.rain = 0.0;
             self.world.thunder = 0.0;
@@ -148,7 +148,7 @@ impl Atmosphere {
         (self.rng >> 11) as f64 / (1u64 << 53) as f64
     }
 
-    /// Um tick de `EntityRenderer.updateRenderer` (cintilar das tochas, brilho da neblina) e
+    /// One tick of `EntityRenderer.updateRenderer` (torch flicker, fog brightness) and
     /// de `RenderGlobal.updateClouds`.
     pub fn tick(&mut self, world: &World, feet: [f64; 3], render_distance: i32) {
         let (a, b, c) = (self.random(), self.random(), self.random());
@@ -169,7 +169,7 @@ impl Atmosphere {
         self.cloud_ticks += 1;
     }
 
-    /// `EntityRenderer.addRainParticles`, logo depois do `++rendererUpdateCount` do tick.
+    /// `EntityRenderer.addRainParticles`, right after the tick's `++rendererUpdateCount`.
     pub fn rain_fx(&mut self, world: &World, table: &BlockTable, feet: [f64; 3], fancy: bool, setting: i32) -> Vec<RainFx> {
         if !(self.vis.rain && self.vis.weather) {
             return Vec::new();
@@ -179,7 +179,7 @@ impl Atmosphere {
         add_rain_particles(world, table, tick, feet, strength, fancy, setting, &mut self.rain_sound_counter)
     }
 
-    /// `World.getLightFromNeighbors` sem a regra dos blocos que olham os vizinhos.
+    /// `World.getLightFromNeighbors` without the rule for blocks that look at their neighbors.
     fn light_at(world: &World, x: i32, y: i32, z: i32, subtracted: i32) -> i32 {
         if !(0..256).contains(&y) {
             return 15;
@@ -215,7 +215,7 @@ impl Atmosphere {
         m
     }
 
-    /// `sky::lightmap` só quando alguma entrada mudou: tempo, clima e cintilar andam no tick, então a maioria dos quadros reaproveita.
+    /// `sky::lightmap` only when some input changed: time, weather and flicker advance on the tick, so most frames reuse it.
     fn lightmap(&mut self, gamma: f32, night_vision: Option<i32>, pt: f32) -> [[u8; 3]; 256] {
         let chave = chave_luz(&self.world, self.flicker, gamma, night_vision, pt);
         if let Some((k, lm)) = &self.lm {
@@ -228,13 +228,13 @@ impl Atmosphere {
         lm
     }
 
-    /// Tudo que o renderizador precisa neste quadro.
+    /// Everything the renderer needs in this frame.
     pub fn frame(&mut self, world: &World, i: &FrameIn) -> FrameOut {
         let w = self.world;
         let pt = i.pt;
         let eye = [i.feet[0], i.feet[1] + i.eye_height, i.feet[2]];
         let angle = w.celestial_angle(pt);
-        // World.getSkyColorBody: o bloco dos pés da entidade (posX, posY, posZ), não o do olho.
+        // World.getSkyColorBody: the block at the entity's feet (posX, posY, posZ), not the eye's.
         let (bx, by, bz) = (i.feet[0].floor() as i32, i.feet[1].floor() as i32, i.feet[2].floor() as i32);
         let radius = sky::sky_blend_radius(i.render_distance, i.fancy);
         let key = (bx, by, bz, radius, world.biome_rev);
@@ -260,7 +260,7 @@ impl Atmosphere {
             smooth_brightness: self.fog2 + (self.fog1 - self.fog2) * pt,
             eye_y: i.feet[1],
         });
-        // ofFogType:3 tira a névoa do ar (a cegueira continua).
+        // ofFogType:3 removes the air fog (blindness remains).
         let vis = self.vis;
         let fog_medium = medium;
         let no_fog = !vis.fog && fog_medium == Medium::Air && i.fx.blindness.is_none();
@@ -292,7 +292,7 @@ impl Atmosphere {
                 sunrise: w.sunrise_colors(angle),
                 eye_above_horizon: eye[1] - w.horizon(),
             });
-            // OptiFine: domo (com a faixa do pôr do sol e o plano de baixo), sol e lua, estrelas.
+            // OptiFine: dome (with the sunset strip and the bottom plane), sun and moon, stars.
             use mc_render::skygeo::{SkyBlend, SkyTex};
             sky_list.retain(|d| match (d.tex, d.blend) {
                 (SkyTex::Sun | SkyTex::Moon, _) => vis.sun_moon,
@@ -321,8 +321,8 @@ impl Atmosphere {
             &WeatherFrame { strength: w.rain_strength(), fancy: i.fancy, ticks: self.renderer_ticks, pt, pos: i.pos, feet: i.feet, lightmap: &sky.lightmap },
             &Ww(world),
         ) };
-        // `orientCamera` termina com `translate(0, -eyeHeight, 0)`: o mundo, o céu e as nuvens do Java
-        // ficam com a origem nos pés e a câmera na altura dos olhos.
+        // `orientCamera` ends with `translate(0, -eyeHeight, 0)`: Java's world, sky and clouds
+        // have their origin at the feet and the camera at eye height.
         let shift = Mat4::from_translation(Vec3::new(0.0, -i.eye_height as f32, 0.0));
         for d in sky_list.iter_mut().chain(late.iter_mut()).chain(weather.iter_mut()) {
             d.model = shift * d.model;
@@ -346,7 +346,7 @@ mod testes_luz {
         (sorteio(s) % 10_000) as f32 / 10_000.0
     }
 
-    /// Estado aleatório; devolve (atmosfera, gama, visão noturna, pt).
+    /// Random state; returns (atmosphere, gamma, night vision, pt).
     fn estado(s: &mut u64) -> (Atmosphere, f32, Option<i32>, f32) {
         let mut a = Atmosphere::default();
         a.world.dimension = (sorteio(s) % 3) as i32 - 1;
@@ -367,10 +367,10 @@ mod testes_luz {
             let esperado = sky::lightmap(&a.world, a.flicker, gama, nv, pt);
             assert_eq!(a.lightmap(gama, nv, pt), esperado, "primeira (erro de cache)");
             assert_eq!(a.lightmap(gama, nv, pt), esperado, "repetição (acerto)");
-            // pt diferente: só pode reaproveitar se o mapa não depende dele.
+            // different pt: can only be reused if the map does not depend on it.
             let pt2 = f(&mut s);
             assert_eq!(a.lightmap(gama, nv, pt2), sky::lightmap(&a.world, a.flicker, gama, nv, pt2));
-            // Um campo por vez: cada um tem que invalidar o cache.
+            // One field at a time: each one has to invalidate the cache.
             a.world.time += 6000;
             assert_eq!(a.lightmap(gama, nv, pt), sky::lightmap(&a.world, a.flicker, gama, nv, pt));
             a.world.rain = 1.0 - a.world.rain;

@@ -1,13 +1,13 @@
-//! Sons, no comportamento do `SoundHandler`/`SoundManager` da 1.8.9.
+//! Sounds, with the behavior of 1.8.9's `SoundHandler`/`SoundManager`.
 //!
-//! - Os arquivos vêm da pilha de recursos (`Jar`): pacotes do jogador por cima do índice de assets
-//!   do launcher (`1.8.json` + `objects/<hash>`), que é o pacote padrão.
-//! - `sounds.json` diz, para cada evento, a lista de arquivos (sorteio por peso), volume, pitch,
+//! - The files come from the resource stack (`Jar`): player packs on top of the launcher's asset index
+//!   (`1.8.json` + `objects/<hash>`), which is the default pack.
+//! - `sounds.json` says, for each event, the list of files (weighted draw), volume, pitch,
 //!   "stream" e a categoria.
-//! - Tocar: volume final = clamp(volume * volume_da_entrada, 0, 1) com atenuação linear até
-//!   16 blocos (16 * volume quando volume > 1), pitch = clamp(pitch * pitch_da_entrada, 0.5, 2).
-//! - A decodificação e a reprodução (rodio) ficam numa thread própria; sem dispositivo de áudio
-//!   o jogo segue mudo.
+//! - Playing: final volume = clamp(volume * entry_volume, 0, 1) with linear attenuation up to
+//!   16 blocks (16 * volume when volume > 1), pitch = clamp(pitch * entry_pitch, 0.5, 2).
+//! - Decoding and playback (rodio) live on their own thread; without an audio device
+//!   the game stays silent.
 
 use std::collections::{HashMap, VecDeque};
 use std::io::Cursor;
@@ -22,20 +22,20 @@ use rand::Rng;
 
 use crate::physics::Player;
 
-/// Canais "normais" do paulscode SoundSystem usado pela 1.8 (28 normais + 4 de streaming).
+/// "Normal" channels of the paulscode SoundSystem used by 1.8 (28 normal + 4 streaming).
 pub const MAX_VOICES: usize = 28;
-/// Distância de atenuação para volume <= 1.
+/// Attenuation distance for volume <= 1.
 pub const ATTENUATION_RANGE: f32 = 16.0;
 
 // ---------------------------------------------------------------------------------------------
-// sounds.json e índice de assets
+// sounds.json and asset index
 // ---------------------------------------------------------------------------------------------
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum EntryKind {
-    /// Caminho dentro de `sounds/` sem extensão, ex. "random/click".
+    /// Path inside `sounds/` without extension, e.g. "random/click".
     File(String),
-    /// Referência a outro evento (`"type": "event"`).
+    /// Reference to another event (`"type": "event"`).
     Event(String),
 }
 
@@ -52,26 +52,26 @@ pub struct Entry {
 pub struct SoundEvent {
     pub category: String,
     pub entries: Vec<Entry>,
-    /// `"replace": true` no `sounds.json`: troca o evento em vez de somar a ele.
+    /// `"replace": true` in `sounds.json`: replaces the event instead of adding to it.
     pub replace: bool,
 }
 
-/// Resultado do sorteio de um evento.
+/// Result of drawing an event.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Picked {
-    /// Chave no índice, ex. "minecraft/sounds/random/click.ogg".
+    /// Key in the index, e.g. "minecraft/sounds/random/click.ogg".
     pub key: String,
     pub volume: f32,
     pub pitch: f32,
     pub stream: bool,
 }
 
-/// Tira o domínio "minecraft:" dos nomes de evento (como o `ResourceLocation`).
+/// Strips the "minecraft:" domain from event names (like `ResourceLocation`).
 fn event_name(name: &str) -> &str {
     name.strip_prefix("minecraft:").unwrap_or(name)
 }
 
-/// Lê o `sounds.json` seguindo as regras do `SoundListSerializer`.
+/// Reads `sounds.json` following the `SoundListSerializer` rules.
 pub fn parse_sounds_json(text: &str) -> Result<HashMap<String, SoundEvent>, String> {
     let root: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("sounds.json: {e}"))?;
     let obj = root.as_object().ok_or("sounds.json não é um objeto")?;
@@ -111,7 +111,7 @@ pub fn parse_sounds_json(text: &str) -> Result<HashMap<String, SoundEvent>, Stri
     Ok(out)
 }
 
-/// Chave no índice para um arquivo de som ("random/click" -> "minecraft/sounds/random/click.ogg").
+/// Index key for a sound file ("random/click" -> "minecraft/sounds/random/click.ogg").
 pub fn file_key(name: &str) -> String {
     let (domain, path) = name.split_once(':').unwrap_or(("minecraft", name));
     format!("{domain}/sounds/{path}.ogg")
@@ -121,7 +121,7 @@ pub struct SoundAssets {
     pub events: HashMap<String, SoundEvent>,
 }
 
-/// `SoundHandler.loadSoundResource`: evento novo, ou com `replace`, entra no lugar; senão soma entradas.
+/// `SoundHandler.loadSoundResource`: a new event, or one with `replace`, takes its place; otherwise adds entries.
 pub fn merge_events(base: &mut HashMap<String, SoundEvent>, add: HashMap<String, SoundEvent>) {
     for (name, ev) in add {
         match base.get_mut(&name) {
@@ -134,7 +134,7 @@ pub fn merge_events(base: &mut HashMap<String, SoundEvent>, add: HashMap<String,
 }
 
 impl SoundAssets {
-    /// `SoundHandler.onResourceManagerReload`: junta o `sounds.json` de todos os pacotes, do padrão ao topo.
+    /// `SoundHandler.onResourceManagerReload`: merges the `sounds.json` of all the packs, from the default to the top.
     pub fn load(jar: &mut Jar) -> Result<Self, String> {
         let files = jar.all("assets/minecraft/sounds.json");
         if files.is_empty() {
@@ -151,7 +151,7 @@ impl SoundAssets {
         Ok(Self { events })
     }
 
-    /// Peso de uma entrada: o próprio, ou a soma do evento referenciado.
+    /// Weight of an entry: its own, or the sum of the referenced event.
     fn weight(&self, e: &Entry, depth: u8) -> u32 {
         match &e.kind {
             EntryKind::File(_) => e.weight,
@@ -162,7 +162,7 @@ impl SoundAssets {
         }
     }
 
-    /// Sorteia o arquivo de um evento pelo peso (`SoundEventAccessorComposite.cloneEntry`).
+    /// Draws an event's file by weight (`SoundEventAccessorComposite.cloneEntry`).
     pub fn pick(&self, name: &str, rng: &mut impl Rng) -> Option<Picked> {
         self.pick_at(event_name(name), rng, 0)
     }
@@ -188,16 +188,16 @@ impl SoundAssets {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Volume, pitch e posição
+// Volume, pitch and position
 // ---------------------------------------------------------------------------------------------
 
-/// Atenuação linear do paulscode: 1 no ouvinte, 0 a `16 * max(volume, 1)` blocos.
+/// Paulscode's linear attenuation: 1 at the listener, 0 at `16 * max(volume, 1)` blocks.
 pub fn attenuation(distance: f32, volume: f32) -> f32 {
     let range = ATTENUATION_RANGE * volume.max(1.0);
     (1.0 - distance / range).clamp(0.0, 1.0)
 }
 
-/// `SoundManager.getNormalizedVolume` (categorias no volume padrão 1).
+/// `SoundManager.getNormalizedVolume` (categories at the default volume 1).
 pub fn normalized_volume(volume: f32, entry_volume: f32) -> f32 {
     (volume * entry_volume).clamp(0.0, 1.0)
 }
@@ -207,7 +207,7 @@ pub fn normalized_pitch(pitch: f32, entry_pitch: f32) -> f32 {
     (pitch * entry_pitch).clamp(0.5, 2.0)
 }
 
-/// Lado do som em relação ao ouvinte: -1 esquerda, +1 direita (yaw no padrão do Minecraft).
+/// Side of the sound relative to the listener: -1 left, +1 right (yaw in Minecraft's convention).
 pub fn pan(listener: DVec3, yaw: f32, src: DVec3) -> f32 {
     let d = src - listener;
     let h = (d.x * d.x + d.z * d.z).sqrt();
@@ -215,18 +215,18 @@ pub fn pan(listener: DVec3, yaw: f32, src: DVec3) -> f32 {
         return 0.0;
     }
     let r = (yaw as f64).to_radians();
-    // Frente = (-sin, 0, cos); direita = frente x cima = (-cos, 0, -sin).
+    // Front = (-sin, 0, cos); right = front x up = (-cos, 0, -sin).
     let right = -r.cos() * d.x - r.sin() * d.z;
     (right / h).clamp(-1.0, 1.0) as f32
 }
 
-/// Ganho de cada lado: o som nunca some de um ouvido (como o panning do OpenAL em estéreo).
+/// Gain on each side: the sound never disappears from one ear (like OpenAL's stereo panning).
 pub fn stereo_gains(gain: f32, pan: f32) -> (f32, f32) {
     (gain * (1.0 - 0.6 * pan.max(0.0)), gain * (1.0 + 0.6 * pan.min(0.0)))
 }
 
 // ---------------------------------------------------------------------------------------------
-// Tipos de som dos blocos (Block.soundTypeXXX)
+// Block sound types (Block.soundTypeXXX)
 // ---------------------------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -236,16 +236,16 @@ pub enum SoundType {
     Wood,
     Gravel,
     Grass,
-    /// "stone" com pitch 1.5.
+    /// "stone" with pitch 1.5.
     Metal,
-    /// "stone", mas quebra com "dig.glass".
+    /// "stone", but breaks with "dig.glass".
     Glass,
     Cloth,
     Sand,
     Snow,
-    /// "ladder", quebra com "dig.wood".
+    /// "ladder", breaks with "dig.wood".
     Ladder,
-    /// "anvil" com volume 0.3, quebra com "dig.stone".
+    /// "anvil" with volume 0.3, breaks with "dig.stone".
     Anvil,
     Slime,
 }
@@ -309,8 +309,8 @@ impl SoundType {
     }
 }
 
-/// Tipo de som de cada id de bloco, como em `Block.registerBlocks` (padrão do `Block`: pedra).
-/// `None` para o ar.
+/// Sound type of each block id, as in `Block.registerBlocks` (the `Block` default: stone).
+/// `None` for air.
 pub fn block_sound(id: u16) -> Option<SoundType> {
     use SoundType::*;
     Some(match id {
@@ -335,16 +335,16 @@ fn is_liquid(id: u16) -> bool {
     (8..=11).contains(&id)
 }
 
-/// Cercas, muros e portões: contam como o bloco pisado quando o de baixo dos pés é ar.
+/// Fences, walls and gates: count as the stepped block when the one below the feet is air.
 fn is_fence_like(id: u16) -> bool {
     matches!(id, 85 | 107 | 113 | 139 | 183..=192)
 }
 
 // ---------------------------------------------------------------------------------------------
-// Pacotes 0x29 (Named Sound Effect) e 0x28 (Effect)
+// Packets 0x29 (Named Sound Effect) and 0x28 (Effect)
 // ---------------------------------------------------------------------------------------------
 
-/// Um som posicionado vindo do servidor.
+/// A positioned sound coming from the server.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SoundEffect {
     pub name: String,
@@ -353,7 +353,7 @@ pub struct SoundEffect {
     pub pitch: f32,
 }
 
-/// 0x29: nome, x/y/z inteiros * 8, volume float, pitch byte / 63.
+/// Front = (-sin, 0, cos); right = front x up = (-cos, 0, -sin).
 pub fn parse_named_sound(body: &[u8]) -> mc_protocol::Result<SoundEffect> {
     let mut r = Reader::new(body);
     let name = r.string()?;
@@ -363,7 +363,7 @@ pub fn parse_named_sound(body: &[u8]) -> mc_protocol::Result<SoundEffect> {
     Ok(SoundEffect { name, pos: DVec3::new(x as f64, y as f64, z as f64) / 8.0, volume, pitch })
 }
 
-/// Som de um efeito do 0x28 (`RenderGlobal.playAuxSFX`), só os casos de som simples.
+/// Sound of an 0x28 effect (`RenderGlobal.playAuxSFX`), only the simple sound cases.
 pub fn effect_sound(kind: i32, (x, y, z): (i32, i32, i32), data: i32, rng: &mut impl Rng) -> Option<SoundEffect> {
     let pos = DVec3::new(x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.5);
     let mut wobble = || (rng.gen::<f32>() - rng.gen::<f32>()) * 0.2 + 1.0;
@@ -387,7 +387,7 @@ pub fn effect_sound(kind: i32, (x, y, z): (i32, i32, i32), data: i32, rng: &mut 
         1020 => ("random.anvil_break".into(), 1.0, rng.gen::<f32>() * 0.1 + 0.9),
         1021 => ("random.anvil_use".into(), 1.0, rng.gen::<f32>() * 0.1 + 0.9),
         1022 => ("random.anvil_land".into(), 0.3, rng.gen::<f32>() * 0.1 + 0.9),
-        // Quebra de bloco: dado = id de estado (id | meta << 12).
+        // Block break: data = state id (id | meta << 12).
         2001 => {
             let t = block_sound((data & 0xFFF) as u16)?;
             (t.break_sound(), (t.volume() + 1.0) / 2.0, t.frequency() * 0.8)
@@ -398,7 +398,7 @@ pub fn effect_sound(kind: i32, (x, y, z): (i32, i32, i32), data: i32, rng: &mut 
     Some(SoundEffect { name, pos, volume, pitch })
 }
 
-/// 0x28: tipo, posição, dado, "para todo o servidor" (sons globais de chefes ficam de fora).
+/// 0x28: type, position, data, "for the whole server" (global boss sounds are left out).
 pub fn parse_effect(body: &[u8]) -> mc_protocol::Result<Option<SoundEffect>> {
     let mut r = Reader::new(body);
     let kind = r.i32()?;
@@ -409,10 +409,10 @@ pub fn parse_effect(body: &[u8]) -> mc_protocol::Result<Option<SoundEffect>> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Passos e queda do próprio jogador (Entity.moveEntity / EntityLivingBase.fall)
+// Footsteps and fall of the player itself (Entity.moveEntity / EntityLivingBase.fall)
 // ---------------------------------------------------------------------------------------------
 
-/// Um som pedido pelo cliente: (evento, volume, pitch).
+/// A sound requested by the client: (event, volume, pitch).
 pub type LocalSound = (String, f32, f32);
 
 pub struct StepTracker {
@@ -432,7 +432,7 @@ fn id_at(w: &World, x: i32, y: i32, z: i32) -> u16 {
 }
 
 impl StepTracker {
-    /// Depois do tick de física: devolve os sons de passo, nado e queda deste tick.
+    /// After the physics tick: returns this tick's footstep, swim and fall sounds.
     pub fn tick(&mut self, w: &World, p: &Player, rng: &mut impl Rng) -> Vec<LocalSound> {
         let mut out = Vec::new();
         let d = p.pos - p.prev;
@@ -446,13 +446,13 @@ impl StepTracker {
         let feet = id_at(w, bx, p.pos.y.floor() as i32, bz);
         let in_water = [0.4, 1.4].iter().any(|dy| matches!(id_at(w, bx, (p.pos.y + dy).floor() as i32, bz), 8 | 9));
 
-        // Queda: zera na água, em escada/trepadeira e voando; ao tocar o chão, toca o som se feriu.
+        // Fall: reset in water, on a ladder/vine and when flying; on touching the ground, plays the sound if it hurt.
         if in_water || p.flying || matches!(feet, 65 | 106) {
             self.fall_distance = 0.0;
         }
         if p.on_ground {
             if self.fall_distance > 0.0 {
-                // Slime amortece tudo, exceto agachado.
+                // Slime cushions everything, except when sneaking.
                 let mult = if id == 165 && !p.sneaking { 0.0 } else { 1.0 };
                 let dmg = ((self.fall_distance - 3.0) * mult).ceil() as i32;
                 if dmg > 0 && !p.allow_flying {
@@ -468,7 +468,7 @@ impl StepTracker {
             self.fall_distance -= d.y as f32;
         }
 
-        // Passos: não voando e não agachado no chão.
+        // Footsteps: not flying and not sneaking on the ground.
         if p.flying || (p.on_ground && p.sneaking) {
             return out;
         }
@@ -494,7 +494,7 @@ impl StepTracker {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Reprodução
+// Playback
 // ---------------------------------------------------------------------------------------------
 
 struct Pcm {
@@ -510,7 +510,7 @@ fn decode(bytes: Vec<u8>) -> Result<Pcm, String> {
     Ok(Pcm { channels, rate, data: d.convert_samples::<f32>().collect() })
 }
 
-/// Fonte estéreo com ganho por lado sobre amostras já decodificadas (compartilhadas pelo cache).
+/// Stereo source with per-side gain over already decoded samples (shared by the cache).
 struct Voice {
     pcm: Arc<Pcm>,
     frame: usize,
@@ -550,12 +550,12 @@ impl rodio::Source for Voice {
 
 enum Cmd {
     Play(PlayCmd),
-    /// Recarga de recursos: esquece os sons decodificados.
+    /// Resource reload: forgets the decoded sounds.
     Clear,
 }
 
 struct PlayCmd {
-    /// Chave do som, ex. "minecraft/sounds/random/click.ogg".
+    /// 0x29: name, integer x/y/z * 8, float volume, byte pitch / 63.
     key: String,
     cache: bool,
     gains: (f32, f32),
@@ -596,7 +596,7 @@ fn audio_thread(rx: mpsc::Receiver<Cmd>, mut jar: Jar) {
         };
         voices.retain(|s| !s.empty());
         if voices.len() >= MAX_VOICES {
-            // Como o paulscode: sem canal livre, o mais antigo dá lugar ao novo.
+            // Like paulscode: with no free channel, the oldest gives way to the new one.
             if let Some(old) = voices.pop_front() {
                 old.stop();
             }
@@ -607,19 +607,19 @@ fn audio_thread(rx: mpsc::Receiver<Cmd>, mut jar: Jar) {
     }
 }
 
-/// Sistema de som do cliente. Sem assets ou sem áudio, todas as chamadas viram nada.
+/// Client sound system. Without assets or without audio, every call does nothing.
 pub struct Sound {
     tx: Option<mpsc::Sender<Cmd>>,
     assets: Option<SoundAssets>,
     listener: DVec3,
     yaw: f32,
     steps: StepTracker,
-    /// Volumes do options.txt (ordem de `settings::SOUND_CATEGORIES`; 0 = master).
+    /// options.txt volumes (order of `settings::SOUND_CATEGORIES`; 0 = master).
     volumes: [f32; 9],
 }
 
 impl Sound {
-    /// Carrega os assets e abre o áudio numa thread própria.
+    /// Loads the assets and opens the audio on its own thread.
     pub fn start(mut jar: Jar) -> Self {
         let assets = match SoundAssets::load(&mut jar) {
             Ok(a) => {
@@ -638,7 +638,7 @@ impl Sound {
         Self { tx, assets, listener: DVec3::ZERO, yaw: 0.0, steps: StepTracker::default(), volumes: [1.0; 9] }
     }
 
-    /// Recarga de recursos: relê o `sounds.json` de todos os pacotes e esquece os sons decodificados.
+    /// Resource reload: rereads the `sounds.json` of all the packs and forgets the decoded sounds.
     pub fn reload(&mut self, jar: &mut Jar) {
         match SoundAssets::load(jar) {
             Ok(a) => self.assets = Some(a),
@@ -649,13 +649,13 @@ impl Sound {
         }
     }
 
-    /// Posição dos ouvidos (olhos do jogador) e para onde ele olha.
+    /// Position of the ears (the player's eyes) and where they are looking.
     pub fn set_listener(&mut self, eye: DVec3, yaw: f32) {
         self.listener = eye;
         self.yaw = yaw;
     }
 
-    /// Volumes por categoria (`GameSettings.setSoundLevel`).
+    /// Sound key, e.g. "minecraft/sounds/random/click.ogg".
     pub fn set_volumes(&mut self, volumes: [f32; 9]) {
         self.volumes = volumes;
     }
@@ -663,7 +663,7 @@ impl Sound {
     fn submit(&self, name: &str, volume: f32, pitch: f32, at: Option<DVec3>) {
         let (Some(tx), Some(a)) = (&self.tx, &self.assets) else { return };
         let Some(pick) = a.pick(name, &mut rand::thread_rng()) else { return };
-        // SoundManager.getNormalizedVolume: volume * entrada * categoria; o master é o ganho do ouvinte.
+        // SoundManager.getNormalizedVolume: volume * entry * category; the master is the listener's gain.
         let category = a.events.get(name).map(|e| e.category.as_str()).unwrap_or("master");
         let cat = crate::settings::SOUND_CATEGORIES.iter().position(|c| *c == category).filter(|&i| i != 0).map_or(1.0, |i| self.volumes[i]);
         let mut gain = normalized_volume(volume * cat, pick.volume) * self.volumes[0];
@@ -679,23 +679,23 @@ impl Sound {
         let _ = tx.send(Cmd::Play(PlayCmd { key: pick.key, cache: !pick.stream, gains: stereo_gains(gain, side), pitch }));
     }
 
-    /// Som no mundo (`PositionedSoundRecord` com atenuação linear).
+    /// Sound in the world (`PositionedSoundRecord` with linear attenuation).
     pub fn play(&self, name: &str, volume: f32, pitch: f32, pos: DVec3) {
         self.submit(name, volume, pitch, Some(pos));
     }
 
-    /// Som sem posição (interface).
+    /// Sound without a position (interface).
     pub fn play_ui(&self, name: &str, volume: f32, pitch: f32) {
         self.submit(name, volume, pitch, None);
     }
 
-    /// Clique de botão (`GuiButton.playPressSound`: volume 0.25, pitch 1). Para a interface usar.
+    /// Button click (`GuiButton.playPressSound`: volume 0.25, pitch 1). For the interface to use.
     #[allow(dead_code)]
     pub fn button_click(&self) {
         self.play_ui("gui.button.press", 0.25, 1.0);
     }
 
-    /// Chamar depois do tick de física: atualiza o ouvinte e toca passos/queda do jogador.
+    /// Call after the physics tick: updates the listener and plays the player's footsteps/fall.
     pub fn player_tick(&mut self, w: &World, p: &Player) {
         self.set_listener(p.pos + DVec3::new(0.0, p.eye_height(), 0.0), p.yaw);
         if self.tx.is_none() {
@@ -732,7 +732,7 @@ mod tests {
         assert_eq!(s.pitch, 1.0);
         let b = named_sound_bytes("random.click", 0, 0, 0, 1.0, 126);
         assert_eq!(parse_named_sound(&b).unwrap().pitch, 2.0);
-        // Pacote cortado é erro, não pânico.
+        // A truncated packet is an error, not a panic.
         assert!(parse_named_sound(&b[..b.len() - 1]).is_err());
     }
 
@@ -742,13 +742,13 @@ mod tests {
         let (x, y, z) = (10i64, 70i64, -3i64);
         let packed = ((x & 0x3FFFFFF) << 38) | ((y & 0xFFF) << 26) | (z & 0x3FFFFFF);
         b.extend_from_slice(&packed.to_be_bytes());
-        b.extend_from_slice(&20i32.to_be_bytes()); // vidro, meta 0
+        b.extend_from_slice(&20i32.to_be_bytes()); // Volumes per category (`GameSettings.setSoundLevel`).
         b.push(0);
         let s = parse_effect(&b).unwrap().unwrap();
         assert_eq!(s.name, "dig.glass");
         assert_eq!(s.pos, DVec3::new(10.5, 70.5, -2.5));
         assert_eq!((s.volume, s.pitch), (1.0, 0.8));
-        // Global (som de chefe) e tipos sem som: nada.
+        // Global (boss sound) and types without sound: nothing.
         *b.last_mut().unwrap() = 1;
         assert!(parse_effect(&b).unwrap().is_none());
         let mut rng = rand::thread_rng();
@@ -764,7 +764,7 @@ mod tests {
         assert_eq!(attenuation(8.0, 1.0), 0.5);
         assert_eq!(attenuation(16.0, 1.0), 0.0);
         assert_eq!(attenuation(40.0, 1.0), 0.0);
-        // Volume < 1 não encolhe o alcance; volume > 1 aumenta (trovão, ghast).
+        // Volume < 1 does not shrink the range; volume > 1 increases it (thunder, ghast).
         assert_eq!(attenuation(8.0, 0.15), 0.5);
         assert_eq!(attenuation(80.0, 10.0), 0.5);
         assert_eq!(normalized_volume(4.0, 1.0), 1.0);
@@ -777,11 +777,11 @@ mod tests {
     #[test]
     fn panning() {
         let o = DVec3::ZERO;
-        // yaw 0 olha para +Z: a direita é -X.
+        // yaw 0 looks toward +Z: the right is -X.
         assert!((pan(o, 0.0, DVec3::new(-5.0, 0.0, 0.0)) - 1.0).abs() < 1e-6);
         assert!((pan(o, 0.0, DVec3::new(5.0, 0.0, 0.0)) + 1.0).abs() < 1e-6);
         assert!(pan(o, 0.0, DVec3::new(0.0, 0.0, 5.0)).abs() < 1e-6);
-        // yaw 90 olha para -X: a direita é -Z.
+        // yaw 90 looks toward -X: the right is -Z.
         assert!((pan(o, 90.0, DVec3::new(0.0, 0.0, -5.0)) - 1.0).abs() < 1e-6);
         assert_eq!(pan(o, 0.0, DVec3::new(0.0, 3.0, 0.0)), 0.0);
         assert_eq!(stereo_gains(1.0, 0.0), (1.0, 1.0));
@@ -794,28 +794,28 @@ mod tests {
         assert_eq!(block_sound(0), None);
         assert_eq!(block_sound(1), Some(SoundType::Stone));
         assert_eq!(block_sound(2).unwrap().step_sound(), "step.grass");
-        assert_eq!(block_sound(3).unwrap().step_sound(), "step.gravel"); // terra
+        assert_eq!(block_sound(3).unwrap().step_sound(), "step.gravel"); // glass, meta 0
         assert_eq!(block_sound(5).unwrap().step_sound(), "step.wood");
         assert_eq!(block_sound(12).unwrap().step_sound(), "step.sand");
-        assert_eq!(block_sound(17), Some(SoundType::Wood)); // tronco, no construtor
-        assert_eq!(block_sound(18), Some(SoundType::Grass)); // folhas, no construtor
+        assert_eq!(block_sound(17), Some(SoundType::Wood)); // dirt
+        assert_eq!(block_sound(18), Some(SoundType::Grass)); // log, in the constructor
         assert_eq!(block_sound(20).unwrap().break_sound(), "dig.glass");
         assert_eq!(block_sound(20).unwrap().step_sound(), "step.stone");
         assert_eq!(block_sound(35).unwrap().step_sound(), "step.cloth");
         let iron = block_sound(42).unwrap();
         assert_eq!((iron.step_sound().as_str(), iron.frequency()), ("step.stone", 1.5));
-        assert_eq!(block_sound(53), Some(SoundType::Wood)); // escada de carvalho herda a madeira
+        assert_eq!(block_sound(53), Some(SoundType::Wood)); // leaves, in the constructor
         assert_eq!(block_sound(67), Some(SoundType::Stone));
         assert_eq!(block_sound(65).unwrap().step_sound(), "step.ladder");
         assert_eq!(block_sound(65).unwrap().break_sound(), "dig.wood");
         assert_eq!(block_sound(78).unwrap().step_sound(), "step.snow");
-        assert_eq!(block_sound(88), Some(SoundType::Sand)); // areia de almas
+        assert_eq!(block_sound(88), Some(SoundType::Sand)); // oak stairs inherit the wood
         assert_eq!(block_sound(145).unwrap().volume(), 0.3);
         assert_eq!(block_sound(145).unwrap().place_sound(), "random.anvil_land");
         assert_eq!(block_sound(165).unwrap().step_sound(), "mob.slime.small");
-        assert_eq!(block_sound(171), Some(SoundType::Cloth)); // tapete
+        assert_eq!(block_sound(171), Some(SoundType::Cloth)); // soul sand
         assert_eq!(block_sound(197), Some(SoundType::Wood));
-        // Todos os ids da 1.8 têm um tipo.
+        // All the 1.8 ids have a type.
         assert!((1..=197).all(|id| block_sound(id).is_some()));
     }
 
@@ -832,7 +832,7 @@ mod tests {
         assert_eq!(ev["b"].entries[0].kind, EntryKind::Event("a".into()));
         assert!(ev["b"].entries[1].stream);
         let a = SoundAssets { events: ev };
-        // O peso do evento "a" (1 + 3) entra no sorteio de "b".
+        // The weight of event "a" (1 + 3) enters the draw for "b".
         assert_eq!(a.weight(&a.events["b"].entries[0], 0), 4);
         let mut rng = rand::thread_rng();
         let mut seen = HashMap::new();
@@ -869,7 +869,7 @@ mod tests {
         }
         assert_eq!(a.events["step.grass"].category, "neutral");
         let mut rng = rand::thread_rng();
-        // Todo arquivo de todo evento existe no índice e no disco.
+        // Every file of every event exists in the index and on disk.
         let mut files = 0;
         for ev in a.events.values() {
             for e in &ev.entries {
@@ -880,7 +880,7 @@ mod tests {
             }
         }
         assert!(files > 500, "{files} arquivos");
-        // Um passo de grama decodifica.
+        // A grass step decodes.
         let pick = a.pick("step.grass", &mut rng).unwrap();
         let pcm = decode(jar.bytes(&format!("assets/{}", pick.key)).unwrap()).unwrap();
         assert!(pcm.rate > 0 && pcm.channels > 0 && !pcm.data.is_empty());

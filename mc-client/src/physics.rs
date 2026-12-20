@@ -1,9 +1,9 @@
-//! O jogador local da 1.8.9, na ordem do `EntityPlayerSP.onUpdate`:
-//! `Entity.onEntityUpdate` (água), `EntityPlayerSP.onLivingUpdate` (corrida, voo,
-//! empurrão para fora de blocos), `EntityLivingBase.onLivingUpdate` (pulo e
-//! `moveEntityWithHeading`), `Entity.moveEntity` (colisão, degrau, beirada) e
-//! `onUpdateWalkingPlayer` (pacotes). Os números e a ordem das contas são os do
-//! código original, inclusive as conversões entre `float` e `double`.
+//! The 1.8.9 local player, in the order of `EntityPlayerSP.onUpdate`:
+//! `Entity.onEntityUpdate` (water), `EntityPlayerSP.onLivingUpdate` (sprint, flight,
+//! push out of blocks), `EntityLivingBase.onLivingUpdate` (jump and
+//! `moveEntityWithHeading`), `Entity.moveEntity` (collision, step, edge) and
+//! `onUpdateWalkingPlayer` (packets). The numbers and the order of the computations are those of the
+//! original code, including the conversions between `float` and `double`.
 
 use glam::DVec3;
 use mc_world::blocks::BlockTable;
@@ -24,12 +24,12 @@ impl Bb {
         Bb { min: self.min + d, max: self.max + d }
     }
 
-    /// `addCoord`: estende na direção do movimento.
+    /// `addCoord`: extends in the direction of the movement.
     fn add_coord(self, d: DVec3) -> Bb {
         Bb { min: self.min + d.min(DVec3::ZERO), max: self.max + d.max(DVec3::ZERO) }
     }
 
-    /// `expand`: cresce (ou encolhe, com valor negativo) dos dois lados.
+    /// `expand`: grows (or shrinks, with a negative value) on both sides.
     fn expand(self, d: DVec3) -> Bb {
         Bb { min: self.min - d, max: self.max + d }
     }
@@ -38,7 +38,7 @@ impl Bb {
         o.max.x > self.min.x && o.min.x < self.max.x && o.max.y > self.min.y && o.min.y < self.max.y && o.max.z > self.min.z && o.min.z < self.max.z
     }
 
-    /// `calculateXOffset` (self = caixa do bloco, `o` = entidade).
+    /// `calculateXOffset` (self = block box, `o` = entity).
     fn clip_x(&self, o: &Bb, mut d: f64) -> f64 {
         if o.max.y > self.min.y && o.min.y < self.max.y && o.max.z > self.min.z && o.min.z < self.max.z {
             if d > 0.0 && o.max.x <= self.min.x {
@@ -91,7 +91,7 @@ impl Bb {
     }
 }
 
-/// Teclas de movimento num tick (`GameSettings.keyBind*.isKeyDown()`).
+/// Movement keys in a tick (`GameSettings.keyBind*.isKeyDown()`).
 #[derive(Default, Clone, Copy, Debug)]
 pub struct Keys {
     pub forward: bool,
@@ -138,7 +138,7 @@ impl MoveInput {
     }
 }
 
-/// Ação do `EnumAction` de um item em uso.
+/// `EnumAction` action of an item in use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UseAction {
     Eat,
@@ -147,7 +147,7 @@ pub enum UseAction {
     Bow,
 }
 
-/// Item em uso (`itemInUse` / `itemInUseCount`).
+/// Item in use (`itemInUse` / `itemInUseCount`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ItemUse {
     pub action: UseAction,
@@ -158,11 +158,11 @@ pub struct ItemUse {
 /// UUID do `sprintingSpeedBoostModifier`.
 pub const SPRINT_UUID: u128 = 0x662A6B8D_DA3E_4C1C_8813_96EA6097278D;
 
-/// `generic.movementSpeed` do jogador (`ModifiableAttributeInstance`).
+/// The player's `generic.movementSpeed` (`ModifiableAttributeInstance`).
 #[derive(Clone, Debug)]
 pub struct SpeedAttribute {
     pub base: f64,
-    /// (uuid, valor, operação).
+    /// (uuid, value, operation).
     pub modifiers: Vec<(u128, f64, u8)>,
 }
 
@@ -197,7 +197,7 @@ impl SpeedAttribute {
     }
 }
 
-/// Pacote de movimento escolhido por `onUpdateWalkingPlayer`.
+/// Movement packet chosen by `onUpdateWalkingPlayer`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum MovePacket {
     PosLook,
@@ -206,29 +206,29 @@ pub enum MovePacket {
     Ground,
 }
 
-/// O que o tick quer mandar ao servidor, na ordem do jogo.
+/// What the tick wants to send to the server, in game order.
 #[derive(Default, Debug, PartialEq)]
 pub struct TickOut {
     /// `sendPlayerAbilities` (voo ligado/desligado).
     pub abilities: bool,
-    /// Ações do C0B: 0/1 agachar, 3/4 correr.
+    /// C0B actions: 0/1 sneak, 3/4 sprint.
     pub actions: Vec<u8>,
     pub movement: Option<MovePacket>,
-    /// Montado: C0C (lado, frente, pulo, agachar) depois do C05.
+    /// Mounted: C0C (side, forward, jump, sneak) after the C05.
     pub steer: Option<(f32, f32, bool, bool)>,
 }
 
-/// Largura e altura do jogador como `float` (`setSize(0.6F, 1.8F)`).
+/// Player width and height as `float` (`setSize(0.6F, 1.8F)`).
 pub const HALF_WIDTH: f64 = (0.6f32 / 2.0) as f64;
 pub const HEIGHT: f64 = 1.8f32 as f64;
 const STEP_HEIGHT: f64 = 0.6f32 as f64;
 
 pub struct Player {
-    /// Caixa de colisão: é o estado de verdade, a posição sai dela (`resetPositionToBB`).
+    /// Collision box: it is the real state, the position comes from it (`resetPositionToBB`).
     pub bb: Bb,
-    /// Posição dos pés.
+    /// Feet position.
     pub pos: DVec3,
-    /// `prevPos` (começo do tick).
+    /// `prevPos` (start of the tick).
     pub prev: DVec3,
     pub vel: DVec3,
     pub yaw: f32,
@@ -252,9 +252,9 @@ pub struct Player {
     pub fly_speed: f32,
     pub walk_speed: f32,
     pub speed: SpeedAttribute,
-    /// `generic.attackDamage` do jogador no cliente: a base 1,0 do `EntityPlayer.applyEntityAttributes` (os
-    /// modificadores do item na mão só existem no servidor) ou o que o servidor mandar no S20. É o `f` do
-    /// `attackTargetEntityWithCurrentItem`: com `f` e o bônus de encantamento em 0, o golpe não faz nada no cliente.
+    /// The player's `generic.attackDamage` on the client: the 1.0 base of `EntityPlayer.applyEntityAttributes` (the
+    /// held item's modifiers only exist on the server) or what the server sends in S20. It is the `f` of
+    /// `attackTargetEntityWithCurrentItem`: with `f` and the enchantment bonus at 0, the hit does nothing on the client.
     pub attack_damage: f32,
     jump_movement_factor: f32,
     jump_ticks: i32,
@@ -268,24 +268,24 @@ pub struct Player {
     pub max_hurt_time: i32,
     pub attacked_at_yaw: f32,
     pub item_use: Option<ItemUse>,
-    /// O status 9 do servidor terminou o uso de um item: o jogo prevê o resultado no inventário (`onItemUseFinish`).
+    /// The server's status 9 ended the use of an item: the game predicts the result in the inventory (`onItemUseFinish`).
     pub item_finished: bool,
-    /// Amplificadores de Salto, Pressa e Fadiga; Cegueira.
-    /// Amplificador com sinal (o S1D manda um byte; negativo diminui o pulo).
+    /// Jump, Haste and Mining Fatigue amplifiers; Blindness.
+    /// Signed amplifier (S1D sends a byte; negative reduces the jump).
     pub jump_boost: Option<i8>,
     pub haste: Option<i8>,
-    /// `EnchantmentHelper.getDepthStriderModifier`: maior nível de Passos Profundos no equipamento.
+    /// `EnchantmentHelper.getDepthStriderModifier`: highest Depth Strider level on the equipment.
     pub depth_strider: i32,
-    /// Borda do mundo (minX, minZ, maxX, maxZ), `isOutsideBorder` e a borda que vale nesta colisão (só de dentro).
+    /// World border (minX, minZ, maxX, maxZ), `isOutsideBorder` and the border that applies in this collision (inside only).
     pub world_border: Option<[f64; 4]>,
     pub outside_border: bool,
     border_cells: Option<[f64; 4]>,
     pub mining_fatigue: Option<i8>,
     pub blindness: bool,
-    // Câmera e animação.
+    // Camera and animation.
     pub camera_yaw: f32,
     pub prev_camera_yaw: f32,
-    /// `chasingPos` do `EntityPlayer`: segue a posição com atraso (o balanço da capa).
+    /// `EntityPlayer`'s `chasingPos`: follows the position with a delay (the cape sway).
     pub chasing: DVec3,
     pub prev_chasing: DVec3,
     pub camera_pitch: f32,
@@ -306,12 +306,12 @@ pub struct Player {
     swing_progress_int: i32,
     pub swinging: bool,
     pub ticks_existed: i32,
-    /// Montaria (S1B) e o ponto do assento dela neste tick.
+    /// Mount (S1B) and its seat point in this tick.
     pub riding: Option<i32>,
     pub mount: Option<DVec3>,
     move_strafing: f32,
     move_forward: f32,
-    // Estado já informado ao servidor (`onUpdateWalkingPlayer`).
+    // State already reported to the server (`onUpdateWalkingPlayer`).
     server_sprint: bool,
     server_sneak: bool,
     last_pos: DVec3,
@@ -421,8 +421,8 @@ fn material(id: usize) -> u8 {
     BLOCKS[id].0
 }
 
-/// `Entity.moveEntity` de quem não sobe degrau nem agacha (item, TNT, bloco caindo): a caixa nova e o
-/// deslocamento que sobrou em cada eixo depois das colisões.
+/// `Entity.moveEntity` for those that neither step up nor sneak (item, TNT, falling block): the new box and the
+/// displacement left on each axis after collisions.
 pub fn move_box(w: &World, t: &BlockTable, bb: Bb, d: DVec3) -> (Bb, DVec3) {
     let list = colliding_boxes(w, t, &bb.add_coord(d));
     let (mut x, mut y, mut z) = (d.x, d.y, d.z);
@@ -442,28 +442,28 @@ pub fn move_box(w: &World, t: &BlockTable, bb: Bb, d: DVec3) -> (Bb, DVec3) {
     (bb, DVec3::new(x, y, z))
 }
 
-/// O bloco tem caixa de colisão (`rayTraceBlocks` com `ignoreBlockWithoutBoundingBox`).
+/// The block has a collision box (`rayTraceBlocks` with `ignoreBlockWithoutBoundingBox`).
 pub fn has_collision(w: &World, t: &BlockTable, x: i32, y: i32, z: i32) -> bool {
     let cell = Bb { min: DVec3::new(x as f64, y as f64, z as f64), max: DVec3::new(x as f64 + 1.0, y as f64 + 1.0, z as f64 + 1.0) };
     colliding_boxes(w, t, &cell.expand(DVec3::splat(-0.001))).iter().any(|b| b.intersects(&cell))
 }
 
-/// `Block.slipperiness` do bloco em (x, y, z).
+/// `Block.slipperiness` of the block at (x, y, z).
 pub fn slipperiness(w: &World, x: i32, y: i32, z: i32) -> f32 {
     BLOCKS[id_at(w, x, y, z)].1
 }
 
-/// Id do bloco em (x, y, z).
+/// Block id at (x, y, z).
 pub fn block_id(w: &World, x: i32, y: i32, z: i32) -> usize {
     id_at(w, x, y, z)
 }
 
-/// Caixas de colisão no formato do `World.getCollidingBoundingBoxes` (sem entidades).
+/// Collision boxes in the `World.getCollidingBoundingBoxes` format (without entities).
 fn colliding_boxes(w: &World, t: &BlockTable, area: &Bb) -> Vec<Bb> {
     colliding_boxes_b(w, t, area, None)
 }
 
-/// Com a borda: para quem está dentro dela, o que fica fora vira pedra (`getCollidingBoundingBoxes`).
+/// With the border: for whoever is inside it, what lies outside becomes stone (`getCollidingBoundingBoxes`).
 fn colliding_boxes_b(w: &World, t: &BlockTable, area: &Bb, border: Option<&[f64; 4]>) -> Vec<Bb> {
     let mut out = Vec::new();
     let mut tmp: Vec<[f64; 6]> = Vec::new();
@@ -512,7 +512,7 @@ fn liquid_height_percent(mut level: i32) -> f32 {
     (level + 1) as f32 / 9.0
 }
 
-/// `BlockLiquid.getEffectiveFlowDecay` para o material `mat`.
+/// `BlockLiquid.getEffectiveFlowDecay` for material `mat`.
 fn flow_decay(w: &World, mat: u8, x: i32, y: i32, z: i32) -> i32 {
     let st = state_at(w, x, y, z);
     if material((st >> 4) as usize) != mat {
@@ -526,7 +526,7 @@ fn flow_decay(w: &World, mat: u8, x: i32, y: i32, z: i32) -> i32 {
     }
 }
 
-/// `Vec3.normalize`: abaixo de 1e-4 vira zero.
+/// `Vec3.normalize`: below 1e-4 becomes zero.
 fn normalize(v: DVec3) -> DVec3 {
     let l = (v.x * v.x + v.y * v.y + v.z * v.z).sqrt();
     if l < 1.0e-4 {
@@ -536,7 +536,7 @@ fn normalize(v: DVec3) -> DVec3 {
     }
 }
 
-/// `EnumFacing.Plane.HORIZONTAL`: norte, leste, sul, oeste.
+/// `EnumFacing.Plane.HORIZONTAL`: north, east, south, west.
 const HORIZONTAL: [(i32, i32); 4] = [(0, -1), (1, 0), (0, 1), (-1, 0)];
 
 /// `BlockLiquid.getFlowVector`.
@@ -560,7 +560,7 @@ fn flow_vector(w: &World, mat: u8, x: i32, y: i32, z: i32) -> DVec3 {
         }
     }
     if state_at(w, x, y, z) & 15 >= 8 {
-        // `BlockLiquid.isBlockSolid`: o mesmo material não conta; nas laterais, gelo também não.
+        // `BlockLiquid.isBlockSolid`: the same material does not count; on the sides, ice does not either.
         let solid = |bx: i32, by: i32, bz: i32| {
             let m = material(id_at(w, bx, by, bz));
             m != mat && MATERIALS[m as usize].name != "ice" && MATERIALS[m as usize].solid
@@ -576,7 +576,7 @@ fn flow_vector(w: &World, mat: u8, x: i32, y: i32, z: i32) -> DVec3 {
 }
 
 /// `World.isMaterialInBB`.
-/// `Entity.handleWaterMovement` de um mob: a caixa (menos 0,4 em Y, menos 0,001 nos lados) toca água.
+/// A mob's `Entity.handleWaterMovement`: the box (minus 0.4 in Y, minus 0.001 on the sides) touches water.
 pub fn box_in_water(w: &World, bb: &Bb) -> bool {
     let bb = bb.expand(DVec3::new(0.0, -0.4000000059604645, 0.0)).expand(DVec3::splat(-0.001));
     let (x0, x1) = (mth::floor(bb.min.x), mth::floor(bb.max.x + 1.0));
@@ -633,13 +633,13 @@ fn any_liquid(w: &World, bb: &Bb) -> bool {
     false
 }
 
-/// Ids de `BlockFence`, `BlockWall` e `BlockFenceGate` (o "bloco pisado" desce até eles).
+/// Ids of `BlockFence`, `BlockWall` and `BlockFenceGate` (the "stepped block" goes down to them).
 fn fence_like(id: usize) -> bool {
     matches!(id, 85 | 113 | 188..=192 | 139 | 107 | 183..=187)
 }
 
 impl Player {
-    /// `getEyeHeight`: 1.62F, menos 0.08F agachado.
+    /// `getEyeHeight`: 1.62F, minus 0.08F when sneaking.
     pub fn eye_height(&self) -> f64 {
         let mut f = 1.62f32;
         if self.sneaking {
@@ -648,7 +648,7 @@ impl Player {
         f as f64
     }
 
-    /// `setPosition`: refaz a caixa em volta dos pés.
+    /// `setPosition`: rebuilds the box around the feet.
     pub fn set_position(&mut self, p: DVec3) {
         self.pos = p;
         self.bb = Bb {
@@ -657,7 +657,7 @@ impl Player {
         };
     }
 
-    /// Teleporte do servidor (S08): posição, giro e "anterior" iguais.
+    /// Server teleport (S08): position, rotation and "previous" all equal.
     pub fn teleport(&mut self, p: DVec3, yaw: f32, pitch: f32) {
         self.set_position(p);
         self.prev = p;
@@ -675,7 +675,7 @@ impl Player {
         self.input.sneak
     }
 
-    /// `setSprinting` do `EntityPlayerSP` (+ o modificador de atributo do `EntityLivingBase`).
+    /// `EntityPlayerSP`'s `setSprinting` (+ the `EntityLivingBase` attribute modifier).
     pub fn set_sprinting(&mut self, on: bool) {
         self.sprinting = on;
         self.speed.set_sprint(on);
@@ -686,19 +686,19 @@ impl Player {
         self.item_use.is_some()
     }
 
-    /// `clearItemInUse`: o uso para sem terminar (o item da mão foi trocado ou reescrito pelo servidor).
+    /// `clearItemInUse`: the use stops without finishing (the hand item was swapped or rewritten by the server).
     pub fn clear_item_use(&mut self) {
         self.item_use = None;
     }
 
-    /// `handleStatusUpdate(9)` -> `onItemUseFinish`: o servidor terminou o uso do item (comer, beber).
+    /// `handleStatusUpdate(9)` -> `onItemUseFinish`: the server finished the item use (eating, drinking).
     pub fn finish_item_use(&mut self) {
         if self.item_use.take().is_some() {
             self.item_finished = true;
         }
     }
 
-    /// `swingItem` (o pacote é mandado por quem chama).
+    /// `swingItem` (the packet is sent by the caller).
     pub fn swing_item(&mut self) {
         let end = self.arm_swing_end();
         if !self.swinging || self.swing_progress_int >= end / 2 || self.swing_progress_int < 0 {
@@ -731,7 +731,7 @@ impl Player {
         self.has_valid_health
     }
 
-    /// `S07`/`S01`: o Java cria um `EntityPlayerSP` novo, com a vida cheia e ainda sem vida válida.
+    /// `S07`/`S01`: Java creates a new `EntityPlayerSP`, with full health and still without valid health.
     pub fn reset_health(&mut self) {
         self.health = 20.0;
         self.has_valid_health = false;
@@ -739,14 +739,14 @@ impl Player {
         self.max_hurt_time = 0;
     }
 
-    /// `setPlayerSPHealth`: queda de vida liga a câmera de dano.
+    /// `setPlayerSPHealth`: a health drop turns on the damage camera.
     pub fn set_health(&mut self, h: f32) {
         if self.has_valid_health {
             if self.health - h <= 0.0 {
                 self.health = h;
             } else {
-                // `EntityPlayerSP.damageEntity(generic, f)`: setHealth(getHealth() - f), o jogador local
-                // nunca é `invulnerable` (campo do Entity, só vem do NBT do servidor).
+                // `EntityPlayerSP.damageEntity(generic, f)`: setHealth(getHealth() - f), the local player
+                // is never `invulnerable` (an Entity field, only comes from the server's NBT).
                 self.health = h;
                 self.hurt_time = 10;
                 self.max_hurt_time = 10;
@@ -757,7 +757,7 @@ impl Player {
         }
     }
 
-    /// `handleStatusUpdate(2)`: dano anunciado pelo servidor.
+    /// `handleStatusUpdate(2)`: damage announced by the server.
     pub fn hurt_status(&mut self) {
         self.limb_swing_amount = 1.5;
         self.hurt_time = 10;
@@ -765,24 +765,24 @@ impl Player {
         self.attacked_at_yaw = 0.0;
     }
 
-    /// Um tick completo (`EntityPlayerSP.onUpdate`). No cliente o `isBlockLoaded` é sempre verdadeiro
-    /// (`ChunkProviderClient.chunkExists`): sem a coluna o jogador cai a -0,1 e manda o C03 normalmente.
+    /// A full tick (`EntityPlayerSP.onUpdate`). On the client `isBlockLoaded` is always true
+    /// (`ChunkProviderClient.chunkExists`): without the column the player falls at -0.1 and sends the C03 normally.
     pub fn tick(&mut self, w: &World, t: &BlockTable, keys: &Keys) -> TickOut {
         let mut out = TickOut::default();
         if self.riding.is_some() {
-            // Entity.updateRidden: zera o movimento antes do onUpdate.
+            // Entity.updateRidden: zeroes the motion before onUpdate.
             self.vel = DVec3::ZERO;
         }
         // EntityPlayer.onUpdate
         if self.spectator {
             self.on_ground = false;
         }
-        // EntityPlayer.onUpdate (1.8.9 sem Forge): o cliente só conta (`--itemInUseCount == 0 && !isRemote`); quem
-        // termina o uso é o servidor, com o status 9. Até lá o jogador segue usando (lento e sem correr), e por isso
-        // a corrida depois de uma poção começa DEPOIS do S20 dela, que chega junto do status 9: o bônus de corrida
-        // entra por cima dos modificadores do servidor. Terminando sozinho (como o Forge), a corrida viria antes do
-        // S20, que apaga os modificadores e deixa o bônus de fora até o próximo golpe; servidores com anticheat
-        // simulam sem o bônus dali em diante e puxam o jogador.
+        // EntityPlayer.onUpdate (1.8.9 without Forge): the client only counts (`--itemInUseCount == 0 && !isRemote`); the
+        // server ends the use, with status 9. Until then the player keeps using it (slow and unable to sprint), and so
+        // sprinting after a potion starts AFTER its S20, which arrives together with status 9: the sprint bonus
+        // goes on top of the server's modifiers. Ending on its own (like Forge), sprinting would come before
+        // S20, which erases the modifiers and leaves the bonus out until the next hit; servers with an anticheat
+        // simulate without the bonus from there on and pull the player back.
         if let Some(u) = &mut self.item_use {
             u.count = u.count.wrapping_sub(1);
         }
@@ -803,11 +803,11 @@ impl Player {
         self.on_living_update_sp(w, t, keys, &mut out);
         self.after_living_update();
         if self.riding.is_some() {
-            // EntityPlayerSP.onUpdate montado: C05 e C0C (o servidor desmonta com o agachar do C0C).
+            // EntityPlayerSP.onUpdate mounted: C05 and C0C (the server dismounts with the sneak of C0C).
             out.movement = Some(MovePacket::Look);
             out.steer = Some((self.move_strafing, self.move_forward, self.input.jump, self.input.sneak));
             if let Some(m) = self.mount {
-                // updateRiderPosition: assento + `EntityPlayer.getYOffset()` (-0.35).
+                // updateRiderPosition: seat + `EntityPlayer.getYOffset()` (-0.35).
                 self.set_position(m + DVec3::new(0.0, -0.35, 0.0));
             }
         } else {
@@ -844,7 +844,7 @@ impl Player {
                 }
             }
         }
-        // `isPushedByWater`: o jogador voando não é empurrado.
+        // `isPushedByWater`: a flying player is not pushed.
         if flow.length() > 0.0 && !self.flying {
             self.vel += normalize(flow) * 0.014;
         }
@@ -860,7 +860,7 @@ impl Player {
         material_in_bb(w, &bb, M_LAVA)
     }
 
-    /// `isOnLadder`: escada ou trepadeira no bloco dos pés.
+    /// `isOnLadder`: ladder or vine at the feet block.
     pub fn on_ladder(&self, w: &World) -> bool {
         let id = id_at(w, mth::floor(self.pos.x), mth::floor(self.bb.min.y), mth::floor(self.pos.z));
         (id == 65 || id == 106) && !self.spectator
@@ -954,14 +954,14 @@ impl Player {
         }
         self.camera_yaw += (speed - self.camera_yaw) * 0.4;
         self.camera_pitch += (tilt - self.camera_pitch) * 0.8;
-        // Fim do EntityPlayerSP.onLivingUpdate: tocar o chão desliga o voo.
+        // End of EntityPlayerSP.onLivingUpdate: touching the ground turns off flight.
         if self.on_ground && self.flying && !self.spectator {
             self.flying = false;
             out.abilities = true;
         }
     }
 
-    /// `EntityPlayerSP.pushOutOfBlocks` (`isOpenBlockSpace` = não é `isNormalCube`, pés e cabeça).
+    /// `EntityPlayerSP.pushOutOfBlocks` (`isOpenBlockSpace` = not `isNormalCube`, feet and head).
     fn push_out_of_blocks(&mut self, w: &World, x: f64, y: f64, z: f64) {
         if self.spectator {
             return;
@@ -999,7 +999,7 @@ impl Player {
         }
     }
 
-    /// `EntityLivingBase.onLivingUpdate` (+ `updateEntityActionState` do jogador).
+    /// `EntityLivingBase.onLivingUpdate` (+ the player's `updateEntityActionState`).
     fn on_living_update_base(&mut self, w: &World, t: &BlockTable) {
         if self.jump_ticks > 0 {
             self.jump_ticks -= 1;
@@ -1067,7 +1067,7 @@ impl Player {
         self.swing_progress = self.swing_progress_int as f32 / end as f32;
     }
 
-    /// `EntityPlayer.moveEntityWithHeading`: no voo troca o fator do ar e segura o Y.
+    /// `EntityPlayer.moveEntityWithHeading`: in flight it swaps the air factor and holds the Y.
     fn move_with_heading_player(&mut self, w: &World, t: &BlockTable, strafe: f32, forward: f32) {
         if self.flying {
             let vy = self.vel.y;
@@ -1108,7 +1108,7 @@ impl Player {
     fn move_with_heading(&mut self, w: &World, t: &BlockTable, strafe: f32, forward: f32) {
         if self.in_water && !self.flying {
             let y0 = self.pos.y;
-            // Passos Profundos (até 3, metade fora do chão) aproxima o atrito do chão e a velocidade de andar.
+            // Depth Strider (up to 3, half off the ground) approximates ground friction and walking speed.
             let (mut f1, mut f2) = (0.8f32, 0.02f32);
             let mut f3 = (self.depth_strider as f32).min(3.0);
             if !self.on_ground {
@@ -1164,7 +1164,7 @@ impl Player {
             if self.collided_h && self.on_ladder(w) {
                 self.vel.y = 0.2;
             }
-            // `(int)posX`: aqui o jogo trunca em vez de arredondar para baixo.
+            // `(int)posX`: here the game truncates instead of rounding down.
             if !w.is_loaded(self.pos.x as i32, self.pos.z as i32) {
                 self.vel.y = if self.pos.y > 0.0 { -0.1 } else { 0.0 };
             } else {
@@ -1197,7 +1197,7 @@ impl Player {
             self.reset_position_to_bb();
             return;
         }
-        // World.isInsideBorder com a folga de 1 (para dentro se já está fora) e o setOutsideBorder.
+        // World.isInsideBorder with the slack of 1 (inward if already outside) and the setOutsideBorder.
         self.border_cells = None;
         if let Some(b) = self.world_border {
             let e = if self.outside_border { 1.0 } else { -1.0 };
@@ -1272,7 +1272,7 @@ impl Player {
             self.bb = start;
             y = STEP_HEIGHT;
             let list = colliding_boxes_b(w, t, &self.bb.add_coord(DVec3::new(d3, y, d5)), self.border_cells.as_ref());
-            // Primeira tentativa: sobe medindo com a caixa já estendida na horizontal.
+            // First attempt: climbs measuring with the box already extended horizontally.
             let mut bb4 = self.bb;
             let bb5 = bb4.add_coord(DVec3::new(d3, 0.0, d5));
             let mut d9 = y;
@@ -1290,7 +1290,7 @@ impl Player {
                 d16 = b.clip_z(&bb4, d16);
             }
             bb4 = bb4.offset(DVec3::new(0.0, 0.0, d16));
-            // Segunda tentativa: sobe com a caixa parada.
+            // Second attempt: climbs with the box stationary.
             let mut bb14 = self.bb;
             let mut d17 = y;
             for b in &list {
@@ -1335,13 +1335,13 @@ impl Player {
         self.collided_h = d3 != x || d5 != z;
         self.collided_v = d4 != y;
         self.on_ground = self.collided_v && d4 < 0.0;
-        // Bloco "pisado": 0,2 abaixo dos pés, ou a cerca/muro logo abaixo do ar.
+        // "Stepped" block: 0.2 below the feet, or the fence/wall just below the air.
         let (bx, by, bz) = (mth::floor(self.pos.x), mth::floor(self.pos.y - 0.20000000298023224), mth::floor(self.pos.z));
         let mut block = id_at(w, bx, by, bz);
         if material(block) == 0 && fence_like(id_at(w, bx, by - 1, bz)) {
             block = id_at(w, bx, by - 1, bz);
         }
-        // updateFallState (só a distância; o dano é do servidor).
+        // updateFallState (distance only; the damage is the server's).
         if self.on_ground {
             self.fall_distance = 0.0;
         } else if y < 0.0 {
@@ -1354,7 +1354,7 @@ impl Player {
             self.vel.z = 0.0;
         }
         if d4 != y {
-            // Block.onLanded: o slime devolve a queda (menos agachado); o resto zera.
+            // Block.onLanded: slime returns the fall (except when sneaking); the rest zeroes it.
             if block == 165 && !self.is_sneaking() {
                 if self.vel.y < 0.0 {
                     self.vel.y = -self.vel.y;
@@ -1365,7 +1365,7 @@ impl Player {
         }
         if !edge {
             if self.on_ground && block == 165 && self.vel.y.abs() < 0.1 && !self.is_sneaking() {
-                // BlockSlime.onEntityCollidedWithBlock (andando por cima).
+                // BlockSlime.onEntityCollidedWithBlock (walking over it).
                 let k = 0.4 + self.vel.y.abs() * 0.2;
                 self.vel.x *= k;
                 self.vel.z *= k;
@@ -1376,7 +1376,7 @@ impl Player {
         self.do_block_collisions(w);
     }
 
-    /// `Entity.doBlockCollisions`: teia e areia das almas.
+    /// `Entity.doBlockCollisions`: cobweb and soul sand.
     fn do_block_collisions(&mut self, w: &World) {
         let a = self.bb.min + DVec3::splat(0.001);
         let b = self.bb.max - DVec3::splat(0.001);
@@ -1404,7 +1404,7 @@ impl Player {
         }
     }
 
-    /// O fim do `EntityLivingBase.onUpdate`: giro do corpo (para a 3ª pessoa) e faixas de ângulo.
+    /// The end of `EntityLivingBase.onUpdate`: body rotation (for 3rd person) and angle ranges.
     fn after_living_update(&mut self) {
         let (d0, d1) = (self.pos.x - self.prev.x, self.pos.z - self.prev.z);
         let f = (d0 * d0 + d1 * d1) as f32;
@@ -1443,7 +1443,7 @@ impl Player {
         }
     }
 
-    /// `onUpdateWalkingPlayer`: C0B de corrida/agachar e o C03 do tick.
+    /// `onUpdateWalkingPlayer`: C0B for sprint/sneak and the tick's C03.
     fn walking_packets(&mut self, actions: &mut Vec<u8>) -> MovePacket {
         if self.sprinting != self.server_sprint {
             actions.push(if self.sprinting { 3 } else { 4 });
@@ -1506,8 +1506,8 @@ impl Player {
 #[cfg(test)]
 mod tests;
 
-/// `EntityPlayer.onUpdate` depois do `super.onUpdate`: o `chasingPos` anda 1/4 até a posição e pula para ela
-/// quando fica a mais de 10 blocos em algum eixo.
+/// `EntityPlayer.onUpdate` after `super.onUpdate`: `chasingPos` moves 1/4 toward the position and jumps to it
+/// when it is more than 10 blocks away on some axis.
 pub fn chase(prev: &mut DVec3, chasing: &mut DVec3, pos: DVec3) {
     *prev = *chasing;
     let d = pos - *chasing;

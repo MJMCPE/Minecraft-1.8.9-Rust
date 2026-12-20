@@ -1,35 +1,35 @@
-//! Captura do mouse no jogo (`MouseHelper.grabMouseCursor` do 1.8.9).
+//! Mouse capture in game (1.8.9's `MouseHelper.grabMouseCursor`).
 //!
-//! O LWJGL prende o cursor e o devolve ao centro da janela; os cliques chegam sempre, onde quer que o mouse "ande".
-//! O winit não trava o cursor no X11 (`CursorGrabMode::Locked` não existe lá): sobra o `Confined`, em que o cursor
-//! escondido continua andando pela janela. No Windows o `Locked` existe (um `ClipCursor` de 1 px, que o `set_grab`
-//! põe no centro) e nenhuma das duas proteções abaixo entra; se ele falhar, o `Confined` cai na volta ao centro.
+//! LWJGL grabs the cursor and returns it to the window center; clicks always arrive, wherever the mouse "moves".
+//! winit does not lock the cursor on X11 (`CursorGrabMode::Locked` does not exist there): that leaves `Confined`, in which the hidden
+//! cursor keeps moving around the window. On Windows `Locked` exists (a 1 px `ClipCursor`, which `set_grab`
+//! puts at the center) and neither of the two safeguards below applies; if it fails, `Confined` falls back to the return to center.
 //!
-//! No X11, um clique com o cursor escondido em cima de outra janela (a faixa de uma dock que se esconde, um painel,
-//! um aviso) é entregue pelo servidor X como evento "core" da captura, que o winit não lê: o aperto ou a soltura
-//! some. Olhando para baixo o cursor escondido para na borda de baixo, onde ficam as docks: a fireball no chão não
-//! saía, o bloco falhava e o ataque ficava "preso" (a soltura perdida).
-//! Duas proteções, as duas como o GLFW faz no modo de cursor desativado:
+//! On X11, a click with the hidden cursor over another window (the strip of a hiding dock, a panel,
+//! a notification) is delivered by the X server as a "core" event of the grab, which winit does not read: the press or release
+//! is lost. Looking down, the hidden cursor stops at the bottom edge, where the docks are: the fireball on the ground did not
+//! fire, the block failed and the attack got "stuck" (the lost release).
+//! Two safeguards, both as GLFW does in disabled-cursor mode:
 //!
-//! - [`fora_do_miolo`]: sem trava de verdade, o cursor volta ao centro antes de chegar perto de qualquer borda;
-//! - [`Captura::botao_cru`]: no X11, com o mouse capturado, os botões vêm do dispositivo (XInput2 cru), que não
-//!   depende da janela debaixo do cursor.
+//! - [`fora_do_miolo`]: without a real lock, the cursor returns to the center before getting near any edge;
+//! - [`Captura::botao_cru`]: on X11, with the mouse captured, buttons come from the device (raw XInput2), which does not
+//!   depend on the window under the cursor.
 
-/// Botão esquerdo no código do LWJGL (`Mouse.getEventButton() - 100`): direito -99, meio -98, laterais -97 e -96.
+/// Left button in LWJGL's code (`Mouse.getEventButton() - 100`): right -99, middle -98, side buttons -97 and -96.
 pub const MOUSE_ESQUERDO: i32 = -100;
 
-/// Fração da janela, para cada lado do centro, em que o cursor escondido pode andar antes de voltar ao centro. Um
-/// evento de movimento nunca anda um quarto da janela de uma vez, então o cursor não alcança a borda.
+/// Fraction of the window, on each side of the center, in which the hidden cursor may move before returning to the center. A
+/// motion event never moves a quarter of the window at once, so the cursor does not reach the edge.
 const MIOLO: f64 = 0.25;
 
-/// O cursor escondido saiu do miolo da janela e precisa voltar ao centro.
+/// The hidden cursor left the middle of the window and must return to the center.
 pub fn fora_do_miolo(pos: (f64, f64), tamanho: (u32, u32)) -> bool {
     let (w, h) = (tamanho.0 as f64, tamanho.1 as f64);
     (pos.0 - w / 2.0).abs() > w * MIOLO || (pos.1 - h / 2.0).abs() > h * MIOLO
 }
 
-/// Botão do protocolo X (o `detail` do `XI_RawButtonPress`) no código do LWJGL (`Mouse.getEventButton() - 100`).
-/// 4 a 7 são a roda (que continua vindo pelo evento da janela) e não entram.
+/// X protocol button (the `detail` of `XI_RawButtonPress`) in LWJGL's code (`Mouse.getEventButton() - 100`).
+/// 4 to 7 are the wheel (which still arrives through the window event) and are not included.
 fn botao_x11(botao: u32) -> Option<i32> {
     Some(match botao {
         1 => MOUSE_ESQUERDO,
@@ -41,25 +41,25 @@ fn botao_x11(botao: u32) -> Option<i32> {
     })
 }
 
-/// Como o mouse está capturado nesta plataforma.
+/// How the mouse is captured on this platform.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Captura {
-    /// A janela é do X11 (só lá os botões crus valem; no Windows e no Wayland a janela recebe todos os cliques).
+    /// The window is X11 (only there do raw buttons apply; on Windows and Wayland the window receives all clicks).
     pub x11: bool,
-    /// O `CursorGrabMode::Locked` funcionou: o sistema segura o cursor e não é preciso devolvê-lo ao centro.
+    /// `CursorGrabMode::Locked` worked: the system holds the cursor and there is no need to return it to the center.
     pub travado: bool,
-    /// Já chegou um botão cru: o dispositivo manda os botões, então com o mouse capturado eles valem no lugar dos da
-    /// janela (os dois chegam para o mesmo clique; ler os dois contaria o clique em dobro).
+    /// A raw button has arrived: the device sends the buttons, so with the mouse captured they count in place of the window's
+    /// (both arrive for the same click; reading both would count the click twice).
     crus: bool,
-    /// Botões que o jogo está vendo apertados desde a captura (bit n = código -100 + n). O X manda cada botão cru mais
-    /// de uma vez (pelo dispositivo e pelo ponteiro mestre, e por cada dispositivo que aperte o mesmo botão): só a
-    /// primeira descida e a primeira subida valem.
+    /// Buttons the game sees as pressed since the capture (bit n = code -100 + n). X sends each raw button more
+    /// than once (through the device and the master pointer, and for each device that presses the same button): only the
+    /// first press and first release count.
     apertados: u8,
 }
 
 impl Captura {
-    /// Um botão do dispositivo (`DeviceEvent::Button`): o código do LWJGL dele quando o jogo deve tratar o evento.
-    /// None fora do X11, para a roda, sem o mouse capturado e para as repetições do mesmo aperto ou da mesma soltura.
+    /// A device button (`DeviceEvent::Button`): its LWJGL code when the game should handle the event.
+    /// None outside X11, for the wheel, without the mouse captured and for repeats of the same press or release.
     pub fn botao_cru(&mut self, botao: u32, apertou: bool, capturado: bool) -> Option<i32> {
         if !self.x11 {
             return None;
@@ -74,19 +74,19 @@ impl Captura {
         Some(lw)
     }
 
-    /// O clique da janela que capturou o mouse: o botão continua apertado, e a soltura dele vem pelo dispositivo.
+    /// The click in the window that captured the mouse: the button stays pressed, and its release comes through the device.
     pub fn capturou_com(&mut self, lw: i32) {
         if (MOUSE_ESQUERDO..MOUSE_ESQUERDO + 8).contains(&lw) {
             self.apertados |= 1u8 << (lw - MOUSE_ESQUERDO);
         }
     }
 
-    /// A captura começou ou acabou: nenhum botão conta como apertado.
+    /// The capture started or ended: no button counts as pressed.
     pub fn soltar_botoes(&mut self) {
         self.apertados = 0;
     }
 
-    /// Com o mouse capturado, os botões do jogo vêm do dispositivo e os eventos de botão da janela são ignorados.
+    /// With the mouse captured, the game's buttons come from the device and the window's button events are ignored.
     pub fn botoes_do_dispositivo(&self, capturado: bool) -> bool {
         capturado && self.x11 && self.crus
     }
@@ -101,7 +101,7 @@ mod tests {
         let t = (1920, 1029);
         assert!(!fora_do_miolo((960.0, 514.5), t));
         assert!(!fora_do_miolo((960.0 + 479.0, 514.5 - 257.0), t));
-        // A faixa da dock escondida (y 1077 de 1080) e as bordas ficam muito além do miolo.
+        // The hidden dock strip (y 1077 of 1080) and the edges are far beyond the middle.
         assert!(fora_do_miolo((960.0, 1002.0), t));
         assert!(fora_do_miolo((960.0, 780.0), t));
         assert!(fora_do_miolo((1450.0, 514.5), t));
@@ -135,13 +135,13 @@ mod tests {
 
     #[test]
     fn botao_cru_repetido_conta_uma_vez() {
-        // O X entrega o mesmo botão pelo dispositivo e pelo ponteiro mestre: descida, descida, subida, subida.
+        // X delivers the same button through the device and the master pointer: down, down, up, up.
         let mut c = Captura { x11: true, ..Default::default() };
         let eventos = [(true, Some(-100)), (true, None), (false, Some(-100)), (false, None), (true, Some(-100)), (false, Some(-100))];
         for (apertou, esperado) in eventos {
             assert_eq!(c.botao_cru(1, apertou, true), esperado, "apertou {apertou}");
         }
-        // Dois botões ao mesmo tempo não se misturam (o direito segurado enquanto o esquerdo clica).
+        // Two buttons at the same time do not get mixed up (right held while left clicks).
         assert_eq!(c.botao_cru(3, true, true), Some(-99));
         assert_eq!(c.botao_cru(1, true, true), Some(-100));
         assert_eq!(c.botao_cru(1, false, true), Some(-100));
@@ -150,15 +150,15 @@ mod tests {
 
     #[test]
     fn soltura_do_clique_que_capturou_vem_pelo_dispositivo() {
-        // O aperto que captura o mouse é o da janela (ainda não havia captura); a soltura já vem crua e tem que
-        // chegar ao jogo, senão o botão ficaria preso.
+        // The press that captures the mouse is the window's (there was no capture yet); the release already comes raw and has to
+        // reach the game, otherwise the button would stay stuck.
         let mut c = Captura { x11: true, ..Default::default() };
         assert_eq!(c.botao_cru(3, true, false), None);
         c.soltar_botoes();
         c.capturou_com(-99);
         assert_eq!(c.botao_cru(3, false, true), Some(-99));
         assert_eq!(c.botao_cru(3, false, true), None);
-        // Uma soltura sem aperto conhecido (botão segurado ao fechar uma tela) não entra.
+        // A release with no known press (button held while closing a screen) is not included.
         c.soltar_botoes();
         assert_eq!(c.botao_cru(1, false, true), None);
     }

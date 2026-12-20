@@ -1,6 +1,6 @@
-//! `JsonToNBT`: o NBT em texto (`{id:"minecraft:stone",Count:1b}`) que os eventos `show_item` e
-//! `show_entity` do chat carregam. Porte linha a linha de `net.minecraft.nbt.JsonToNBT` (1.8.9),
-//! inclusive as manias dele (`[d|D]` aceita `|`, listas de tipos misturados descartam o intruso).
+//! `JsonToNBT`: the text-form NBT (`{id:"minecraft:stone",Count:1b}`) carried by the chat's `show_item` and
+//! `show_entity` events. Line-by-line port of `net.minecraft.nbt.JsonToNBT` (1.8.9),
+//! including its quirks (`[d|D]` accepts `|`, lists of mixed types discard the intruder).
 
 use std::collections::HashMap;
 
@@ -19,19 +19,19 @@ fn text(s: &[char]) -> String {
     s.iter().collect()
 }
 
-/// `String.trim`: tira tudo que é <= espaço.
+/// `String.trim`: strips everything <= space.
 fn trim(s: &[char]) -> &[char] {
     let a = s.iter().position(|c| *c > ' ').unwrap_or(s.len());
     let b = s.iter().rposition(|c| *c > ' ').map_or(a, |p| p + 1);
     &s[a..b]
 }
 
-/// `func_179271_b`: a aspa em `i` está escapada por um número ímpar de barras?
+/// `func_179271_b`: is the quote at `i` escaped by an odd number of backslashes?
 fn escaped(s: &[char], i: usize) -> bool {
     i > 0 && s[i - 1] == '\\' && !escaped(s, i - 1)
 }
 
-/// `func_150310_b`: quantas tags de topo o texto tem (e se os colchetes fecham).
+/// `func_150310_b`: how many top-level tags the text has (and whether the brackets close).
 fn top_tags(s: &[char]) -> Res<i32> {
     let (mut count, mut in_quote) = (0, false);
     let mut stack: Vec<char> = Vec::new();
@@ -72,7 +72,7 @@ fn top_tags(s: &[char]) -> Res<i32> {
     Ok(count)
 }
 
-/// `func_150312_a`: índice de `ch` fora de aspas e antes de qualquer `{`/`[`, ou -1.
+/// `func_150312_a`: index of `ch` outside quotes and before any `{`/`[`, or -1.
 fn find_outside(s: &[char], ch: char) -> i32 {
     let mut outside = true;
     for (i, &c) in s.iter().enumerate() {
@@ -92,7 +92,7 @@ fn find_outside(s: &[char], ch: char) -> i32 {
     -1
 }
 
-/// `func_179269_a`: o trecho do próximo elemento (até a vírgula de nível zero).
+/// `func_179269_a`: the next element's piece (up to the zero-level comma).
 fn element_end(s: &[char], colon: i32) -> Res<usize> {
     let mut stack: Vec<char> = Vec::new();
     let mut k = (colon + 1) as usize;
@@ -157,7 +157,7 @@ fn next_element(s: &[char], compound: bool) -> Res<String> {
     Ok(text(&s[..element_end(s, colon)?]))
 }
 
-/// `func_150313_b`: o nome (antes do `:`).
+/// `func_150313_b`: the name (before the `:`).
 fn name_of(s: &[char], list_item: bool) -> Res<String> {
     let mut s = s;
     if list_item {
@@ -176,7 +176,7 @@ fn name_of(s: &[char], list_item: bool) -> Res<String> {
     Ok(text(trim(&s[..colon as usize])))
 }
 
-/// `func_150311_c`: o valor (depois do `:`).
+/// `func_150311_c`: the value (after the `:`).
 fn value_of(s: &[char], list_item: bool) -> Res<String> {
     let mut s = s;
     if list_item {
@@ -295,7 +295,7 @@ fn is_integer(s: &str) -> bool {
     !body.is_empty() && body.chars().all(|c| c.is_ascii_digit())
 }
 
-/// Sufixo do tipo (`[x|X]` aceita também a barra, como as regex do Java).
+/// Type suffix (`[x|X]` also accepts the bar, like Java's regexes).
 fn typed<'a>(s: &'a str, lower: char) -> Option<&'a str> {
     let last = s.chars().last()?;
     (last == lower || last == lower.to_ascii_uppercase() || last == '|').then(|| &s[..s.len() - 1])
@@ -359,7 +359,7 @@ fn primitive(value: &str) -> Nbt {
     Nbt::String(out)
 }
 
-/// ID da tag no formato NBT (para a regra de tipo único das listas).
+/// Tag ID in the NBT format (for the lists' single-type rule).
 fn tag_id(n: &Nbt) -> u8 {
     match n {
         Nbt::Byte(_) => 1,
@@ -389,7 +389,7 @@ fn parse_any(a: &Any) -> Nbt {
             let mut v: Vec<Nbt> = Vec::new();
             for it in items {
                 let tag = parse_any(it);
-                // NBTTagList.appendTag: o primeiro define o tipo; outro tipo é descartado.
+                // NBTTagList.appendTag: the first defines the type; another type is discarded.
                 if v.first().is_none_or(|f| tag_id(f) == tag_id(&tag)) {
                     v.push(tag);
                 }
@@ -400,7 +400,7 @@ fn parse_any(a: &Any) -> Nbt {
     }
 }
 
-/// `JsonToNBT.getTagFromJson`: o texto tem que ser um compound `{...}`.
+/// `JsonToNBT.getTagFromJson`: the text has to be a compound `{...}`.
 pub fn parse(s: &str) -> Result<Nbt, NbtError> {
     let chars: Vec<char> = s.chars().collect();
     let t = trim(&chars);
@@ -449,7 +449,7 @@ mod tests {
         assert_eq!(get(&n, "g"), &Nbt::IntArray(vec![1, 2, 3]));
         assert_eq!(get(&n, "h"), &Nbt::String("abc".into()));
         assert_eq!(get(&n, "i"), &Nbt::String("x,y".into()));
-        // Estouro de inteiro cai em string (NumberFormatException), byte fora da faixa também.
+        // Integer overflow falls back to a string (NumberFormatException), an out-of-range byte too.
         assert_eq!(get(&n, "j"), &Nbt::String("99999999999".into()));
         assert_eq!(get(&n, "k"), &Nbt::Byte(-7));
         assert_eq!(get(&n, "l"), &Nbt::String("300b".into()));

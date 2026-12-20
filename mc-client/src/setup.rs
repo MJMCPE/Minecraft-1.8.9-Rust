@@ -1,6 +1,6 @@
-//! Arquivos do jogo: o jar 1.8.9 (texturas, modelos) e os assets (sons, idiomas). Usa os de um launcher
-//! instalado (`~/.minecraft`, Prism Launcher) e, sem eles, baixa uma vez dos servidores da Mojang para a pasta
-//! de dados do mine-rs, conferindo o SHA-1 de cada arquivo.
+//! Game files: the 1.8.9 jar (textures, models) and the assets (sounds, languages). Uses those of an installed
+//! launcher (`~/.minecraft`, Prism Launcher) and, without them, downloads once from Mojang's servers to the
+//! mine-rs data folder, checking each file's SHA-1.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -32,7 +32,7 @@ pub fn data_dir() -> PathBuf {
     std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".local/share")).join("mine-rs")
 }
 
-/// Os jars da 1.8.9 dos launchers instalados (oficial e Prism), na ordem de preferência.
+/// The 1.8.9 jars of the installed launchers (official and Prism), in order of preference.
 pub fn launcher_jars() -> Vec<PathBuf> {
     let mut v = Vec::new();
     v.extend(mc_render::resources::minecraft_dir().map(|d| d.join("versions/1.8.9/1.8.9.jar")));
@@ -54,7 +54,7 @@ fn sha1_hex(b: &[u8]) -> String {
     Sha1::digest(b).iter().map(|x| format!("{x:02x}")).collect()
 }
 
-/// Grava só se o SHA-1 bate.
+/// Writes only if the SHA-1 matches.
 fn download_checked(url: &str, sha1: &str, dst: &Path, limit: u64) -> Result<(), BoxErr> {
     let b = get_bytes(url, limit)?;
     if sha1_hex(&b) != sha1 {
@@ -69,7 +69,7 @@ fn download_checked(url: &str, sha1: &str, dst: &Path, limit: u64) -> Result<(),
     Ok(())
 }
 
-/// Falha de rede (DNS, timeout, conexão). O texto do `ureq` fica no log; a tela leva uma frase curta.
+/// Network failure (DNS, timeout, connection). The `ureq` text goes in the log; the screen gets a short phrase.
 fn sem_rede(msg: &str) -> bool {
     let m = msg.to_ascii_lowercase();
     ["dns", "resolve", "timed out", "timeout", "connection", "network", "handshake", "lookup address"]
@@ -77,7 +77,7 @@ fn sem_rede(msg: &str) -> bool {
         .any(|p| m.contains(p))
 }
 
-/// Fecha o console de progresso, grava o detalhe e devolve o que a caixa de erro mostra.
+/// Closes the progress console, writes the detail and returns what the error box shows.
 fn download_fail(e: BoxErr) -> BoxErr {
     let detail = e.to_string();
     eprintln!("download: {detail}");
@@ -89,14 +89,14 @@ fn download_fail(e: BoxErr) -> BoxErr {
     }
 }
 
-/// O JSON da versão 1.8.9 pelo manifesto da Mojang.
+/// The 1.8.9 version JSON from Mojang's manifest.
 fn version_json() -> Result<Value, BoxErr> {
     let m: Value = agent().get(MANIFEST).call()?.into_json()?;
     let url = m["versions"].as_array().and_then(|v| v.iter().find(|v| v["id"] == "1.8.9")).and_then(|v| v["url"].as_str()).ok_or("1.8.9 fora do manifesto")?;
     Ok(agent().get(url).call()?.into_json()?)
 }
 
-/// O jar do jogo: `--jar`, `MINE_RS_JAR`, um launcher instalado ou o baixado.
+/// The game jar: `--jar`, `MINE_RS_JAR`, an installed launcher or the downloaded one.
 pub fn jar(explicit: Option<&str>) -> Result<PathBuf, BoxErr> {
     if let Some(p) = explicit.map(PathBuf::from).or_else(|| std::env::var_os("MINE_RS_JAR").map(PathBuf::from)) {
         return Ok(p);
@@ -115,8 +115,8 @@ pub fn jar(explicit: Option<&str>) -> Result<PathBuf, BoxErr> {
     Ok(mine)
 }
 
-/// Os assets (índice 1.8): os de um launcher ou, sem nenhum, baixados para a pasta de dados. Define
-/// `MINE_RS_ASSETS` para o resto do jogo achar a pasta.
+/// The assets (1.8 index): those of a launcher or, with none, downloaded to the data folder. Sets
+/// `MINE_RS_ASSETS` so the rest of the game finds the folder.
 pub fn assets() -> Result<Option<String>, BoxErr> {
     if mc_render::resources::find_assets_dir().is_some() {
         return Ok(None);
@@ -159,7 +159,7 @@ pub fn assets() -> Result<Option<String>, BoxErr> {
                 })
             })
             .collect();
-        // Progresso numa linha só, para quem abriu pelo atalho não achar que travou.
+        // Progress on a single line, so whoever opened it from the shortcut does not think it froze.
         while workers.iter().any(|w| !w.is_finished()) {
             let d = done.load(Ordering::Relaxed);
             print!("\r  {d} de {count} ({}%)   ", d * 100 / count.max(1));

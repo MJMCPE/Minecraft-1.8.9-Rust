@@ -1,5 +1,5 @@
-//! Texturas das entidades: as do jar (mobs, skins padrão) e as skins baixadas de
-//! textures.minecraft.net numa thread própria (como o `ThreadDownloadImageData`).
+//! Entity textures: those from the jar (mobs, default skins) and the skins downloaded from
+//! textures.minecraft.net on their own thread (like `ThreadDownloadImageData`).
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use crate::entity_net::{ProfileProperty, Uuid};
 
-/// Skin de um perfil: URL (vazia sem skin própria), se o modelo é o de braço fino ("slim") e a capa.
+/// A profile's skin: URL (empty without its own skin), whether the model is the slim-arm one ("slim") and the cape.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SkinRef {
     pub url: String,
@@ -21,12 +21,12 @@ pub struct SkinRef {
     pub cape: Option<String>,
 }
 
-/// Só baixa do servidor de texturas da Mojang (a URL vem do servidor do jogo).
+/// Only downloads from Mojang's texture server (the URL comes from the game server).
 fn allowed(url: &str) -> bool {
     ["http://textures.minecraft.net/", "https://textures.minecraft.net/"].iter().any(|p| url.starts_with(p))
 }
 
-/// Base64 padrão (com ou sem `=`); ignora espaços e quebras de linha.
+/// Standard Base64 (with or without `=`); ignores whitespace and line breaks.
 pub fn base64_decode(s: &str) -> Option<Vec<u8>> {
     let val = |c: u8| -> Option<u32> {
         Some(match c {
@@ -55,7 +55,7 @@ pub fn base64_decode(s: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// Lê a propriedade `textures` (base64 de um JSON) de um perfil.
+/// Reads the `textures` property (base64 of a JSON) of a profile.
 pub fn skin_from_properties(props: &[ProfileProperty]) -> Option<SkinRef> {
     let p = props.iter().find(|p| p.name == "textures")?;
     parse_textures(&p.value)
@@ -74,7 +74,7 @@ pub fn parse_textures(b64: &str) -> Option<SkinRef> {
     Some(SkinRef { url: url.unwrap_or_default(), slim, cape })
 }
 
-/// Skin padrão pelo UUID (`DefaultPlayerSkin`): hash ímpar = Alex (braço fino).
+/// Default skin by UUID (`DefaultPlayerSkin`): odd hash = Alex (slim arm).
 pub fn default_skin(uuid: Uuid) -> (&'static str, bool) {
     if uuid.java_hash() & 1 == 1 {
         ("entity/alex", true)
@@ -83,7 +83,7 @@ pub fn default_skin(uuid: Uuid) -> (&'static str, bool) {
     }
 }
 
-/// Copia um retângulo `w x h` de `(sx, sy)` para `(dx, dy)`, espelhando na horizontal se `flip`.
+/// Copies a `w x h` rectangle from `(sx, sy)` to `(dx, dy)`, mirroring horizontally if `flip`.
 fn blit(img: &mut RgbaImage, sx: u32, sy: u32, dx: u32, dy: u32, w: u32, h: u32, flip: bool) {
     for y in 0..h {
         for x in 0..w {
@@ -94,8 +94,8 @@ fn blit(img: &mut RgbaImage, sx: u32, sy: u32, dx: u32, dy: u32, w: u32, h: u32,
     }
 }
 
-/// `ImageBufferDownload.parseUserSkin`: skins antigas 64x32 viram 64x64 (perna e braço
-/// esquerdos espelhados dos direitos) e as áreas de base ficam opacas / camadas sem fundo.
+/// `ImageBufferDownload.parseUserSkin`: old 64x32 skins become 64x64 (left leg and arm
+/// mirrored from the right ones) and the base areas become opaque / layers without background.
 pub fn fix_skin(src: &RgbaImage) -> Option<RgbaImage> {
     if src.width() != 64 || !(src.height() == 32 || src.height() == 64) {
         return None;
@@ -105,7 +105,7 @@ pub fn fix_skin(src: &RgbaImage) -> Option<RgbaImage> {
         img.put_pixel(x, y, *p);
     }
     if src.height() == 32 {
-        // (destino x, y, origem x, y, largura, altura), todos espelhados.
+        // (destination x, y, source x, y, width, height), all mirrored.
         for (dx, dy, sx, sy, w, h) in [
             (20, 48, 4, 16, 4, 4),
             (24, 48, 8, 16, 4, 4),
@@ -145,7 +145,7 @@ pub fn fix_skin(src: &RgbaImage) -> Option<RgbaImage> {
     Some(img)
 }
 
-/// Pasta do cache de skins (`~/.cache/mine-rs/skins`; no Windows, `%LOCALAPPDATA%\mine-rs\cache\skins`), como o `assets/skins` do `SkinManager`.
+/// Skin cache folder (`~/.cache/mine-rs/skins`; on Windows, `%LOCALAPPDATA%\mine-rs\cache\skins`), like `SkinManager`'s `assets/skins`.
 pub fn cache_dir() -> std::path::PathBuf {
     if cfg!(windows) {
         return crate::setup::data_dir().join("cache").join("skins");
@@ -156,19 +156,19 @@ pub fn cache_dir() -> std::path::PathBuf {
     base.join("mine-rs").join("skins")
 }
 
-/// Arquivo do cache: `<2 primeiros>/<hash>` (o hash é o fim da URL da textura).
+/// Cache file: `<first 2>/<hash>` (the hash is the end of the texture URL).
 pub fn cache_path(dir: &std::path::Path, url: &str) -> Option<std::path::PathBuf> {
     let hash = url.rsplit('/').next().filter(|h| !h.is_empty() && h.chars().all(|c| c.is_ascii_alphanumeric()))?;
     Some(dir.join(&hash[..2.min(hash.len())]).join(hash))
 }
 
-/// `raw`: a capa vai como veio (o `ImageBufferDownload` de 64x64 é só das skins).
+/// `raw`: the cape goes as it came (the 64x64 `ImageBufferDownload` is only for skins).
 fn decode(bytes: &[u8], raw: bool) -> Option<RgbaImage> {
     let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png).ok()?.to_rgba8();
     if raw { Some(img) } else { fix_skin(&img) }
 }
 
-/// Baixa a skin e grava os bytes originais no cache.
+/// Downloads the skin and writes the original bytes to the cache.
 fn download(url: &str, dir: &std::path::Path, raw: bool) -> Option<RgbaImage> {
     let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(15)).build();
     let resp = agent.get(url).call().ok()?;
@@ -184,8 +184,8 @@ fn download(url: &str, dir: &std::path::Path, raw: bool) -> Option<RgbaImage> {
     Some(img)
 }
 
-/// Perfil no sessionserver (`MinecraftSessionService.fillProfileProperties`): a skin do próprio jogador
-/// quando o servidor não manda as propriedades.
+/// Profile on the sessionserver (`MinecraftSessionService.fillProfileProperties`): the player's own skin
+/// when the server does not send the properties.
 fn fetch_profile(uuid: &str) -> Option<SkinRef> {
     let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(15)).build();
     let url = format!("https://sessionserver.mojang.com/session/minecraft/profile/{uuid}");
@@ -211,10 +211,10 @@ enum Done {
     Profile(String, Option<SkinRef>),
 }
 
-/// Downloads em paralelo, como os `ThreadDownloadImageData` (limitados a este número).
+/// Parallel downloads, like the `ThreadDownloadImageData`s (limited to this number).
 const WORKERS: usize = 4;
 
-/// Cache das texturas de entidade na GPU.
+/// Cache of entity textures on the GPU.
 pub struct Textures {
     jar: HashMap<String, Option<u32>>,
     skins: HashMap<String, SkinState>,
@@ -222,11 +222,11 @@ pub struct Textures {
     requests: Option<mpsc::Sender<Job>>,
     done_tx: mpsc::Sender<Done>,
     done_rx: mpsc::Receiver<Done>,
-    /// Lidas do cache em disco, esperando subir para a GPU no próximo `poll`.
+    /// Read from the disk cache, waiting to be uploaded to the GPU on the next `poll`.
     cached: Vec<(String, RgbaImage)>,
-    /// Cópia na CPU das skins já na GPU (ícones de cabeça rasterizados por software).
+    /// CPU copy of the skins already on the GPU (head icons rasterized in software).
     images: HashMap<String, RgbaImage>,
-    /// Texturas dos estandartes por desenho (tile entities e itens).
+    /// Banner textures per design (tile entities and items).
     pub banners: crate::banner::BannerTextures,
     dir: std::path::PathBuf,
     white: Option<u32>,
@@ -257,14 +257,14 @@ pub fn texture_clamp(meta: &[u8]) -> bool {
 }
 
 impl Textures {
-    /// Textura do jar (`entity/zombie/zombie`...), carregada uma vez.
+    /// Jar texture (`entity/zombie/zombie`...), loaded once.
     pub fn jar(&mut self, r: &mut Renderer, jar: &mut Jar, path: &str) -> Option<u32> {
         if let Some(t) = self.jar.get(path) {
             return *t;
         }
         let clamp = jar.texture_mcmeta(path).is_some_and(|m| texture_clamp(&m));
         let id = jar.texture(path).map(|img| {
-            // Skins padrão antigas (64x32) passam pela mesma conversão das baixadas.
+            // Old default skins (64x32) go through the same conversion as downloaded ones.
             let img = if img.width() == 64 && img.height() == 32 && path.starts_with("entity/") && (path.ends_with("steve") || path.ends_with("alex")) {
                 fix_skin(&img).unwrap_or(img)
             } else {
@@ -279,8 +279,8 @@ impl Textures {
         id
     }
 
-    /// Recarga de recursos: solta as texturas lidas dos pacotes (mobs, baús, estandartes) para
-    /// serem lidas de novo na próxima vez que forem usadas. Skins baixadas ficam.
+    /// Resource reload: releases the textures read from the packs (mobs, chests, banners) so they are
+    /// read again the next time they are used. Downloaded skins stay.
     pub fn reload_jar(&mut self, r: &mut Renderer) {
         for id in self.jar.values().flatten().chain(self.banners.ids().iter()) {
             r.remove_texture(*id);
@@ -289,19 +289,19 @@ impl Textures {
         self.banners = Default::default();
     }
 
-    /// Imagem de uma textura do jar na CPU, com a mesma conversão das skins padrão de `jar`.
+    /// CPU image of a jar texture, with the same conversion as the default skins from `jar`.
     pub fn jar_image(&self, jar: &mut Jar, path: &str) -> Option<RgbaImage> {
         let img = jar.texture(path)?;
         let old_skin = img.width() == 64 && img.height() == 32 && path.starts_with("entity/") && (path.ends_with("steve") || path.ends_with("alex"));
         Some(if old_skin { fix_skin(&img).unwrap_or(img) } else { img })
     }
 
-    /// Skin baixada vista da CPU (`None` enquanto não chegou).
+    /// Downloaded skin seen from the CPU (`None` while it has not arrived).
     pub fn skin_image(&self, url: &str) -> Option<&RgbaImage> {
         self.images.get(url)
     }
 
-    /// Pixel branco para caixas coloridas.
+    /// White pixel for colored boxes.
     pub fn white(&mut self, r: &mut Renderer) -> u32 {
         *self.white.get_or_insert_with(|| r.create_texture(1, 1, &[255; 4]))
     }
@@ -340,12 +340,12 @@ impl Textures {
         tx.send(job).is_ok()
     }
 
-    /// Skin baixada; `None` enquanto não chegou (ou se falhou). O cache em disco é usado na hora.
+    /// Downloaded skin; `None` while it has not arrived (or if it failed). The disk cache is used immediately.
     pub fn skin(&mut self, url: &str) -> Option<u32> {
         self.download_texture(url, false)
     }
 
-    /// Capa baixada (`getLocationCape`), sem a conversão de skin.
+    /// Downloaded cape (`getLocationCape`), without the skin conversion.
     pub fn cape(&mut self, url: &str) -> Option<u32> {
         self.download_texture(url, true)
     }
@@ -370,7 +370,7 @@ impl Textures {
         None
     }
 
-    /// Skin de um perfil pelo sessionserver (UUID sem hífens); `None` enquanto não respondeu.
+    /// A profile's skin by sessionserver (UUID without hyphens); `None` while it has not answered.
     pub fn profile(&mut self, uuid: &str) -> Option<SkinRef> {
         match self.profiles.get(uuid) {
             Some(Some(s)) => return s.clone(),
@@ -382,7 +382,7 @@ impl Textures {
         None
     }
 
-    /// Sobe para a GPU as skins que terminaram de baixar ou saíram do cache.
+    /// Uploads to the GPU the skins that finished downloading or came out of the cache.
     pub fn poll(&mut self, r: &mut Renderer) {
         for (url, img) in self.cached.drain(..) {
             self.images.insert(url.clone(), img.clone());
@@ -448,7 +448,7 @@ mod tests {
         assert_eq!(skin_from_properties(&props), Some(SkinRef { url: "http://textures.minecraft.net/texture/abc".into(), slim: true, cape: None }));
         let json = r#"{"textures":{"SKIN":{"url":"https://textures.minecraft.net/texture/def"}}}"#;
         assert_eq!(parse_textures(&b64(json.as_bytes())).unwrap().slim, false);
-        // Fora do servidor de texturas: ignora.
+        // Outside the texture server: ignores.
         let json = r#"{"textures":{"SKIN":{"url":"http://exemplo.com/skin.png"}}}"#;
         assert!(parse_textures(&b64(json.as_bytes())).is_none());
     }
@@ -456,16 +456,16 @@ mod tests {
     #[test]
     fn legacy_skin_becomes_64x64() {
         let mut old = RgbaImage::from_pixel(64, 32, image::Rgba([10, 20, 30, 255]));
-        // Perna direita, face da frente (x 4..8, y 20..32): coluna 4 vermelha.
+        // Right leg, front face (x 4..8, y 20..32): column 4 red.
         for y in 20..32 {
             old.put_pixel(4, y, image::Rgba([255, 0, 0, 255]));
         }
         let new = fix_skin(&old).unwrap();
         assert_eq!((new.width(), new.height()), (64, 64));
-        // Vai para a perna esquerda (x 20..24, y 52..64) espelhada: coluna 23.
+        // Goes to the left leg (x 20..24, y 52..64) mirrored: column 23.
         assert_eq!(new.get_pixel(23, 52).0, [255, 0, 0, 255]);
         assert_eq!(new.get_pixel(20, 52).0[3], 255);
-        // Base opaca, camada do chapéu (toda opaca no original) vira transparente.
+        // Opaque base, the hat layer (entirely opaque in the original) becomes transparent.
         assert_eq!(new.get_pixel(0, 0).0[3], 255);
         assert_eq!(new.get_pixel(40, 8).0[3], 0);
         assert!(fix_skin(&RgbaImage::new(32, 32)).is_none());
@@ -477,7 +477,7 @@ mod tests {
         assert_eq!(cache_path(dir, "http://textures.minecraft.net/texture/abc123").unwrap(), dir.join("ab").join("abc123"));
         assert!(cache_path(dir, "http://textures.minecraft.net/texture/").is_none());
         assert!(cache_path(dir, "http://textures.minecraft.net/texture/a.b").is_none());
-        // Um PNG gravado no cache volta igual (e passa pela conversão 64x64).
+        // A PNG written to the cache comes back the same (and goes through the 64x64 conversion).
         let img = RgbaImage::from_pixel(64, 64, image::Rgba([1, 2, 3, 255]));
         let mut png = Vec::new();
         image::DynamicImage::ImageRgba8(img).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();

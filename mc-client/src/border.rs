@@ -1,11 +1,11 @@
-//! `WorldBorder` do cliente (S44): centro, diâmetro com a transição pelo relógio, tamanho do mundo e avisos;
-//! a parede de `RenderGlobal.renderWorldBorder`.
+//! Client `WorldBorder` (S44): center, diameter with the transition driven by the clock, world size and warnings;
+//! the wall of `RenderGlobal.renderWorldBorder`.
 
 use std::time::Instant;
 
 use mc_world::mesh::{Geometry, Vertex};
 
-/// Ação do S44 (`S44PacketWorldBorder.Action`).
+/// S44 action (`S44PacketWorldBorder.Action`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum BorderPacket {
     SetSize(f64),
@@ -72,7 +72,7 @@ impl WorldBorder {
         self.end = self.start + std::time::Duration::from_millis(ms.max(0) as u64);
     }
 
-    /// Já chegou ao fim da transição (o `getDiameter` do Java troca para parado nessa hora).
+    /// The transition has already finished (Java's `getDiameter` switches to stationary at that point).
     fn stationary(&self) -> bool {
         self.end_diameter == self.start_diameter || Instant::now() >= self.end
     }
@@ -88,7 +88,7 @@ impl WorldBorder {
         }
     }
 
-    /// `getDiameter`: interpolado pelo tempo da transição (em float, como o Java).
+    /// `getDiameter`: interpolated by the transition time (in float, like Java).
     pub fn diameter(&self) -> f64 {
         if self.stationary() {
             return self.end_diameter;
@@ -98,7 +98,7 @@ impl WorldBorder {
         self.start_diameter + (self.end_diameter - self.start_diameter) * d0
     }
 
-    /// (minX, minZ, maxX, maxZ), presos ao tamanho do mundo.
+    /// (minX, minZ, maxX, maxZ), clamped to the world size.
     pub fn bounds(&self) -> [f64; 4] {
         let r = self.diameter() / 2.0;
         let s = self.world_size as f64;
@@ -110,7 +110,7 @@ impl WorldBorder {
         contains(&self.bounds(), x, z)
     }
 
-    /// `getResizeSpeed` (blocos por ms) e `getTargetSize`.
+    /// `getResizeSpeed` (blocks per ms) and `getTargetSize`.
     pub fn resize_speed(&self) -> f64 {
         if self.stationary() {
             return 0.0;
@@ -118,7 +118,7 @@ impl WorldBorder {
         (self.start_diameter - self.end_diameter).abs() / self.end.duration_since(self.start).as_millis().max(1) as f64
     }
 
-    /// `GuiIngame.renderVignette`: quanto a vinheta avermelha perto da borda (0 longe dela).
+    /// `GuiIngame.renderVignette`: how much of the reddish vignette near the border (0 far from it).
     pub fn warning(&self, x: f64, z: f64) -> f32 {
         let d = self.closest_distance(x, z) as f32;
         let l5 = (self.resize_speed() * self.warning_time as f64 * 1000.0).min((self.end_diameter - self.diameter()).abs());
@@ -137,8 +137,8 @@ pub fn contains(b: &[f64; 4], x: i32, z: i32) -> bool {
     (x + 1) as f64 > b[0] && (x as f64) < b[2] && (z + 1) as f64 > b[1] && (z as f64) < b[3]
 }
 
-/// `RenderGlobal.renderWorldBorder`: faixas de 1 bloco de 0 a 256 nos lados a menos da distância de
-/// desenho, com a cor do estado e alfa (1 - distância / alcance)⁴; a textura anda com o relógio.
+/// `RenderGlobal.renderWorldBorder`: strips 1 block wide from 0 to 256 on the sides closer than the render
+/// distance, with the state color and alpha (1 - distance / range)⁴; the texture scrolls with the clock.
 pub fn wall(border: &WorldBorder, eye: (f64, f64), view: f64, time_ms: u64) -> Option<Geometry> {
     let b = border.bounds();
     let (px, pz) = eye;

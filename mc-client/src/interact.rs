@@ -1,4 +1,4 @@
-//! Mirar e interagir com blocos (porte de MovingObjectPosition, PlayerControllerMP e Block.getPlayerRelativeBlockHardness).
+//! Aiming at and interacting with blocks (port of MovingObjectPosition, PlayerControllerMP and Block.getPlayerRelativeBlockHardness).
 
 use glam::DVec3;
 use mc_world::blocks::BlockTable;
@@ -9,12 +9,12 @@ use mc_world::World;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hit {
     pub pos: (i32, i32, i32),
-    /// 0 baixo, 1 cima, 2 norte, 3 sul, 4 oeste, 5 leste (igual ao protocolo).
+    /// 0 down, 1 up, 2 north, 3 south, 4 west, 5 east (same as the protocol).
     pub face: u8,
     pub point: DVec3,
 }
 
-/// Caixa de seleção do bloco (`getSelectedBoundingBox` gerado do jogo).
+/// Block selection box (`getSelectedBoundingBox` generated from the game).
 fn selection_boxes(t: &BlockTable, w: &World, x: i32, y: i32, z: i32, out: &mut Vec<[f64; 6]>) {
     let st = w.block(x, y, z);
     if let Some(b) = t.selection(st, &|dx, dy, dz| w.block(x + dx, y + dy, z + dz)) {
@@ -22,7 +22,7 @@ fn selection_boxes(t: &BlockTable, w: &World, x: i32, y: i32, z: i32, out: &mut 
     }
 }
 
-/// Entrada do raio numa caixa: (distância, face).
+/// Ray entry into a box: (distance, face).
 pub fn ray_box(from: DVec3, dir: DVec3, min: DVec3, max: DVec3) -> Option<(f64, u8)> {
     let mut t0 = f64::NEG_INFINITY;
     let mut t1 = f64::INFINITY;
@@ -57,7 +57,7 @@ pub fn ray_box(from: DVec3, dir: DVec3, min: DVec3, max: DVec3) -> Option<(f64, 
     (t0 >= 0.0).then_some((t0, face))
 }
 
-/// Bloco mirado até `reach` blocos (DDA pelas células, depois as caixas de cada uma).
+/// Block aimed at up to `reach` blocks (DDA through the cells, then each one's boxes).
 pub fn raycast(w: &World, t: &BlockTable, from: DVec3, dir: DVec3, reach: f64) -> Option<Hit> {
     let dir = dir.normalize();
     let mut cell = from.floor().as_ivec3();
@@ -92,12 +92,12 @@ pub fn raycast(w: &World, t: &BlockTable, from: DVec3, dir: DVec3, reach: f64) -
     None
 }
 
-/// Dureza (`Block.blockHardness`, gerada de `Block.registerBlocks`); negativa = inquebrável.
+/// Hardness (`Block.blockHardness`, generated from `Block.registerBlocks`); negative = unbreakable.
 pub fn hardness(id: u16) -> f32 {
     BLOCK_HARDNESS.get(id as usize).map_or(0.0, |b| b.0)
 }
 
-/// `Item.getStrVsBlock` da ferramenta na mão (1.0 sem item ou sem efeito).
+/// `Item.getStrVsBlock` of the tool in hand (1.0 without an item or without effect).
 fn str_vs_block(held: Option<i16>, block: u16) -> f32 {
     let Some(item) = held.filter(|i| *i >= 256) else { return 1.0 };
     TOOL_STRENGTH
@@ -105,7 +105,7 @@ fn str_vs_block(held: Option<i16>, block: u16) -> f32 {
         .map_or(1.0, |k| TOOL_STRENGTH[k].2)
 }
 
-/// `Block.canHarvestBlock`: material que dispensa ferramenta, ou `Item.canHarvestBlock` da mão.
+/// `Block.canHarvestBlock`: material that needs no tool, or the hand's `Item.canHarvestBlock`.
 fn can_harvest(held: Option<i16>, block: u16) -> bool {
     if BLOCK_HARDNESS.get(block as usize).is_some_and(|b| b.1) {
         return true;
@@ -114,9 +114,9 @@ fn can_harvest(held: Option<i16>, block: u16) -> bool {
         .is_some_and(|item| TOOL_HARVEST.binary_search(&(item as u16, block as u8)).is_ok())
 }
 
-/// Progresso de quebra por tick (`Block.getPlayerRelativeBlockHardness` com `EntityPlayer.getBreakSpeed`,
-/// sem encantamento de eficiência nem efeitos de poção, que dependem do estado do jogador).
-/// Modificadores do `EntityPlayer.getBreakSpeed` além do item: Eficiência, Pressa e Fadiga de Mineração (amplificador).
+/// Break progress per tick (`Block.getPlayerRelativeBlockHardness` with `EntityPlayer.getBreakSpeed`,
+/// without the efficiency enchantment or potion effects, which depend on the player's state).
+/// `EntityPlayer.getBreakSpeed` modifiers beyond the item: Efficiency, Haste and Mining Fatigue (amplifier).
 #[derive(Clone, Copy, Default)]
 pub struct DigMods {
     pub efficiency: i32,
@@ -124,7 +124,7 @@ pub struct DigMods {
     pub fatigue: Option<i8>,
 }
 
-/// `ForgeHooks.blockStrength` com o `EntityPlayer.getBreakSpeed`; `in_water` = olhos na água sem Afinidade Aquática.
+/// `ForgeHooks.blockStrength` with `EntityPlayer.getBreakSpeed`; `in_water` = eyes in water without Aqua Affinity.
 pub fn break_speed(block: u16, held: Option<i16>, on_ground: bool, in_water: bool, m: DigMods) -> f32 {
     let h = hardness(block);
     if h < 0.0 {
@@ -152,7 +152,7 @@ pub fn break_speed(block: u16, held: Option<i16>, on_ground: bool, in_water: boo
         speed /= 5.0;
     }
     if h == 0.0 {
-        return 1.0; // divisão por zero no original = quebra instantânea
+        return 1.0; // division by zero in the original = instant break
     }
     speed / h / if can_harvest(held, block) { 30.0 } else { 100.0 }
 }
@@ -180,7 +180,7 @@ fn cuboid(geo: &mut Geometry, min: DVec3, max: DVec3, uv: impl Fn(usize, f32, f3
     }
 }
 
-/// Contorno do bloco mirado (caixas de seleção): preto 40% com `glLineWidth(2)`, em linhas finas.
+/// Outline of the targeted block (selection boxes): 40% black with `glLineWidth(2)`, in thin lines.
 pub fn outline(w: &World, t: &BlockTable, hit: &Hit, white: [f32; 2]) -> Geometry {
     let (color, width) = ([0, 0, 0, 102], 2.0);
     let mut geo = Geometry::default();
@@ -196,10 +196,10 @@ pub fn outline(w: &World, t: &BlockTable, hit: &Hit, white: [f32; 2]) -> Geometr
     geo
 }
 
-/// Meia espessura das linhas desenhadas como caixas finas.
+/// Half thickness of the lines drawn as thin boxes.
 const LINE: f64 = 0.006;
 
-/// `RenderGlobal.drawOutlinedBoundingBox`: as 12 arestas como caixas finas.
+/// `RenderGlobal.drawOutlinedBoundingBox`: the 12 edges as thin boxes.
 fn box_edges(geo: &mut Geometry, min: DVec3, max: DVec3, white: [f32; 2], color: [u8; 4]) {
     box_edges_w(geo, min, max, white, color, LINE);
 }
@@ -221,7 +221,7 @@ fn box_edges_w(geo: &mut Geometry, min: DVec3, max: DVec3, white: [f32; 2], colo
     }
 }
 
-/// Segmento como prisma fino (o `GL_LINE_STRIP` do vetor de olhar).
+/// Segment as a thin prism (the look vector's `GL_LINE_STRIP`).
 pub fn segment(geo: &mut Geometry, a: DVec3, b: DVec3, white: [f32; 2], color: [u8; 4]) {
     let d = (b - a).normalize_or_zero();
     let side = if d.y.abs() < 0.99 { d.cross(DVec3::Y) } else { d.cross(DVec3::X) }.normalize() * LINE;
@@ -232,8 +232,8 @@ pub fn segment(geo: &mut Geometry, a: DVec3, b: DVec3, white: [f32; 2], color: [
     }
 }
 
-/// `RenderManager.renderDebugBoundingBox` (F3+B): caixa branca; nos vivos, a faixa vermelha na altura dos
-/// olhos e o olhar em azul com 2 blocos. `pos` são os pés, `look` o `getLook(partial)`.
+/// `RenderManager.renderDebugBoundingBox` (F3+B): white box; on living ones, the red strip at the height of the
+/// eyes and the look in blue at 2 blocks. `pos` is the feet, `look` is `getLook(partial)`.
 pub fn debug_box(geo: &mut Geometry, pos: DVec3, width: f64, height: f64, living: Option<(f64, DVec3)>, white: [f32; 2]) {
     let f = width / 2.0;
     box_edges(geo, pos - DVec3::new(f, 0.0, f), pos + DVec3::new(f, height, f), white, [255, 255, 255, 255]);
@@ -245,10 +245,10 @@ pub fn debug_box(geo: &mut Geometry, pos: DVec3, width: f64, height: f64, living
     }
 }
 
-/// `RenderFish`: a linha do anzol em 16 pedaços da ponta da vara (`rod`) até a boia (`hook`, já com +0,25),
-/// caindo em `(f² + f) / 2`; `dy` é o ajuste de altura do pescador (olhos na 1ª pessoa, agachado na 3ª).
+/// `RenderFish`: the hook line in 16 pieces from the rod tip (`rod`) to the bobber (`hook`, already with +0.25),
+/// sagging by `(f² + f) / 2`; `dy` is the fisher's height adjustment (eyes in 1st person, sneaking in 3rd).
 pub fn fishing_line(geo: &mut Geometry, rod: DVec3, hook: DVec3, dy: f64, white: [f32; 2]) {
-    // Os deltas passam por float no Java.
+    // The deltas go through float in Java.
     let d = DVec3::new((rod.x - hook.x) as f32 as f64, (rod.y - hook.y) as f32 as f64 + dy, (rod.z - hook.z) as f32 as f64);
     let at = |f: f64| DVec3::new(hook.x + d.x * f, hook.y + d.y * (f * f + f) * 0.5, hook.z + d.z * f);
     for l in 0..16 {
@@ -257,7 +257,7 @@ pub fn fishing_line(geo: &mut Geometry, rod: DVec3, hook: DVec3, dy: f64, white:
     }
 }
 
-/// `Vec3.rotatePitch` e `Vec3.rotateYaw` com o seno/cosseno de tabela do `MathHelper`.
+/// `Vec3.rotatePitch` and `Vec3.rotateYaw` with `MathHelper`'s table sine/cosine.
 pub fn rotate_pitch(v: DVec3, a: f32) -> DVec3 {
     let (c, s) = (crate::mth::cos(a) as f64, crate::mth::sin(a) as f64);
     DVec3::new(v.x, v.y * c + v.z * s, v.z * c - v.y * s)
@@ -277,7 +277,7 @@ pub fn look_vector(pitch: f32, yaw: f32) -> DVec3 {
     DVec3::new((f1 * f2) as f64, f3 as f64, (f * f2) as f64)
 }
 
-/// Rachaduras sobre o bloco sendo quebrado (estágio 0..9).
+/// Cracks over the block being broken (stage 0..9).
 pub fn cracks(t: &BlockTable, pos: (i32, i32, i32), stage: usize) -> Geometry {
     let mut geo = Geometry::default();
     let o = DVec3::new(pos.0 as f64, pos.1 as f64, pos.2 as f64);
@@ -321,25 +321,25 @@ mod tests {
 
     #[test]
     fn break_times_match_vanilla() {
-        // Pedra com picareta de madeira: 2/1.5/30 por tick -> 23 ticks (1,15 s).
+        // Stone with a wooden pickaxe: 2/1.5/30 per tick -> 23 ticks (1.15 s).
         let s = break_speed(1 << 4 >> 4, Some(270), true, false, DigMods::default());
         assert!(((1.0 / s).ceil() - 23.0).abs() < 1e-6, "{}", 1.0 / s);
-        // Pedra na mão: 1/1.5/100 -> 150 ticks (7,5 s).
+        // Stone by hand: 1/1.5/100 -> 150 ticks (7.5 s).
         assert!(((1.0 / break_speed(1, None, true, false, DigMods::default())) - 150.0).abs() < 1e-3);
         assert_eq!(break_speed(31, None, true, false, DigMods::default()), 1.0);
         assert_eq!(break_speed(7, Some(278), true, false, DigMods::default()), 0.0);
-        // Pedra: dureza 1,5 sem ferramenta adequada (/100) e com picareta de diamante (força 8, /30).
+        // Stone: hardness 1.5 without a suitable tool (/100) and with a diamond pickaxe (strength 8, /30).
         assert_eq!(hardness(1), 1.5);
         assert!((break_speed(1, Some(278), true, false, DigMods::default()) - 8.0 / 1.5 / 30.0).abs() < 1e-6);
-        // Terra com pá de ferro (6) e obsidiana sem picareta de diamante (/100); no ar e na água, 1/5.
+        // Dirt with an iron shovel (6) and obsidian without a diamond pickaxe (/100); in air and in water, 1/5.
         assert!((break_speed(3, Some(256), true, false, DigMods::default()) - 6.0 / 0.5 / 30.0).abs() < 1e-6);
         assert!((break_speed(49, Some(257), true, false, DigMods::default()) - 6.0 / 50.0 / 100.0).abs() < 1e-6);
         assert!((break_speed(49, Some(278), true, false, DigMods::default()) - 8.0 / 50.0 / 30.0).abs() < 1e-6);
         assert!((break_speed(3, None, false, true, DigMods::default()) - 1.0 / 25.0 / 0.5 / 30.0).abs() < 1e-6);
-        // Teia: espada (15) e tesoura (15) colhem; mão não.
+        // Cobweb: sword (15) and shears (15) harvest; hand does not.
         assert!((break_speed(30, Some(267), true, false, DigMods::default()) - 15.0 / 4.0 / 30.0).abs() < 1e-6);
         assert!((break_speed(30, None, true, false, DigMods::default()) - 1.0 / 4.0 / 100.0).abs() < 1e-6);
-        // Lã com tesoura: força 5.
+        // Wool with shears: strength 5.
         assert!((break_speed(35, Some(359), true, false, DigMods::default()) - 5.0 / 0.8 / 30.0).abs() < 1e-6);
     }
 }

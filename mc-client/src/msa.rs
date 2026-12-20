@@ -1,8 +1,8 @@
-//! Conta do jogador: login Microsoft pelo código de dispositivo (Microsoft → Xbox Live → XSTS → Minecraft) ou
-//! um nick offline. A conta fica em `conta.json` na pasta de configuração e o token é renovado sozinho.
+//! Player account: Microsoft login through the device code (Microsoft → Xbox Live → XSTS → Minecraft) or
+//! an offline nick. The account is kept in `conta.json` in the config folder and the token is renewed on its own.
 //!
-//! O app Microsoft (Azure) do projeto vem embutido (`CLIENT_ID`): o jogador só abre o link e digita o código.
-//! `MINE_RS_MS_CLIENT_ID` ou o arquivo `microsoft-client-id` na pasta de configuração trocam por outro app.
+//! The project's Microsoft (Azure) app is built in (`CLIENT_ID`): the player only opens the link and types the code.
+//! `MINE_RS_MS_CLIENT_ID` or the `microsoft-client-id` file in the config folder swap in another app.
 
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -15,16 +15,16 @@ use crate::auth::Session;
 const MS: &str = "https://login.microsoftonline.com/consumers/oauth2/v2.0/";
 const SCOPE: &str = "XboxLive.signin offline_access";
 
-/// Conta salva.
+/// Saved account.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Account {
     Offline(String),
     Microsoft { name: String, uuid: String, access_token: String, refresh_token: String, client_id: String, expires_at: u64 },
 }
 
-/// O que o login em andamento avisa ao jogo.
+/// What the login in progress reports to the game.
 pub enum Event {
-    /// Abra `url` e digite `code`.
+    /// Open `url` and type `code`.
     Code { url: String, code: String },
     Done(Result<Account, String>),
 }
@@ -37,9 +37,9 @@ fn path() -> PathBuf {
     crate::settings::config_dir().join("conta.json")
 }
 
-/// O Client ID do app Microsoft do usuário.
-/// App "Rust 1.8.9 Client" no Azure (contas pessoais da Microsoft, fluxo de cliente público). Um Client ID
-/// não é segredo: identifica o app na tela de login da Microsoft.
+/// The user's Microsoft app Client ID.
+/// App "Rust 1.8.9 Client" in Azure (personal Microsoft accounts, public client flow). A Client ID
+/// is not a secret: it identifies the app on Microsoft's login screen.
 pub const CLIENT_ID: &str = "09922b5b-7377-4cf2-9d16-aa12862adb07";
 
 pub fn client_id() -> Option<String> {
@@ -48,7 +48,7 @@ pub fn client_id() -> Option<String> {
     Some(id)
 }
 
-/// Nick do Minecraft: 3 a 16 letras, números ou `_`.
+/// Minecraft nick: 3 to 16 letters, numbers or `_`.
 pub fn valid_name(name: &str) -> bool {
     (3..=16).contains(&name.len()) && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
@@ -85,7 +85,7 @@ impl Account {
         }
     }
 
-    /// Grava `conta.json` só para o dono (tem o token de renovação).
+    /// Writes `conta.json` readable only by the owner (it has the refresh token).
     pub fn save(&self) -> std::io::Result<()> {
         self.write_at(&path())
     }
@@ -111,7 +111,7 @@ impl Account {
         mc_world::replace::replace_file(&tmp, p)
     }
 
-    /// A conta Microsoft com o token válido por mais 5 minutos (renova com o refresh token se preciso).
+    /// The Microsoft account with a token valid for 5 more minutes (renews with the refresh token if needed).
     pub fn fresh(self) -> Result<Self, String> {
         match &self {
             Account::Microsoft { refresh_token, client_id, expires_at, .. } if *expires_at < now() + 300 => {
@@ -129,7 +129,7 @@ fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new().timeout(Duration::from_secs(20)).build()
 }
 
-/// POST de formulário; as respostas de erro (400 do `authorization_pending`) também voltam como JSON.
+/// Form POST; the error responses (400 of `authorization_pending`) also come back as JSON.
 fn form(url: &str, fields: &[(&str, &str)]) -> Result<Value, String> {
     match agent().post(url).send_form(fields) {
         Ok(r) => r.into_json().map_err(|e| e.to_string()),
@@ -143,7 +143,7 @@ fn post_json(url: &str, body: Value) -> Result<Value, String> {
         Ok(r) => r.into_json().map_err(|e| e.to_string()),
         Err(ureq::Error::Status(code, r)) => {
             let v: Value = r.into_json().unwrap_or_default();
-            // XSTS: 2148916233 sem conta Xbox, 2148916238 conta de menor sem família.
+            // XSTS: 2148916233 no Xbox account, 2148916238 minor's account without a family.
             Err(match v["XErr"].as_u64() {
                 Some(2148916233) => "Esta conta Microsoft não tem perfil Xbox; entre uma vez em minecraft.net.".to_string(),
                 Some(2148916238) => "Conta de menor de idade: precisa estar numa família Microsoft.".to_string(),
@@ -154,7 +154,7 @@ fn post_json(url: &str, body: Value) -> Result<Value, String> {
     }
 }
 
-/// Do token da Microsoft até o perfil do Minecraft.
+/// From the Microsoft token to the Minecraft profile.
 fn minecraft(client_id: &str, tok: &Value) -> Result<Account, String> {
     let ms = tok["access_token"].as_str().ok_or_else(|| tok["error_description"].as_str().unwrap_or("login Microsoft recusado").to_string())?;
     let refresh = tok["refresh_token"].as_str().unwrap_or_default().to_string();
@@ -187,7 +187,7 @@ fn minecraft(client_id: &str, tok: &Value) -> Result<Account, String> {
     })
 }
 
-/// Login pelo código de dispositivo numa thread: avisa o código e depois o resultado.
+/// Device-code login on a thread: reports the code and then the result.
 pub fn start_device_login(client_id: String) -> mpsc::Receiver<Event> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {

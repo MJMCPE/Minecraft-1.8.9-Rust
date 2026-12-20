@@ -1,14 +1,14 @@
-//! Registro SRV `_minecraft._tcp.<host>` (`ServerAddress.getServerAddress` do vanilla).
+//! SRV record `_minecraft._tcp.<host>` (vanilla's `ServerAddress.getServerAddress`).
 //!
-//! No PC o `hickory` lê os servidores DNS do `/etc/resolv.conf`. O Android não tem esse arquivo (o DNS passa pelo
-//! `netd`), então ali a consulta vai pelo resolvedor do sistema com `android_res_nquery` (Android 10+), que respeita o
-//! DNS da rede, o DNS privado e a VPN. Sem isso, servidores que só existem pelo SRV (ex.: `mush.gay`, sem registro A)
-//! davam "Can't resolve hostname" e os que mudam de host ou porta pelo SRV davam "Can't connect to server.".
+//! On PC `hickory` reads the DNS servers from `/etc/resolv.conf`. Android has no such file (DNS goes through
+//! `netd`), so there the lookup goes through the system resolver with `android_res_nquery` (Android 10+), which respects the
+//! network DNS, private DNS and the VPN. Without it, servers that only exist through SRV (e.g. a SRV-only server with no A record)
+//! gave "Can't resolve hostname" and the ones that change host or port through SRV gave "Can't connect to server.".
 
 use hickory_resolver::proto::op::Message;
 use hickory_resolver::proto::rr::RData;
 
-/// (alvo, porta) do primeiro SRV de uma resposta DNS crua, na ordem em que veio (como o vanilla, que pega o primeiro).
+/// (target, port) of the first SRV in a raw DNS response, in the order it came (like vanilla, which takes the first).
 pub fn srv_from_answer(answer: &[u8]) -> Option<(String, u16)> {
     let msg = Message::from_vec(answer).ok()?;
     msg.answers().iter().find_map(|r| match r.data() {
@@ -20,14 +20,14 @@ pub fn srv_from_answer(answer: &[u8]) -> Option<(String, u16)> {
     })
 }
 
-/// SRV de `name` (já com `_minecraft._tcp.`). `None` quando não existe ou a consulta falha: aí vale o host digitado.
+/// SRV of `name` (already with `_minecraft._tcp.`). `None` when it does not exist or the query fails: then the typed host is used.
 pub async fn srv_lookup(name: &str) -> Option<(String, u16)> {
     #[cfg(target_os = "android")]
     {
         let owned = name.to_string();
         match tokio::task::spawn_blocking(move || android::query_srv(&owned)).await {
             Ok(Some(answer)) => return answer.as_deref().and_then(srv_from_answer),
-            // Android 8 e 9 não têm `android_res_nquery`: cai no DNS público abaixo.
+            // Android 8 and 9 do not have `android_res_nquery`: falls back to the public DNS below.
             Ok(None) => {}
             Err(_) => return None,
         }
@@ -51,7 +51,7 @@ fn first_srv(srv: hickory_resolver::lookup::SrvLookup) -> Option<(String, u16)> 
 
 #[cfg(target_os = "android")]
 mod android {
-    //! `android/multinetwork.h` (API 29), carregado em tempo de execução porque o APK aceita Android 8 (API 26).
+    //! `android/multinetwork.h` (API 29), loaded at run time because the APK supports Android 8 (API 26).
     use std::ffi::{c_char, c_int, CString};
     use std::sync::OnceLock;
 
@@ -86,8 +86,8 @@ mod android {
         .as_ref()
     }
 
-    /// Resposta DNS crua da consulta SRV na rede padrão. `None`: o sistema não tem a API (Android 9 ou anterior);
-    /// `Some(None)`: a consulta falhou (sem rede, NXDOMAIN, tempo esgotado).
+    /// Raw DNS response of the SRV query on the default network. `None`: the system does not have the API (Android 9 or earlier);
+    /// `Some(None)`: the query failed (no network, NXDOMAIN, timed out).
     pub fn query_srv(name: &str) -> Option<Option<Vec<u8>>> {
         const NETWORK_UNSPECIFIED: u64 = 0;
         const CLASS_IN: c_int = 1;
@@ -121,7 +121,7 @@ mod android {
 mod tests {
     use super::*;
 
-    /// Resposta real de `dig _minecraft._tcp.mush.gay SRV` (servidor sem registro A, só SRV).
+    /// Real response of a `dig _minecraft._tcp.<host> SRV` query (server with no A record, only SRV).
     fn mush_gay_answer() -> Vec<u8> {
         use hickory_resolver::proto::op::{MessageType, Query};
         use hickory_resolver::proto::rr::rdata::SRV;
@@ -161,7 +161,7 @@ mod tests {
         let mut m = Message::from_vec(&mush_gay_answer()).unwrap();
         m.take_answers();
         assert_eq!(srv_from_answer(&m.to_vec().unwrap()), None);
-        // Alvo "." = o domínio declara que não tem o serviço (RFC 2782).
+        // Target "." = the domain declares it does not have the service (RFC 2782).
         use hickory_resolver::proto::rr::rdata::SRV;
         use hickory_resolver::proto::rr::{Name, Record};
         let name = Name::from_ascii("_minecraft._tcp.x.com.").unwrap();

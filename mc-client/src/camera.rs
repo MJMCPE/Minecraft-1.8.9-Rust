@@ -1,6 +1,6 @@
-//! Câmera do `EntityRenderer`: FOV com o modificador de corrida/voo
-//! (`updateFovModifierHand`), dano (`hurtCameraEffect`), balanço ao andar
-//! (`setupViewBobbing`), primeira/terceira pessoa (`orientCamera`) e a projeção da mão.
+//! `EntityRenderer` camera: FOV with the sprint/flight modifier
+//! (`updateFovModifierHand`), damage (`hurtCameraEffect`), walking bob
+//! (`setupViewBobbing`), first/third person (`orientCamera`) and the hand projection.
 
 use glam::{DVec3, Mat4, Vec3};
 use mc_world::blocks::BlockTable;
@@ -11,7 +11,7 @@ use crate::interact;
 use crate::mth;
 use crate::physics::Player;
 
-/// `GL rotate(ângulo em graus, eixo)`.
+/// `GL rotate(angle in degrees, axis)`.
 pub fn rot(deg: f32, x: f32, y: f32, z: f32) -> Mat4 {
     Mat4::from_axis_angle(Vec3::new(x, y, z).normalize(), deg.to_radians())
 }
@@ -23,20 +23,20 @@ pub fn tr(x: f32, y: f32, z: f32) -> Mat4 {
 pub struct CameraState {
     /// OptiFine `ofDynamicFov`.
     pub dynamic_fov: bool,
-    /// Altura dos olhos da entidade da câmera quando não é o próprio jogador (S43).
+    /// Eye height of the camera entity when it is not the player itself (S43).
     pub eye_override: Option<f32>,
     pub fov_hand: f32,
     pub fov_hand_prev: f32,
-    /// `gameSettings.thirdPersonView`: 0 primeira pessoa, 1 de costas, 2 de frente.
+    /// `gameSettings.thirdPersonView`: 0 first person, 1 from behind, 2 from the front.
     pub third_person: u8,
     /// `thirdPersonDistance` (fixo em 4 na 1.8).
     pub distance: f32,
-    /// `gameSettings.fovSetting` e `viewBobbing` (padrões do options.txt).
+    /// `gameSettings.fovSetting` and `viewBobbing` (defaults from options.txt).
     pub fov_setting: f32,
     pub view_bobbing: bool,
-    /// `rendererUpdateCount` (sobe um por tick).
+    /// `rendererUpdateCount` (goes up by one per tick).
     pub ticks: u32,
-    /// `prevTimeInPortal`/`timeInPortal` do jogador e náusea ativa (distorção do portal e da náusea).
+    /// Player's `prevTimeInPortal`/`timeInPortal` and active nausea (portal and nausea distortion).
     pub portal: (f32, f32),
     pub confusion: bool,
 }
@@ -59,22 +59,22 @@ impl Default for CameraState {
     }
 }
 
-/// Resultado de `setupCameraTransform` para um quadro.
+/// Result of `setupCameraTransform` for one frame.
 pub struct View {
     pub view: Mat4,
-    /// Posição real da câmera (para neblina, ordenação e culling).
+    /// Actual camera position (for fog, sorting and culling).
     pub eye: DVec3,
     pub fov: f32,
     pub hand_fov: f32,
-    /// `hurtCameraEffect` + `setupViewBobbing` (a base da mão).
+    /// `hurtCameraEffect` + `setupViewBobbing` (the hand's base).
     pub hand_base: Mat4,
-    /// A mesma visão com a origem no olho do jogador em vez do mundo: a do `renderSky`, que o Java desenha com a
-    /// modelview inteira do `setupCameraTransform` (balanço, dano, o recuo e os giros da terceira pessoa).
+    /// The same view with the origin at the player's eye instead of the world: the one from `renderSky`, which Java draws with the
+    /// full modelview of `setupCameraTransform` (bob, damage, the pull-back and the third-person rotations).
     pub sky: Mat4,
 }
 
 impl CameraState {
-    /// `updateFovModifierHand` (no começo do tick, antes do jogador andar).
+    /// `updateFovModifierHand` (at the start of the tick, before the player moves).
     pub fn tick(&mut self, p: &Player) {
         self.ticks = self.ticks.wrapping_add(1);
         let f = if self.dynamic_fov { p.fov_modifier() } else { 1.0 };
@@ -83,7 +83,7 @@ impl CameraState {
         self.fov_hand = self.fov_hand.clamp(0.1, 1.5);
     }
 
-    /// F5: primeira -> costas -> frente.
+    /// F5: first -> back -> front.
     pub fn cycle(&mut self) {
         self.third_person = (self.third_person + 1) % 3;
     }
@@ -112,7 +112,7 @@ impl CameraState {
             * rot(f3, 1.0, 0.0, 0.0)
     }
 
-    /// Distorção do portal e da náusea (`setupCameraTransform`, depois do balanço e antes do `orientCamera`).
+    /// Portal and nausea distortion (`setupCameraTransform`, after the bob and before `orientCamera`).
     pub fn warp(&self, partial: f32) -> Mat4 {
         let f1 = self.portal.0 + (self.portal.1 - self.portal.0) * partial;
         if f1 <= 0.0 {
@@ -172,7 +172,7 @@ impl CameraState {
         m *= rot(pitch, 1.0, 0.0, 0.0) * rot(yaw + 180.0, 0.0, 1.0, 0.0);
         let sky = m;
         m *= tr(0.0, -eye_h, 0.0);
-        // O mundo é desenhado em coordenadas absolutas: desloca pelos pés interpolados.
+        // The world is drawn in absolute coordinates: offset by the interpolated feet.
         let view = m * Mat4::from_translation(-feet.as_vec3());
         let cam_pos = view.inverse().transform_point3(Vec3::ZERO).as_dvec3();
         let water = in_water_at(w, cam_pos);
@@ -186,7 +186,7 @@ impl CameraState {
     }
 }
 
-/// `Entity.isInsideOfMaterial(Material.water)` do jogador (olhos dentro da água, com a altura da superfície).
+/// The player's `Entity.isInsideOfMaterial(Material.water)` (eyes inside water, with the surface height).
 pub fn eyes_in_water(w: &World, p: &Player) -> bool {
     let y = p.pos.y + p.eye_height();
     let (x, by, z) = (mth::floor(p.pos.x), mth::floor(y), mth::floor(p.pos.z));
@@ -203,7 +203,7 @@ pub fn eyes_in_water(w: &World, p: &Player) -> bool {
     y < ((by + 1) as f32 - f) as f64
 }
 
-/// `ActiveRenderInfo.getBlockAtEntityViewpoint` == água (com a altura da superfície).
+/// `ActiveRenderInfo.getBlockAtEntityViewpoint` == water (with the surface height).
 fn in_water_at(w: &World, p: DVec3) -> bool {
     let (x, y, z) = (mth::floor(p.x), mth::floor(p.y), mth::floor(p.z));
     let st = w.block(x, y, z);
@@ -235,10 +235,10 @@ mod tests {
         let t = BlockTable::new();
         let c = CameraState { view_bobbing: false, ..Default::default() };
         let v = c.view(&p, &w, &t, 0.0);
-        // Yaw 0 olha para +Z: um ponto à frente fica em -Z da câmera.
+        // Yaw 0 looks toward +Z: a point ahead ends up at -Z of the camera.
         let ahead = v.view.transform_point3(Vec3::new(0.0, 65.62, 5.0));
         assert!(ahead.z < 0.0 && ahead.x.abs() < 1e-4 && ahead.y.abs() < 1e-3, "{ahead:?}");
-        // O olho fica 0,1 atrás do ponto dos olhos (translate(0, 0, -0.1)).
+        // The eye sits 0.1 behind the eye point (translate(0, 0, -0.1)).
         assert!((v.eye - DVec3::new(0.0, 64.0 + 1.62f32 as f64, -0.1)).length() < 1e-4, "{:?}", v.eye);
         assert_eq!(v.fov, 70.0);
     }
@@ -276,9 +276,9 @@ mod tests {
 
     #[test]
     fn visao_do_ceu_e_a_do_mundo_com_a_origem_no_olho() {
-        // O céu era desenhado com uma visão própria, montada só com o yaw/pitch do jogador: na terceira pessoa de
-        // frente ele ficava ao contrário e girava com o mouse. Agora um ponto do céu cai no mesmo lugar da tela pela
-        // visão do mundo e pela do céu, nos três modos de câmera e olhando reto para baixo.
+        // The sky used to be drawn with its own view, built only from the player's yaw/pitch: in front third person
+        // it came out backwards and rotated with the mouse. Now a sky point lands at the same screen position in the
+        // world view and the sky view, in all three camera modes and when looking straight down.
         let mut p = Player::default();
         p.set_position(DVec3::new(10.0, 100.0, -7.0));
         p.prev = p.pos;
@@ -307,12 +307,12 @@ mod warp_tests {
         assert_eq!(c.warp(0.5), Mat4::IDENTITY, "sem portal nem náusea não distorce");
         c.portal = (0.5, 0.5);
         c.ticks = 0;
-        // Ângulo 0: só a escala 1/f2 no X, com f2 = (5/(0,25+5) - 0,02)².
+        // Angle 0: only the 1/f2 scale on X, with f2 = (5/(0.25+5) - 0.02)².
         let f2 = (5.0f32 / 5.25 - 0.02).powi(2);
         let m = c.warp(0.0);
         assert!((m.x_axis.x - 1.0 / f2).abs() < 1e-5);
         assert!((m.y_axis.y - 1.0).abs() < 1e-5);
-        // A náusea gira mais devagar (7 graus por tick em vez de 20).
+        // Nausea rotates more slowly (7 degrees per tick instead of 20).
         c.ticks = 3;
         c.confusion = true;
         assert!((c.warp(0.0) - rot(21.0, 0.0, 1.0, 1.0) * Mat4::from_scale(Vec3::new(1.0 / f2, 1.0, 1.0)) * rot(-21.0, 0.0, 1.0, 1.0)).abs_diff_eq(Mat4::ZERO, 1e-5));

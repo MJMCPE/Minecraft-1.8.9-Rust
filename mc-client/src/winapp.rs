@@ -1,11 +1,11 @@
-//! Windows: o jogo abre sem janela de console (`windows_subsystem`). Aberto por um terminal, escreve nele;
-//! aberto pelo atalho, a saída vai para `%LOCALAPPDATA%\mine-rs\mine-rs.log`, um console só aparece no
-//! primeiro uso, com o progresso dos downloads, e os erros fatais viram uma caixa de mensagem. Fora do
-//! Windows, tudo aqui é nada.
+//! Windows: the game opens without a console window (`windows_subsystem`). Opened from a terminal, it writes to it;
+//! opened from the shortcut, the output goes to `%LOCALAPPDATA%\mine-rs\mine-rs.log`, a console only appears on
+//! first use, with the download progress, and fatal errors become a message box. Outside
+//! Windows, everything here is a no-op.
 //!
-//! `FreeConsole` zera os handles padrão. Por isso, ao fechar o console do download, os handles do
-//! `mine-rs.log` (abertos no começo e guardados) voltam com `SetStdHandle`. O stdout do Rust relê
-//! esse handle a cada gravação, e o resto da sessão continua no log.
+//! `FreeConsole` zeroes the standard handles. So, when closing the download console, the
+//! `mine-rs.log` handles (opened at the start and kept) come back with `SetStdHandle`. Rust's stdout rereads
+//! that handle on every write, and the rest of the session continues in the log.
 
 #[cfg(windows)]
 mod imp {
@@ -42,9 +42,9 @@ mod imp {
         fn MessageBoxW(wnd: *mut c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
     }
 
-    /// Console criado por nós (e não o terminal que abriu o jogo).
+    /// Console created by us (and not the terminal that opened the game).
     static OWN: AtomicBool = AtomicBool::new(false);
-    /// Handles do `mine-rs.log`, estáveis pela vida do processo. `FreeConsole` não os fecha.
+    /// Handles of `mine-rs.log`, stable for the life of the process. `FreeConsole` does not close them.
     static LOG_OUT: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
     static LOG_ERR: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 
@@ -62,7 +62,7 @@ mod imp {
         if ok == 0 { std::ptr::null_mut() } else { out }
     }
 
-    /// Aponta stdout e stderr para o console atual (`CONOUT$`).
+    /// Points stdout and stderr at the current console (`CONOUT$`).
     fn bind_conout() {
         let name = wide("CONOUT$");
         let h = unsafe { CreateFileW(name.as_ptr(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, std::ptr::null_mut(), OPEN_EXISTING, 0, std::ptr::null_mut()) };
@@ -78,7 +78,7 @@ mod imp {
         }
     }
 
-    /// Abre (ou cria) o log e guarda os handles. `novo` trunca; senão acrescenta.
+    /// Opens (or creates) the log and keeps the handles. `novo` truncates; otherwise appends.
     fn open_log(novo: bool) -> Option<(*mut c_void, *mut c_void)> {
         use std::os::windows::io::IntoRawHandle;
         let dir = crate::setup::data_dir();
@@ -99,7 +99,7 @@ mod imp {
         }
     }
 
-    /// Devolve stdout/stderr ao log aberto no `init`. Se ele não existir, abre em modo append.
+    /// Returns stdout/stderr to the log opened in `init`. If it does not exist, opens in append mode.
     fn restore_log() {
         let out = LOG_OUT.load(Ordering::Relaxed);
         let err = LOG_ERR.load(Ordering::Relaxed);
@@ -122,7 +122,7 @@ mod imp {
                 use_handles(out, err);
             }
         } else {
-            // Subsystem GUI não herda o console: liga `CONOUT$` para o `println!` chegar no terminal.
+            // The GUI subsystem does not inherit the console: attaches `CONOUT$` so `println!` reaches the terminal.
             unsafe { SetConsoleOutputCP(CP_UTF8) };
             bind_conout();
         }
@@ -139,8 +139,8 @@ mod imp {
                 OWN.store(true, Ordering::Relaxed);
                 SetConsoleOutputCP(CP_UTF8);
                 SetConsoleTitleW(wide(&format!("{TITLE} - baixando arquivos do jogo (só na primeira vez)")).as_ptr());
-                // `AllocConsole` pode deixar os handles que já apontavam para o log.
-                // `CONOUT$` garante que o progresso apareça nesta janela.
+                // `AllocConsole` may leave the handles that already pointed to the log.
+                // `CONOUT$` ensures the progress appears in this window.
                 bind_conout();
             }
         }
@@ -170,11 +170,11 @@ mod imp {
     pub fn fatal(_msg: &str) {}
 }
 
-/// No começo do `main`: liga ao console do terminal, se houver, e mostra os pânicos numa caixa.
+/// At the start of `main`: attaches to the terminal's console, if any, and shows panics in a box.
 pub use imp::init;
-/// Antes de um download do primeiro uso: abre um console para o progresso, se não houver.
+/// Before a first-use download: opens a console for the progress, if there is none.
 pub use imp::progress_console;
-/// Downloads prontos: fecha o console aberto por `progress_console` e devolve a saída ao log.
+/// Downloads ready: closes the console opened by `progress_console` and returns the output to the log.
 pub use imp::progress_done;
-/// Erro que fecha o jogo, numa caixa de mensagem.
+/// Error that closes the game, in a message box.
 pub use imp::fatal;

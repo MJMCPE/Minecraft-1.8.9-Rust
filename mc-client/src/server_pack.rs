@@ -1,9 +1,9 @@
-//! Pacote de recursos do servidor (S48): `ResourcePackRepository.downloadResourcePack` e
-//! `HttpUtil.downloadResourcePack` da 1.8.9. Baixa para `~/.config/mine-rs/server-resource-packs/`,
-//! com cache por hash SHA-1 e limite de 50 MiB.
+//! Server resource pack (S48): `ResourcePackRepository.downloadResourcePack` and
+//! `HttpUtil.downloadResourcePack` of 1.8.9. Downloads to `~/.config/mine-rs/server-resource-packs/`,
+//! with a SHA-1 hash cache and a 50 MiB limit.
 //!
-//! Diferenças de segurança em relação ao Java: só `http`/`https` (o `URL` do Java aceita `file:`),
-//! e o pedido leva só `X-Minecraft-Version` (sem nome de usuário e UUID).
+//! Security differences from Java: only `http`/`https` (Java's `URL` accepts `file:`),
+//! and the request carries only `X-Minecraft-Version` (without username and UUID).
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -11,12 +11,12 @@ use std::time::Duration;
 
 use sha1::{Digest, Sha1};
 
-/// Limite do Java: 52428800 bytes.
+/// Java's limit: 52428800 bytes.
 pub const MAX_SIZE: u64 = 52_428_800;
-/// Quantos arquivos antigos ficam na pasta (`deleteOldServerResourcesPacks`).
+/// How many old files stay in the folder (`deleteOldServerResourcesPacks`).
 pub const KEEP: usize = 10;
 
-/// `C19PacketResourcePackStatus.Action` (ordem do enum = valor no pacote).
+/// `C19PacketResourcePackStatus.Action` (enum order = value in the packet).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
     SuccessfullyLoaded = 0,
@@ -25,7 +25,7 @@ pub enum Status {
     Accepted = 3,
 }
 
-/// Pacote C19 com o hash truncado em 40 caracteres (como o construtor do Java).
+/// C19 packet with the hash truncated to 40 characters (like the Java constructor).
 pub fn status_packet(hash: &str, status: Status) -> Vec<u8> {
     let h: String = hash.chars().take(40).collect();
     mc_protocol::serverbound::resource_pack_status(&h, status as i32)
@@ -39,7 +39,7 @@ pub fn sha1_hex(bytes: &[u8]) -> String {
     Sha1::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Nome do arquivo em cache: o próprio hash (40 hex minúsculos) ou "legacy".
+/// Cached file name: the hash itself (40 lowercase hex) or "legacy".
 pub fn cache_name(hash: &str) -> String {
     if hash.len() == 40 && hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
         hash.to_string()
@@ -48,7 +48,7 @@ pub fn cache_name(hash: &str) -> String {
     }
 }
 
-/// Mantém os `KEEP` arquivos mais recentes da pasta e apaga o resto.
+/// Keeps the `KEEP` most recent files in the folder and deletes the rest.
 pub fn prune_old(dir: &Path) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     let mut files: Vec<(std::time::SystemTime, PathBuf)> = rd
@@ -62,7 +62,7 @@ pub fn prune_old(dir: &Path) {
     }
 }
 
-/// O arquivo em cache vale? Só com hash de 40 caracteres e SHA-1 igual; um arquivo com hash errado é apagado.
+/// Is the cached file valid? Only with a 40-character hash and an equal SHA-1; a file with a wrong hash is deleted.
 pub fn cache_hit(file: &Path, hash: &str) -> bool {
     if !file.exists() || hash.len() != 40 {
         return false;
@@ -125,7 +125,7 @@ pub fn download(url: &str, dest: &Path, max: u64, progress: &mut dyn FnMut(&str,
     result
 }
 
-/// `ResourcePackRepository.downloadResourcePack`: devolve o arquivo pronto (do cache ou baixado).
+/// `ResourcePackRepository.downloadResourcePack`: returns the ready file (from cache or downloaded).
 pub fn prepare(dir: &Path, url: &str, hash: &str, progress: &mut dyn FnMut(&str, i32)) -> Result<PathBuf, String> {
     let file = dir.join(cache_name(hash));
     if cache_hit(&file, hash) {
@@ -150,7 +150,7 @@ mod tests {
         d
     }
 
-    /// Servidor HTTP mínimo: responde `body` a cada conexão, até `n` vezes.
+    /// Minimal HTTP server: replies `body` to each connection, up to `n` times.
     fn serve(body: Vec<u8>, n: usize) -> (String, std::thread::JoinHandle<usize>) {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/pack.zip", l.local_addr().unwrap());
@@ -190,7 +190,7 @@ mod tests {
         assert_eq!(status_packet("abc", Status::SuccessfullyLoaded).last(), Some(&0));
         assert_eq!(status_packet("abc", Status::Declined).last(), Some(&1));
         assert_eq!(status_packet("abc", Status::FailedDownload).last(), Some(&2));
-        // Hash maior que 40 é cortado como no construtor do C19.
+        // A hash longer than 40 is cut like in the C19 constructor.
         let long = "x".repeat(50);
         assert_eq!(status_packet(&long, Status::Declined).len(), 1 + 1 + 40 + 1);
     }
@@ -205,7 +205,7 @@ mod tests {
         // Hash diferente: apaga.
         assert!(!cache_hit(&f, "0000000000000000000000000000000000000000"));
         assert!(!f.exists());
-        // Hash que não tem 40 caracteres nunca vale.
+        // A hash that is not 40 characters never counts.
         std::fs::write(&f, b"abc").unwrap();
         assert!(!cache_hit(&f, "a9993e"));
         let _ = std::fs::remove_dir_all(d);
@@ -239,7 +239,7 @@ mod tests {
         assert_eq!(f, d.join(&hash));
         assert_eq!(std::fs::read(&f).unwrap(), body);
         assert_eq!(last, 100);
-        // Segunda vez: cache pelo hash, sem nova conexão (a URL nem precisa responder).
+        // Second time: cache by hash, no new connection (the URL does not even need to answer).
         let f2 = prepare(&d, "http://127.0.0.1:1/nada", &hash, &mut |_, _| {}).unwrap();
         assert_eq!(f2, f);
         assert_eq!(server.join().unwrap(), 1);

@@ -1,19 +1,19 @@
-//! Android: FPS sem o teto da tela quando o VSync está desligado.
+//! Android: FPS without the screen cap when VSync is off.
 //!
-//! O wgpu 24 no GL (EGL) só oferece `Fifo` e nunca chama `eglSwapInterval(0)`: com VSync OFF e FPS "Ilimitado" o
-//! jogo ficava preso na taxa da tela (120 FPS num celular de 120 Hz). No Vulkan o carregador do Android só põe o
-//! intervalo 0 com `Mailbox`; quando a superfície não oferece esse modo o wgpu cai no `Fifo` e o teto volta (Adreno
-//! do Poco F7 Pro ainda em 120). Aqui o `ANativeWindow` recebe `setSwapInterval(0)` direto (o mesmo que o EGL do
-//! Android faz no `eglSwapInterval(0)` e o Vulkan no `Mailbox`), em qualquer backend, depois de cada
-//! `surface.configure`, porque o wgpu recria a superfície ou o swapchain e eles voltam ao intervalo 1.
+//! wgpu 24 on GL (EGL) only offers `Fifo` and never calls `eglSwapInterval(0)`: with VSync OFF and FPS "Unlimited" the
+//! game was stuck at the screen rate (120 FPS on a 120 Hz phone). On Vulkan the Android loader only sets
+//! interval 0 with `Mailbox`; when the surface does not offer that mode wgpu falls back to `Fifo` and the cap returns (Adreno
+//! on a test phone still at 120). Here the `ANativeWindow` gets `setSwapInterval(0)` directly (the same thing the
+//! Android EGL does in `eglSwapInterval(0)` and Vulkan does with `Mailbox`), on any backend, after every
+//! `surface.configure`, because wgpu recreates the surface or swapchain and they go back to interval 1.
 //!
-//! Mesmo com o intervalo 0 o Android não mostra mais quadros que a taxa da tela e segura o jogo esperando uma imagem
-//! livre (Mali-G720 em `Mailbox` ainda em 120). Por isso o renderer recebe a taxa da tela ([`taxa_tela`]) e, com o
-//! VSync OFF, desenha sem esperar e só copia o quadro mais novo para a tela no ritmo dela.
+//! Even with interval 0 Android does not show more frames than the screen rate and holds the game waiting for a free
+//! image (Mali-G720 on `Mailbox` still at 120). So the renderer receives the screen rate ([`taxa_tela`]) and, with
+//! VSync OFF, draws without waiting and only copies the newest frame to the screen at its pace.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// `ANativeWindow` de `system/window.h` (estável desde o Android 1.6; a NDK só expõe o ponteiro opaco).
+/// `ANativeWindow` from `system/window.h` (stable since Android 1.6; the NDK only exposes the opaque pointer).
 #[repr(C)]
 struct NativeWindow {
     magic: i32,
@@ -33,10 +33,10 @@ struct NativeWindow {
 /// `ANDROID_NATIVE_WINDOW_MAGIC` = '_wnd'.
 const MAGIC: i32 = ((b'_' as i32) << 24) | ((b'w' as i32) << 16) | ((b'n' as i32) << 8) | (b'd' as i32);
 
-/// Último `configuracoes` do renderer já tratado e o VSync dele (0 = nenhum).
+/// Last renderer `configuracoes` already handled and its VSync (0 = none).
 static FEITO: AtomicU64 = AtomicU64::new(0);
 
-/// Chamado a cada quadro; só age quando a superfície foi reconfigurada ou o VSync mudou.
+/// Called every frame; only acts when the surface was reconfigured or VSync changed.
 pub fn aplicar(r: &mut mc_render::Renderer, vsync: bool) {
     let chave = (r.configuracoes << 1) | vsync as u64;
     if FEITO.swap(chave, Ordering::Relaxed) == chave {
@@ -45,7 +45,7 @@ pub fn aplicar(r: &mut mc_render::Renderer, vsync: bool) {
     let Some(app) = crate::android_app() else { return };
     r.set_taxa_tela(taxa_tela(&app));
     if ((r.configuracoes << 1) | vsync as u64) != chave {
-        // `set_taxa_tela` reconfigurou a superfície: o intervalo é posto no próximo quadro.
+        // `set_taxa_tela` reconfigured the surface: the interval is set on the next frame.
         return;
     }
     let Some(janela) = app.native_window() else { return };
@@ -62,8 +62,8 @@ pub fn aplicar(r: &mut mc_render::Renderer, vsync: bool) {
     }
 }
 
-/// Maior taxa de atualização (Hz) entre os modos da tela (`Display.getSupportedModes`, Android 6+), ou a atual. A
-/// maior e não a atual: com a taxa variável a tela pode estar em 60 Hz na hora da leitura e subir para 120 no jogo.
+/// Highest refresh rate (Hz) among the screen's modes (`Display.getSupportedModes`, Android 6+), or the current one. The
+/// highest and not the current one: with a variable rate the screen may be at 60 Hz when read and go up to 120 in the game.
 fn taxa_tela(app: &winit::platform::android::activity::AndroidApp) -> Option<f32> {
     use jni::objects::{JObject, JObjectArray};
     let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr() as *mut jni::sys::JavaVM).ok()? };

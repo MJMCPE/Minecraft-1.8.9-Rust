@@ -1,7 +1,7 @@
-//! Integração com o desktop: área de transferência (`GuiScreen.getClipboardString`/`setClipboardString`)
-//! e abrir link (`openWebLink`). Sem dependência
-//! nova: usa o programa do sistema que existir (`wl-clipboard`, `xclip` ou `xsel`) no ambiente
-//! gráfico do próprio processo (`DISPLAY`/`WAYLAND_DISPLAY`). No Windows, a API do sistema.
+//! Desktop integration: clipboard (`GuiScreen.getClipboardString`/`setClipboardString`)
+//! and opening a link (`openWebLink`). No new
+//! dependency: uses whichever system program exists (`wl-clipboard`, `xclip` or `xsel`) in the
+//! graphical environment of the process itself (`DISPLAY`/`WAYLAND_DISPLAY`). On Windows, the system API.
 
 #[cfg(not(windows))]
 use std::io::Write;
@@ -11,25 +11,25 @@ use std::process::{Command, Stdio};
 #[cfg(windows)]
 use win::{get as get_cmd, open as open_cmd, set as set_cmd};
 
-/// `getClipboardString`: vazio se não houver conteúdo ou programa.
+/// `getClipboardString`: empty if there is no content or program.
 pub fn get() -> String {
     get_cmd()
 }
 
-/// `setClipboardString`: ignora texto vazio, como o Java. Devolve se algum programa aceitou.
+/// `setClipboardString`: ignores empty text, like Java. Returns whether some program accepted it.
 pub fn set(text: &str) -> bool {
     !text.is_empty() && set_cmd(text)
 }
 
-/// `openWebLink`: abre a URL no navegador padrão (`xdg-open`; no Windows, `ShellExecute`).
+/// `openWebLink`: opens the URL in the default browser (`xdg-open`; on Windows, `ShellExecute`).
 pub fn open_url(url: &str) -> bool {
     open_cmd(url)
 }
 
-/// Comandos de leitura, na ordem de preferência.
+/// Read commands, in order of preference.
 #[cfg(not(windows))]
 const READERS: &[&[&str]] = &[&["wl-paste", "-n"], &["xclip", "-o", "-selection", "clipboard"], &["xsel", "-b", "-o"]];
-/// Comandos de escrita (o texto vai pela entrada padrão).
+/// Write commands (the text goes through standard input).
 #[cfg(not(windows))]
 const WRITERS: &[&[&str]] = &[&["wl-copy"], &["xclip", "-selection", "clipboard"], &["xsel", "-b", "-i"]];
 
@@ -66,7 +66,7 @@ fn open_cmd(url: &str) -> bool {
     Command::new("xdg-open").arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().is_ok()
 }
 
-/// Área de transferência (`CF_UNICODETEXT`) e `ShellExecute` do Windows.
+/// Windows clipboard (`CF_UNICODETEXT`) and `ShellExecute`.
 #[cfg(windows)]
 mod win {
     use std::ffi::c_void;
@@ -137,7 +137,7 @@ mod win {
                     GlobalUnlock(h);
                     ok = !SetClipboardData(CF_UNICODETEXT, h).is_null();
                 }
-                // Aceito, o sistema passa a ser o dono da memória.
+                // Once accepted, the system becomes the owner of the memory.
                 if !ok {
                     GlobalFree(h);
                 }

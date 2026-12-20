@@ -1,8 +1,8 @@
-//! Porte do `GameSettings` da 1.8.9: o `options.txt`, as opções das telas e as teclas.
+//! Port of 1.8.9's `GameSettings`: `options.txt`, the screen options and the keys.
 //!
-//! O arquivo é lido e gravado no mesmo formato do Java (mesma ordem, `true`/`false`, floats
-//! como o `Float.toString`). Linhas que o Java não conhece (de mods) são guardadas e regravadas
-//! no fim para não perder nada da cópia do dono.
+//! The file is read and written in Java's same format (same order, `true`/`false`, floats
+//! like `Float.toString`). Lines Java does not know (from mods) are kept and rewritten
+//! at the end so nothing is lost from the owner's copy.
 
 use std::path::{Path, PathBuf};
 
@@ -10,8 +10,8 @@ use winit::keyboard::KeyCode;
 
 use crate::lang::{tr, trf};
 
-/// `GameSettings.Options`, na mesma ordem (o ordinal é o id dos botões; as de transmissão
-/// e saturação existem só para manter a numeração).
+/// `GameSettings.Options`, in the same order (the ordinal is the button id; the broadcast
+/// and saturation ones exist only to keep the numbering).
 #[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Opt {
@@ -60,13 +60,13 @@ pub enum Opt {
     ReducedDebugInfo,
     EntityShadows,
     RealmsNotifications,
-    /// Não existem no jogo original: malhas simplificadas longe e terreno guardado além da distância.
+    /// Not in the original game: simplified meshes far away and terrain stored beyond the distance.
     Lod,
     LodDistance,
 }
 
 impl Opt {
-    /// (chave de tradução, é float, é booleano, mínimo, máximo, passo)
+    /// (translation key, is float, is boolean, minimum, maximum, step)
     fn meta(self) -> (&'static str, bool, bool, f32, f32, f32) {
         use Opt::*;
         match self {
@@ -75,7 +75,7 @@ impl Opt {
             Fov => ("options.fov", true, false, 30.0, 110.0, 1.0),
             Gamma => ("options.gamma", true, false, 0.0, 1.0, 0.0),
             Saturation => ("options.saturation", true, false, 0.0, 1.0, 0.0),
-            // 32 com Java 64 bits e 1 GB ou mais (o caso do dono).
+            // 32 with 64-bit Java and 1 GB or more (the owner's case).
             RenderDistance => ("options.renderDistance", true, false, 2.0, 32.0, 1.0),
             ViewBobbing => ("options.viewBobbing", false, true, 0.0, 1.0, 0.0),
             Anaglyph => ("options.anaglyph", false, true, 0.0, 1.0, 0.0),
@@ -143,21 +143,21 @@ impl Opt {
         v.clamp(self.min(), self.max())
     }
 
-    /// `normalizeValue`: valor real -> posição do slider (0..1).
+    /// `normalizeValue`: real value -> slider position (0..1).
     pub fn normalize(self, v: f32) -> f32 {
         ((self.snap(v) - self.min()) / (self.max() - self.min())).clamp(0.0, 1.0)
     }
 
-    /// `denormalizeValue`: posição do slider -> valor real (já no passo).
+    /// `denormalizeValue`: slider position -> real value (already at the step).
     pub fn denormalize(self, f: f32) -> f32 {
         self.snap(self.min() + (self.max() - self.min()) * f.clamp(0.0, 1.0))
     }
 }
 
-/// Categorias de som (`SoundCategory`), na ordem do Java.
+/// Sound categories (`SoundCategory`), in Java's order.
 pub const SOUND_CATEGORIES: [&str; 9] = ["master", "music", "record", "weather", "block", "hostile", "neutral", "player", "ambient"];
 
-/// Partes do modelo (`EnumPlayerModelParts`): id = bit da máscara.
+/// Model parts (`EnumPlayerModelParts`): id = mask bit.
 pub const MODEL_PARTS: [&str; 7] = ["cape", "jacket", "left_sleeve", "right_sleeve", "left_pants_leg", "right_pants_leg", "hat"];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -168,7 +168,7 @@ pub struct KeyBind {
     pub category: &'static str,
 }
 
-/// `GameSettings.keyBindings`: ordem do arquivo.
+/// `GameSettings.keyBindings`: file order.
 const KEYS: [(&str, i32, &str); 33] = [
     ("key.attack", -100, "key.categories.gameplay"),
     ("key.use", -99, "key.categories.gameplay"),
@@ -209,7 +209,7 @@ const KEYS: [(&str, i32, &str); 33] = [
 pub struct Settings {
     pub invert_mouse: bool,
     pub mouse_sensitivity: f32,
-    /// Graus (o arquivo guarda `(fov - 70) / 40`).
+    /// Degrees (the file stores `(fov - 70) / 40`).
     pub fov: f32,
     pub gamma: f32,
     pub saturation: f32,
@@ -267,23 +267,23 @@ pub struct Settings {
     pub use_native_transport: bool,
     pub entity_shadows: bool,
     pub realms_notifications: bool,
-    /// Opção "LOD" (`lod` no options.txt, só gravada quando ligada).
+    /// "LOD" option (`lod` in options.txt, only written when on).
     pub lod: bool,
-    /// Opção "Distância LOD" em chunks; 0 = desligada (`lodDistance`, só gravada quando ligada).
+    /// "LOD distance" option in chunks; 0 = off (`lodDistance`, only written when on).
     pub lod_distance: i32,
     pub keys: Vec<KeyBind>,
-    /// Volume por categoria, na ordem de `SOUND_CATEGORIES`.
+    /// Volume per category, in `SOUND_CATEGORIES` order.
     pub sound: [f32; 9],
     /// Bits de `MODEL_PARTS` ligados.
     pub model_parts: u8,
-    /// Linhas desconhecidas (mods), regravadas no fim.
+    /// Unknown lines (mods), rewritten at the end.
     pub extra: Vec<(String, String)>,
-    /// Onde gravar.
+    /// Where to write.
     pub path: Option<PathBuf>,
 }
 
 impl Default for Settings {
-    /// Valores iniciais do construtor do `GameSettings` (Java 64 bits).
+    /// Initial values of the `GameSettings` constructor (64-bit Java).
     fn default() -> Self {
         Self {
             invert_mouse: false,
@@ -356,7 +356,7 @@ impl Default for Settings {
     }
 }
 
-/// `Float.toString` do Java (o suficiente para o options.txt).
+/// Java's `Float.toString` (enough for options.txt).
 pub fn java_float(f: f32) -> String {
     if f.is_nan() {
         return "NaN".into();
@@ -366,7 +366,7 @@ pub fn java_float(f: f32) -> String {
     }
     let a = f.abs();
     if a != 0.0 && !(1e-3..1e7).contains(&a) {
-        // Notação científica: 1.0E-4
+        // Scientific notation: 1.0E-4
         let s = format!("{f:e}");
         let (m, e) = s.split_once('e').unwrap_or((&s, "0"));
         let m = if m.contains('.') { m.to_string() } else { format!("{m}.0") };
@@ -385,7 +385,7 @@ fn parse_float(s: &str) -> Option<f32> {
 }
 
 impl Settings {
-    /// Lê o `options.txt` (`GameSettings.loadOptions`). Sem arquivo, os padrões.
+    /// Reads `options.txt` (`GameSettings.loadOptions`). Without a file, the defaults.
     pub fn load(path: &Path) -> Self {
         let mut s = Settings { path: Some(path.to_path_buf()), ..Default::default() };
         if let Ok(text) = std::fs::read_to_string(path) {
@@ -407,10 +407,10 @@ impl Settings {
         }
     }
 
-    /// Uma linha `chave:valor`; false se a chave é desconhecida (ou o valor ruim).
+    /// A `key:value` line; false if the key is unknown (or the value bad).
     fn apply_line(&mut self, line: &str) -> bool {
         let Some((k, v)) = line.split_once(':') else { return false };
-        // `astring[1]` no Java é o pedaço até o próximo ':'.
+        // `astring[1]` in Java is the piece up to the next ':'.
         let first = v.split(':').next().unwrap_or("");
         let b = first == "true";
         let f = || parse_float(first);
@@ -528,7 +528,7 @@ impl Settings {
         true
     }
 
-    /// Texto do arquivo (`GameSettings.saveOptions`).
+    /// File text (`GameSettings.saveOptions`).
     pub fn to_text(&self) -> String {
         let jf = java_float;
         let clouds = match self.clouds {
@@ -597,7 +597,7 @@ impl Settings {
             format!("entityShadows:{}", self.entity_shadows),
             format!("realmsNotifications:{}", self.realms_notifications),
         ];
-        // Opções sem par no jogo: desligadas, o arquivo fica igual ao do Java.
+        // Options with no counterpart in the game: off, the file stays the same as Java's.
         if self.lod {
             out.push("lod:true".into());
         }
@@ -699,7 +699,7 @@ impl Settings {
         }
     }
 
-    /// `setOptionValue(option, 1)`: alterna ou avança e grava.
+    /// `setOptionValue(option, 1)`: toggles or advances and saves.
     pub fn cycle(&mut self, o: Opt) {
         use Opt::*;
         match o {
@@ -737,7 +737,7 @@ impl Settings {
         self.save();
     }
 
-    /// Texto do botão (`GameSettings.getKeyBinding`).
+    /// Button text (`GameSettings.getKeyBinding`).
     pub fn display(&self, o: Opt) -> String {
         use Opt::*;
         let s = match o {
@@ -802,14 +802,14 @@ impl Settings {
         }
     }
 
-    /// Texto do volume (`GuiScreenOptionsSounds.getSoundVolume`).
+    /// Volume text (`GuiScreenOptionsSounds.getSoundVolume`).
     pub fn sound_display(&self, cat: usize) -> String {
         let v = self.sound[cat];
         let val = if v == 0.0 { tr("options.off") } else { format!("{}%", (v * 100.0) as i32) };
         format!("{}: {val}", tr(&format!("soundCategory.{}", SOUND_CATEGORIES[cat])))
     }
 
-    /// Texto do botão de parte da skin (`GuiCustomizeSkin.func_175358_a`).
+    /// Skin part button text (`GuiCustomizeSkin.func_175358_a`).
     pub fn part_display(&self, part: usize) -> String {
         let on = self.model_parts & (1 << part) != 0;
         format!("{}: {}", tr(&format!("options.modelPart.{}", MODEL_PARTS[part])), tr(if on { "options.on" } else { "options.off" }))
@@ -819,7 +819,7 @@ impl Settings {
         self.keys.iter().find(|k| k.desc == desc).map_or(0, |k| k.code)
     }
 
-    /// Escala da GUI (`ScaledResolution`) para a janela `w x h`.
+    /// GUI scale (`ScaledResolution`) for the `w x h` window.
     pub fn scale_for(&self, w: u32, h: u32) -> u32 {
         let limit = if self.gui_scale == 0 { 1000 } else { self.gui_scale as u32 };
         let mut s = 1;
@@ -840,7 +840,7 @@ pub fn chat_width(f: f32) -> i32 {
     (f * 280.0 + 40.0).floor() as i32
 }
 
-/// Códigos de tecla do LWJGL 2 (os do options.txt), a tecla do winit e o nome do `Keyboard.getKeyName`.
+/// LWJGL 2 key codes (those of options.txt), the winit key and the `Keyboard.getKeyName` name.
 const KEYMAP: &[(i32, KeyCode, &str)] = {
     use KeyCode::*;
     &[
@@ -956,11 +956,11 @@ const KEYMAP: &[(i32, KeyCode, &str)] = {
     ]
 };
 
-/// Teclas físicas já vistas -> código LWJGL pelo layout do teclado. O LWJGL do Linux traduz o keysym
-/// sem modificadores (no ABNT2 o "]" fica na tecla que no americano é o "\\" e o "/" na tecla ao lado do Shift).
+/// Physical keys already seen -> LWJGL code by the keyboard layout. Linux LWJGL translates the keysym
+/// without modifiers (on ABNT2 the "]" is on the key that on the American layout is the "\\" and the "/" on the key next to Shift).
 static LAYOUT: std::sync::Mutex<Vec<(KeyCode, i32)>> = std::sync::Mutex::new(Vec::new());
 
-/// Registra a tecla física `k` com o que ela digita sem modificadores (chamado a cada tecla).
+/// Registers the physical key `k` with what it types without modifiers (called on every key).
 pub fn learn_key(k: KeyCode, unshifted: &winit::keyboard::Key) {
     let code = layout_code(k, unshifted);
     let Ok(mut l) = LAYOUT.lock() else { return };
@@ -970,8 +970,8 @@ pub fn learn_key(k: KeyCode, unshifted: &winit::keyboard::Key) {
     }
 }
 
-/// `LinuxKeycodes.mapKeySymToLWJGLKeyCode`: o caractere decide a tecla; o teclado numérico e as teclas sem
-/// caractere ficam pela posição. Sem tecla LWJGL, o `Minecraft.runTick` usa caractere + 256.
+/// `LinuxKeycodes.mapKeySymToLWJGLKeyCode`: the character decides the key; the numeric keypad and keys without a
+/// character go by position. Without an LWJGL key, `Minecraft.runTick` uses character + 256.
 fn layout_code(k: KeyCode, key: &winit::keyboard::Key) -> i32 {
     use KeyCode::*;
     let phys = KEYMAP.iter().find(|(_, kc, _)| *kc == k).map_or(0, |(c, _, _)| *c);
@@ -1004,7 +1004,7 @@ fn layout_code(k: KeyCode, key: &winit::keyboard::Key) -> i32 {
     KEYMAP.iter().find(|(_, _, n)| *n == name).map_or(phys, |(code, _, _)| *code)
 }
 
-/// Código LWJGL de uma tecla do winit (0 = sem equivalente), pelo layout quando a tecla já foi vista.
+/// LWJGL code of a winit key (0 = no equivalent), by layout when the key has already been seen.
 pub fn lwjgl_code(k: KeyCode) -> i32 {
     if let Some(c) = LAYOUT.lock().ok().and_then(|l| l.iter().find(|(p, _)| *p == k).map(|e| e.1)) {
         return c;
@@ -1012,7 +1012,7 @@ pub fn lwjgl_code(k: KeyCode) -> i32 {
     KEYMAP.iter().find(|(_, kc, _)| *kc == k).map_or(0, |(c, _, _)| *c)
 }
 
-/// Tecla do winit de um código LWJGL (a do layout, senão a da posição americana que ainda não foi vista).
+/// winit key of an LWJGL code (the layout's, otherwise the American-position one not yet seen).
 pub fn winit_key(code: i32) -> Option<KeyCode> {
     let l = LAYOUT.lock().map(|l| l.clone()).unwrap_or_default();
     if let Some((k, _)) = l.iter().find(|(_, c)| *c == code) {
@@ -1032,9 +1032,9 @@ pub fn key_name(code: i32) -> String {
     char::from_u32((code - 256) as u32).map(|c| c.to_uppercase().to_string()).unwrap_or_default()
 }
 
-/// Pasta de dados do mine-rs.
+/// mine-rs data folder.
 pub fn config_dir() -> PathBuf {
-    // MINE_RS_CONFIG: pasta de configuração alternativa (testes e prints sem mexer na do dono).
+    // MINE_RS_CONFIG: alternative config folder (tests and screenshots without touching the owner's).
     if let Some(d) = std::env::var_os("MINE_RS_CONFIG") {
         return PathBuf::from(d);
     }
@@ -1083,7 +1083,7 @@ key_key.sprint:33\nkey_key.hotbar.8:-96\nkey_of.key.zoom:0\nsoundCategory_master
         b.parse(&text);
         assert_eq!(a, b);
         assert_eq!(text, b.to_text());
-        // Mesmo formato do Java.
+        // Same format as Java.
         assert!(text.starts_with("invertYMouse:false\nmouseSensitivity:0.44366196\nfov:0.35\ngamma:10.0\n"));
         assert!(text.contains("\nrenderClouds:false\n"));
         assert!(text.contains("\nresourcePacks:[\"FruitFul_32x.zip\"]\n"));
@@ -1103,7 +1103,7 @@ key_key.sprint:33\nkey_key.hotbar.8:-96\nkey_of.key.zoom:0\nsoundCategory_master
         let mut b = Settings::default();
         b.parse(&a.to_text());
         assert_eq!(a, b);
-        // Toda linha conhecida do original sai igual.
+        // Every line known to the original comes out the same.
         let out = a.to_text();
         for line in text.lines().filter(|l| !l.is_empty()) {
             assert!(out.lines().any(|l| l == line), "linha mudou: {line}");
@@ -1122,7 +1122,7 @@ key_key.sprint:33\nkey_key.hotbar.8:-96\nkey_of.key.zoom:0\nsoundCategory_master
 
     #[test]
     fn slider_value_mapping() {
-        // Como GameSettings.Options.normalizeValue/denormalizeValue.
+        // Like GameSettings.Options.normalizeValue/denormalizeValue.
         assert_eq!(Opt::Fov.denormalize(0.5), 70.0);
         assert_eq!(Opt::Fov.normalize(70.0), 0.5);
         assert_eq!(Opt::Fov.denormalize(0.0), 30.0);
@@ -1159,7 +1159,7 @@ key_key.sprint:33\nkey_key.hotbar.8:-96\nkey_of.key.zoom:0\nsoundCategory_master
     fn keys_and_scale() {
         assert_eq!(lwjgl_code(KeyCode::KeyW), 17);
         assert_eq!(winit_key(42), Some(KeyCode::ShiftLeft));
-        // ABNT2: o "]" e o "/" pelo caractere, o "ç" vira caractere + 256 e o numérico fica pela posição.
+        // ABNT2: the "]" and "/" by character, the "ç" becomes character + 256 and the numeric keypad goes by position.
         use winit::keyboard::Key;
         learn_key(KeyCode::Backslash, &Key::Character("]".into()));
         learn_key(KeyCode::BracketRight, &Key::Character("[".into()));

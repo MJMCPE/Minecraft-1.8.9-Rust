@@ -1,4 +1,4 @@
-//! Login online: sessão Microsoft/Mojang + resposta de criptografia.
+//! Online login: Microsoft/Mojang session + encryption response.
 
 use num_bigint::BigInt;
 use rand::RngCore;
@@ -12,13 +12,13 @@ use crate::net::BoxErr;
 #[derive(Clone)]
 pub struct Session {
     pub name: String,
-    /// UUID sem hífens.
+    /// UUID without hyphens.
     pub uuid: String,
     pub access_token: String,
 }
 
 impl Session {
-    /// Lê uma sessão salva por um launcher (`auth.json` com `name`, `uuid` e `access_token`).
+    /// Reads a session saved by a launcher (`auth.json` with `name`, `uuid` and `access_token`).
     pub fn load(path: &str) -> Result<Self, BoxErr> {
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path)?)?;
         let field = |k: &str| {
@@ -28,7 +28,7 @@ impl Session {
     }
 }
 
-/// Hash do servidor no formato do Minecraft (SHA-1 como inteiro com sinal, em hex).
+/// Server hash in Minecraft's format (SHA-1 as a signed integer, in hex).
 pub fn server_hash(server_id: &str, secret: &[u8], public_key_der: &[u8]) -> String {
     let mut h = Sha1::new();
     h.update(server_id.as_bytes());
@@ -43,7 +43,7 @@ pub struct EncryptionReply {
     pub hash: String,
 }
 
-/// Processa o Encryption Request (0x01) e monta o Encryption Response.
+/// Processes the Encryption Request (0x01) and builds the Encryption Response.
 pub fn answer_encryption_request(body: &[u8]) -> Result<EncryptionReply, BoxErr> {
     let mut r = Reader::new(body);
     let server_id = r.string()?;
@@ -70,7 +70,7 @@ pub fn answer_encryption_request(body: &[u8]) -> Result<EncryptionReply, BoxErr>
     Ok(EncryptionReply { hash: server_hash(&server_id, &secret, &key_der), packet, secret })
 }
 
-/// Registra o join na sessão da Mojang (bloqueante).
+/// Registers the join in the Mojang session (blocking).
 pub fn session_join(s: &Session, hash: &str) -> Result<(), BoxErr> {
     let res = ureq::post("https://sessionserver.mojang.com/session/minecraft/join").send_json(
         serde_json::json!({
@@ -93,7 +93,7 @@ pub fn session_join(s: &Session, hash: &str) -> Result<(), BoxErr> {
 mod tests {
     use super::*;
 
-    // Vetores conhecidos da wiki.vg (hash de login do Minecraft).
+    // Known vectors from wiki.vg (Minecraft login hash).
     #[test]
     fn known_hashes() {
         let h = |s: &str| {

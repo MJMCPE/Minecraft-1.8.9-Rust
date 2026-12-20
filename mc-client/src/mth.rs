@@ -1,5 +1,5 @@
-//! `MathHelper` da 1.8.9: seno e cosseno por tabela de 65536 posições, como o
-//! jogo usa na física, na câmera e nos modelos (o resultado difere do `sin` exato).
+//! 1.8.9's `MathHelper`: sine and cosine from a 65536-entry table, as the
+//! game uses in physics, the camera and the models (the result differs from the exact `sin`).
 
 use std::sync::OnceLock;
 
@@ -52,7 +52,7 @@ mod tests {
     fn table_matches_java_samples() {
         assert_eq!(sin(0.0), 0.0);
         assert_eq!(cos(0.0), 1.0);
-        // Valores conferidos com a tabela do Java: índice (int)(x*10430.378).
+        // Values checked against Java's table: index (int)(x*10430.378).
         assert_eq!(sin(PI / 2.0), table()[16383]);
         assert!((sin(1.0) - 1f32.sin()).abs() < 1e-4);
         assert_eq!(wrap_degrees(190.0), -170.0);

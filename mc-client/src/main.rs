@@ -1,4 +1,4 @@
-// Raiz do jogo, incluída por `bin.rs` (o executável) e por `mc-android` (a biblioteca do APK).
+// Game root, included by `bin.rs` (the executable) and by `mc-android` (the APK library).
 
 mod achievement_toast;
 #[cfg(target_os = "android")]
@@ -55,7 +55,7 @@ mod visuals;
 mod winapp;
 mod maps;
 mod menu;
-// Modelos gerados de todos os mobs; parte ainda sem pose/desenho (HANDOFF-mobs.md).
+// Generated models of all mobs; part still without pose/drawing (HANDOFF-mobs.md).
 #[allow(dead_code)]
 mod gen_mob_models;
 mod gen_paintings;
@@ -105,8 +105,8 @@ fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str)
 }
 
-/// Quem joga: `--offline` (nick do `--name`), `--session auth.json` (um launcher), a conta salva
-/// (`conta.json`, com o token renovado) ou, sem nenhuma, a tela de conta ao abrir.
+/// Who plays: `--offline` (nick from `--name`), `--session auth.json` (a launcher), the saved account
+/// (`conta.json`, with the renewed token) or, with none, the account screen on open.
 struct Who {
     session: Option<auth::Session>,
     name: String,
@@ -143,7 +143,7 @@ async fn ping(addr: &str) -> Result<(), BoxErr> {
     Ok(())
 }
 
-/// Entra sem janela por 30 s e mostra o que chegou (útil para testar rede e chunks).
+/// Joins without a window for 30 s and shows what arrived (useful to test network and chunks).
 fn join_headless(addr: &str, name: &str, session: Option<auth::Session>) -> Result<(), BoxErr> {
     let n = net::start(addr.to_string(), name.to_string(), session, 8);
     let deadline = Instant::now() + Duration::from_secs(30);
@@ -223,7 +223,7 @@ pub(crate) fn main() {
             let jar = setup::jar(flag(&args, "--jar"))?;
             let notice = setup::assets()?;
             winapp::progress_done();
-            // Sem servidor: abre o menu principal (ou a tela de conta, sem conta).
+            // Without a server: opens the main menu (or the account screen, with no account).
             let server = positional.iter().copied().find(|a| *a != "play").map(str::to_string);
             let test_world = args.iter().any(|a| a == "--test-world");
             let login = w.login && server.is_none() && !test_world;

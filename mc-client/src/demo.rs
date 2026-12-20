@@ -1,5 +1,5 @@
-//! Mundo local de demonstração (`MINE_RS_DEMO=1`), para prints sem entrar em servidor:
-//! gramado, piscina com fluxo, lava, folhas e dois biomas lado a lado (planície e pântano).
+//! Local demo world (`MINE_RS_DEMO=1`), for screenshots without joining a server:
+//! grass, pool with flow, lava, leaves and two biomes side by side (plains and swamp).
 
 use mc_world::chunk::{ChunkData, Section, World};
 
@@ -16,7 +16,7 @@ pub fn world() -> World {
                 let mut s = Section::empty(true);
                 for y in 0..16 {
                     let wy = sy * 16 + y;
-                    // 1 = pedra, 3 = terra, 2 = grama.
+                    // 1 = stone, 3 = dirt, 2 = grass.
                     let id: u16 = match wy {
                         0..=58 => 1,
                         59..=62 => 3,
@@ -31,12 +31,12 @@ pub fn world() -> World {
                 }
                 secs.push((sy as usize, Box::new(s)));
             }
-            // x < 0 planície (1), x >= 0 pântano (6).
+            // x < 0 plains (1), x >= 0 swamp (6).
             let biome = if cx < 0 { 1 } else { 6 };
             w.apply(ChunkData { x: cx, z: cz, full: true, mask: 0b1111, sections: secs, biomes: Some(Box::new([biome; 256])) });
         }
     }
-    // Piscina de água (afunda 2 blocos) nos dois biomas, com uma cascata de níveis de fluxo.
+    // Water pool (sinks 2 blocks) in both biomes, with a cascade of flow levels.
     for x in -12..12 {
         for z in -3..4 {
             for y in 61..64 {
@@ -46,7 +46,7 @@ pub fn world() -> World {
             put(&mut w, x, 62, z, 9, 0);
         }
     }
-    // Água fluindo: níveis 1..7 numa borda, caindo da plataforma elevada.
+    // Flowing water: levels 1..7 on an edge, falling from the raised platform.
     for i in 0..8 {
         put(&mut w, -3 + i, 63, 8, 9, 0);
     }
@@ -54,13 +54,13 @@ pub fn world() -> World {
         put(&mut w, -3 + i, 63, 9, 9, (i + 1) as u16);
         put(&mut w, -3 + i, 63, 10, 0, 0);
     }
-    // Lava e pedra por cima.
+    // Lava and stone on top.
     for x in 4..8 {
         for z in -8..-4 {
             put(&mut w, x, 63, z, 11, 0);
         }
     }
-    // Árvore de folhas (carvalho, abeto, bétula) e capim.
+    // Leafy tree (oak, spruce, birch) and tall grass.
     for (i, meta) in [0u16, 1, 2].into_iter().enumerate() {
         let x = -8 + i as i32 * 5;
         for y in 64..68 {

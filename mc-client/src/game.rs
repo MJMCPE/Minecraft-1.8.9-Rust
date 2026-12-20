@@ -1,4 +1,4 @@
-//! Janela, loop de jogo e ligação entre rede, mundo, física e renderização.
+//! Window, game loop and the glue between network, world, physics and rendering.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -36,28 +36,28 @@ use crate::physics::{Keys, MovePacket, Player, UseAction};
 use crate::sound::Sound;
 
 const TICK: f64 = 0.05;
-/// Seções mandadas para gerar malha por atualização.
+/// Sections sent to be meshed per update.
 const MESH_BUDGET: usize = 64;
-/// Ticks atrasados recuperados de uma vez (como o jogo original).
+/// Late ticks recovered at once (like the original game).
 const MAX_CATCH_UP: u32 = 10;
 
 pub struct Options {
-    /// `None` abre o menu de servidores.
+    /// `None` opens the server menu.
     pub server: Option<String>,
     pub name: String,
     pub session: Option<Session>,
     pub jar: PathBuf,
-    /// `--test-world`: mundo plano local, sem rede.
+    /// `--test-world`: local flat world, no network.
     pub test_world: bool,
-    /// Sem conta salva nem `--session`/`--offline`: abre a tela de conta primeiro.
+    /// No saved account nor `--session`/`--offline`: opens the account screen first.
     pub login: bool,
-    /// Aviso do login que falhou ao abrir (token vencido sem renovação, por exemplo).
+    /// Warning for the login that failed to open (expired token with no renewal, for example).
     pub login_error: Option<String>,
-    /// Aviso que não impede de jogar (sons ou idiomas que não baixaram).
+    /// Warning that does not prevent playing (sounds or languages that did not download).
     pub notice: Option<String>,
 }
 
-/// Automação do mundo de teste (ver `test_world`).
+/// Test world automation (see `test_world`).
 #[derive(Default)]
 struct TestOpts {
     keys: Keys,
@@ -67,7 +67,7 @@ struct TestOpts {
 
 type Key = (i32, i32, i32);
 
-/// Monta o `Env` das partículas (mundo, blocos, jogador, entidades) sem pegar `self` inteiro.
+/// Builds the particles' `Env` (world, blocks, player, entities) without borrowing all of `self`.
 macro_rules! penv {
     ($g:expr, $env:ident, $body:block) => {{
         let ent = |id: i32| {
@@ -87,14 +87,14 @@ struct MeshDone {
     mesh: MeshData,
 }
 
-/// Seções medidas por quadro (índices de `Prof::us`).
+/// Sections measured per frame (indices of `Prof::us`).
 const SECOES: [&str; 12] = [
     "ticks", "atmosfera", "hud", "entidades", "mao", "tiles", "particulas", "gui", "visiveis", "render", "espera_gpu",
-    // parte de "ticks": o `EffectRenderer.updateEffects`
+    // "ticks" part: the `EffectRenderer.updateEffects`
     "tick_particulas",
 ];
 
-/// MINE_RS_STATS=1: tempo médio por quadro de cada seção, em ms, impresso a cada segundo.
+/// MINE_RS_STATS=1: average time per frame of each section, in ms, printed every second.
 struct Prof {
     on: bool,
     since: Instant,
@@ -108,14 +108,14 @@ impl Prof {
         Self { on: std::env::var_os("MINE_RS_STATS").is_some(), since: Instant::now(), quadros: 0, total_us: 0, us: [0; SECOES.len()] }
     }
 
-    /// Soma o tempo da seção `secao` desde `t`.
+    /// Adds the time of section `secao` since `t`.
     fn add(&mut self, secao: usize, t: Instant) {
         if self.on {
             self.us[secao] += t.elapsed().as_micros();
         }
     }
 
-    /// Passa `us` da seção `de` para a seção `para` (uma parte medida dentro da outra).
+    /// Moves `us` from section `de` to section `para` (one part measured inside the other).
     fn mover(&mut self, de: usize, para: usize, us: u128) {
         if self.on {
             let us = us.min(self.us[de]);
@@ -124,7 +124,7 @@ impl Prof {
         }
     }
 
-    /// Fecha um quadro que começou em `inicio`; a cada segundo imprime a média.
+    /// Closes a frame that started at `inicio`; every second it prints the average.
     fn fim_quadro(&mut self, inicio: Instant) {
         if !self.on {
             return;
@@ -151,7 +151,7 @@ struct Game {
     server: String,
     name: String,
     session: Option<Session>,
-    /// Login Microsoft em andamento (código de dispositivo).
+    /// Microsoft login in progress (device code).
     login_rx: Option<mpsc::Receiver<crate::msa::Event>>,
     menu: crate::menu::Menu,
     stdin_rx: mpsc::Receiver<String>,
@@ -165,56 +165,56 @@ struct Game {
     inv: Inventory,
     lang: crate::lang::Lang,
     icons: ItemIcons,
-    /// Texturas animadas do atlas (`.mcmeta`), bússola e relógio.
+    /// Animated atlas textures (`.mcmeta`), compass and clock.
     anim: Animations,
-    /// Spawn Position (x, z): a bússola aponta para cá.
+    /// Spawn Position (x, z): the compass points here.
     spawn_pos: (i32, i32),
     icon_map: HashMap<IconKey, u32>,
-    /// Ícones de cabeça com skin ainda baixando: regravados quando a skin chega.
+    /// Head icons with a skin still downloading: rewritten when the skin arrives.
     heads_pending: Vec<(IconKey, crate::tile_entities::EntityItem)>,
-    /// Vagas do atlas das cabeças do tab (uma por linha, até 80) e o que cada uma tem desenhado:
-    /// skin (URL ou caminho da padrão), chapéu e de cabeça para baixo.
+    /// Slots of the tab heads atlas (one per row, up to 80) and what each has drawn:
+    /// skin (URL or default path), hat and upside down.
     tab_heads: Vec<(u32, Option<(String, bool, bool)>)>,
-    /// Bloco mirado.
+    /// Targeted block.
     target: Option<Hit>,
-    /// Entidade mirada: id e ponto atingido (relativo aos pés dela).
+    /// Targeted entity: id and hit point (relative to its feet).
     target_entity: Option<(i32, DVec3)>,
-    /// Quebrando: posição, face e progresso (0..1).
+    /// Breaking: position, face and progress (0..1).
     digging: Option<((i32, i32, i32), u8, f32)>,
     dig_delay: u32,
     left_down: bool,
     right_down: bool,
-    /// `KeyBinding.pressTime` do ataque e do uso: cliques ainda não processados pelo `runTick`.
+    /// Attack and use `KeyBinding.pressTime`: clicks not yet processed by `runTick`.
     attack_presses: u32,
     use_presses: u32,
-    /// `keyBindPickBlock.pressTime` (clique do meio por padrão).
+    /// `keyBindPickBlock.pressTime` (middle click by default).
     pick_presses: u32,
-    /// OptiFine (optionsof.txt) do jogador.
+    /// The player's OptiFine (optionsof.txt).
     visuals: crate::visuals::Visuals,
     /// `WorldClient.getWorldBorder` (S44).
     border: crate::border::WorldBorder,
-    /// `renderViewEntity` vinda do S43 (`None` = o próprio jogador).
+    /// `renderViewEntity` coming from S43 (`None` = the player itself).
     view_entity: Option<i32>,
     /// `PlayerControllerMP.currentBlock`, `currentItemHittingBlock` e `stepSoundTickCounter`.
     current_block: (i32, i32, i32),
     dig_item: Option<mc_protocol::nbt::Slot>,
     dig_step: f32,
-    /// `PlayerControllerMP.currentPlayerItem`: o slot que o servidor conhece (C09 só no sync).
+    /// `PlayerControllerMP.currentPlayerItem`: the slot the server knows (C09 only on sync).
     current_player_item: u8,
-    /// Slot e item (id, dano) do uso em andamento: trocar a mão cancela o uso (`clearItemInUse`).
+    /// Slot and item (id, damage) of the use in progress: swapping the hand cancels the use (`clearItemInUse`).
     use_slot: Option<(u8, i16, i16)>,
-    /// Rachaduras de outras entidades (S25): entidade -> (bloco, estágio, tick em que chegou).
+    /// Cracks of other entities (S25): entity -> (block, stage, tick at which it arrived).
     break_anims: HashMap<i32, ((i32, i32, i32), u8, u64)>,
-    /// O placar mudou e os nametags precisam do `NameBoard` novo.
+    /// The scoreboard changed and the nametags need the new `NameBoard`.
     board_dirty: bool,
-    /// `MINE_RS_PRINT_DIR`: pasta onde o teste pede capturas da GPU.
+    /// `MINE_RS_PRINT_DIR`: folder where the test asks for GPU captures.
     print_dir: Option<std::path::PathBuf>,
     right_delay: u32,
-    /// `Minecraft.leftClickCounter`: depois de bater no ar, 10 ticks sem bater de novo segurando o botão.
+    /// `Minecraft.leftClickCounter`: after hitting the air, 10 ticks without hitting again while holding the button.
     left_click_counter: u32,
-    /// Hora do dia (ticks); negativa = parada pelo servidor.
+    /// Time of day (ticks); negative = stopped by the server.
     time_of_day: i64,
-    /// `thePlayer.dimension`: o S07 na mesma dimensão não troca o mundo.
+    /// `thePlayer.dimension`: S07 in the same dimension does not switch the world.
     dimension: i32,
     atmos: crate::atmosphere::Atmosphere,
     window: Option<Arc<Window>>,
@@ -222,19 +222,19 @@ struct Game {
     net: Option<Net>,
     world: World,
     player: Player,
-    /// Entidades, lista de jogadores e skins.
+    /// Entities, player list and skins.
     entities: Entities,
-    /// Baús, placas, cabeças e estandartes (`tile_entities.rs`).
+    /// Chests, signs, heads and banners (`tile_entities.rs`).
     tiles: TileEntities,
     keys: HashSet<KeyCode>,
     grabbed: bool,
-    /// Como o mouse fica preso nesta plataforma (centro da janela e botões do dispositivo).
+    /// How the mouse is held on this platform (window center and device buttons).
     captura: crate::captura::Captura,
     shift_held: bool,
     ctrl_held: bool,
-    /// `EntityPlayer.isPlayerSleeping` do jogador local (S0A dele liga, animação 2 desliga).
+    /// The local player's `EntityPlayer.isPlayerSleeping` (their S0A turns it on, animation 2 turns it off).
     sleeping: bool,
-    /// O `GuiSleepMP` está aberto (é o chat do `hud` mais o botão de acordar).
+    /// `GuiSleepMP` is open (it is the `hud` chat plus the wake-up button).
     sleep_gui: bool,
     spawned: bool,
     /// GuiDownloadTerrain.progress.
@@ -243,64 +243,64 @@ struct Game {
     tick_acc: f64,
     next_frame: Instant,
     occluded: bool,
-    /// MINE_RS_STATS=1: ticks e quadros por segundo no terminal.
+    /// MINE_RS_STATS=1: ticks and frames per second in the terminal.
     stats: Option<(Instant, u32, u32)>,
     prof: Prof,
     mesh_tx: mpsc::Sender<MeshDone>,
     mesh_rx: mpsc::Receiver<MeshDone>,
     versions: HashMap<Key, u32>,
-    /// Visibilidade de cada seção com malha (`MeshData::visibility`); a BFS de `culling` lê daqui.
+    /// Visibility of each section with a mesh (`MeshData::visibility`); the `culling` BFS reads from here.
     vis: HashMap<Key, SetVisibility>,
-    /// Opção "LOD": nível da malha de cada seção (sem entrada = malha cheia) e a coluna do jogador e o estado da
-    /// opção da última revisão dos níveis.
+    /// "LOD" option: mesh level of each section (no entry = full mesh) and the player's column and the
+    /// option state of the last level revision.
     lod_levels: HashMap<Key, u8>,
     lod_seen: Option<(bool, i32, i32)>,
-    /// Opção "Distância LOD": terreno de longe guardado em disco.
+    /// "LOD distance" option: far terrain stored on disk.
     far: crate::far::Far,
     fps_frames: u32,
     fps_timer: Instant,
-    /// Linha da tela no F3 (Android): taxa, imagens entregues por segundo e espera, lidas uma vez por segundo.
+    /// Screen line in F3 (Android): rate, frames delivered per second and wait, read once per second.
     linha_tela: String,
-    /// `RenderChunk.renderChunksUpdated`: malhas enviadas neste segundo e no anterior (F3).
+    /// `RenderChunk.renderChunksUpdated`: meshes sent in this second and the previous one (F3).
     chunk_updates: u32,
     chunk_updates_shown: u32,
-    /// Malhas sendo montadas nos trabalhadores.
+    /// Meshes being built on the workers.
     mesh_in_flight: usize,
-    /// Início do quadro anterior (`FrameTimer`).
+    /// Start of the previous frame (`FrameTimer`).
     last_frame: Instant,
-    /// Dificuldade do mundo (0x01, 0x07, 0x41).
+    /// World difficulty (0x01, 0x07, 0x41).
     difficulty: u8,
-    /// `GameSettings.hideGUI` (F1; não vai para o options.txt).
+    /// `GameSettings.hideGUI` (F1; does not go to options.txt).
     hide_gui: bool,
     /// `RenderManager.debugBoundingBox` (F3+B).
     debug_boxes: bool,
     exit_reason: Option<String>,
-    /// Controles de toque (Android; `MINE_RS_TOUCH=1` no PC).
+    /// Touch controls (Android; `MINE_RS_TOUCH=1` on PC).
     toque: crate::touch::Toque,
-    /// PC de teste com toque: última posição do mouse e se o botão esquerdo (o "dedo") está apertado.
+    /// Touch test PC: last mouse position and whether the left button (the "finger") is pressed.
     mouse_emulado: ((f64, f64), bool),
-    /// Android com mouse e uma tela aberta: o cursor que o jogo desenha (px da janela). O mouse segue capturado nos
-    /// menus porque o Android não deixa o app mover o ponteiro do sistema para o centro.
+    /// Android with a mouse and a screen open: the cursor the game draws (window px). The mouse stays captured in
+    /// menus because Android does not let the app move the system pointer to the center.
     cursor_virtual: Option<(f64, f64)>,
-    /// Tela da última troca de teclado automática do Android (abre uma vez por tela com campo de texto).
+    /// Screen of the last automatic keyboard switch on Android (opens once per screen with a text field).
     teclado_auto: Option<(crate::menu::Screen, bool, bool)>,
     sound: Sound,
     particles: crate::particles::Particles,
-    /// Opções já aplicadas (para notar mudanças feitas nas telas).
+    /// Options already applied (to notice changes made in the screens).
     applied: Option<crate::settings::Settings>,
     camera: crate::camera::CameraState,
     first_person: crate::first_person::FirstPerson,
     items: crate::first_person::ItemModels,
     test: Option<TestOpts>,
-    /// Pacote de recursos baixado do servidor (topo da pilha).
+    /// Resource pack downloaded from the server (top of the stack).
     server_pack: Option<std::path::PathBuf>,
     pack_tx: mpsc::Sender<PackEvent>,
     pack_rx: mpsc::Receiver<PackEvent>,
-    /// Sobe a cada saída de servidor: downloads antigos são ignorados.
+    /// Goes up on every server exit: old downloads are ignored.
     pack_gen: u32,
 }
 
-/// Andamento do download do pacote do servidor (thread de download -> jogo).
+/// Progress of the server pack download (download thread -> game).
 enum PackEvent {
     Progress { generation: u32, message: String, percent: i32 },
     Done { generation: u32, hash: String, result: Result<std::path::PathBuf, String> },
@@ -311,7 +311,7 @@ pub fn run(opts: Options) -> Result<(), BoxErr> {
     crate::res::install(jar.clone());
     let dir = crate::settings::config_dir();
     let mut settings = crate::settings::Settings::load(&dir.join("options.txt"));
-    // Pacotes de recursos do options.txt por cima do padrão, antes de ler qualquer textura.
+    // options.txt resource packs on top of the default, before reading any texture.
     let chosen = crate::packs::selected(&mut settings);
     for e in jar.set_packs(&crate::packs::stack_paths(&chosen, None)) {
         eprintln!("pacote de recursos ignorado: {e}");
@@ -346,7 +346,7 @@ pub fn run(opts: Options) -> Result<(), BoxErr> {
     if let Some(n) = opts.notice {
         menu.notice = n;
     }
-    // Só para prints das telas sem entrar em servidor: MINE_RS_TELA=pausa|conectando|opcoes|video.
+    // Only for screenshots of the screens without joining a server: MINE_RS_TELA=pausa|conectando|opcoes|video.
     match std::env::var("MINE_RS_TELA").as_deref() {
         Ok("pausa") => menu.show(crate::menu::Screen::Pause),
         Ok("conectando") => menu.show(crate::menu::Screen::Connecting(String::new())),
@@ -362,7 +362,7 @@ pub fn run(opts: Options) -> Result<(), BoxErr> {
         menu.splash = crate::menu::pick_splash(&String::from_utf8_lossy(&t));
     }
 
-    // Chat pelo terminal: cada linha digitada vai para o servidor conectado.
+    // Chat through the terminal: every typed line goes to the connected server.
     let (stdin_tx, stdin_rx) = mpsc::channel();
     std::thread::spawn(move || {
         for line in std::io::stdin().lines().map_while(Result::ok) {
@@ -379,7 +379,7 @@ pub fn run(opts: Options) -> Result<(), BoxErr> {
     let sound = Sound::start(jar.clone());
     let mut game = Game {
         server: opts.server.unwrap_or_default(),
-        // Com sessão, o nome é o do perfil (o mesmo do login), não o --name.
+        // With a session, the name is the profile's (the same as the login), not `--name`.
         name: opts.session.as_ref().map_or(opts.name, |s| s.name.clone()),
         session: opts.session,
         login_rx: None,
@@ -484,21 +484,21 @@ pub fn run(opts: Options) -> Result<(), BoxErr> {
     if opts.test_world {
         game.start_test_world();
     }
-    // Só para prints dos tile entities sem servidor: MINE_RS_MUNDO=tiles.
+    // Only for tile entity screenshots without a server: MINE_RS_MUNDO=tiles.
     if std::env::var("MINE_RS_MUNDO").as_deref() == Ok("tiles") {
         crate::tile_entities::demo(&mut game.world, &mut game.tiles, &mut game.player);
         game.spawned = true;
         game.menu.screen = crate::menu::Screen::None;
     }
-    // OptiFine do jogador vale para o céu, a câmera e o HUD.
+    // The player's OptiFine applies to the sky, the camera and the HUD.
     game.atmos.vis = game.visuals;
     game.hud.vis = game.visuals;
     game.camera.dynamic_fov = game.visuals.dynamic_fov;
-    // Só para prints: mundo plano local com blocos que soltam partículas, sem servidor.
+    // Only for screenshots: local flat world with blocks that emit particles, without a server.
     if std::env::var_os("MINE_RS_DEMO_PARTICULAS").is_some() {
         game.demo_particles_world();
     }
-    // MINE_RS_DEMO=1: mundo local de demonstração, sem servidor (só para prints).
+    // MINE_RS_DEMO=1: local demo world, without a server (only for screenshots).
     if std::env::var_os("MINE_RS_DEMO").is_some() {
         game.world = crate::demo::world();
         game.player.pos = glam::DVec3::new(0.5, 67.0, 12.0);
@@ -537,7 +537,7 @@ impl Game {
         use crate::test_world::{env, held};
         self.world = crate::test_world::build();
         self.far.set_world(Some(crate::far::world_dir(&crate::setup::data_dir(), "teste", 0, (0, 0))), None);
-        // Id do próprio jogador no mundo de teste (o anzol de MINE_RS_TEST_OBJ aponta para ele).
+        // The player's own id in the test world (the MINE_RS_TEST_OBJ hook points at it).
         self.entities.own_id = Some(-2);
         let cols: Vec<(i32, i32)> = self.world.columns.keys().copied().collect();
         for (cx, cz) in cols {
@@ -550,22 +550,22 @@ impl Game {
             .unwrap_or((0.0, 10.0));
         self.player.teleport(DVec3::new(0.5, 64.0, 0.5), yaw, pitch);
         self.player.allow_flying = true;
-        // MINE_RS_TEST_ALTURA=y: voando nessa altura (prints de longe).
+        // MINE_RS_TEST_ALTURA=y: flying at that height (far-away screenshots).
         if let Some(y) = env("ALTURA").and_then(|v| v.parse::<f64>().ok()) {
             self.player.teleport(DVec3::new(0.5, y, 0.5), yaw, pitch);
             self.player.flying = true;
         }
         self.hud.health = 20.0;
-        // MINE_RS_TEST_PARTICULAS: semente fixa para as execuções darem a mesma imagem.
+        // MINE_RS_TEST_PARTICULAS: fixed seed so runs produce the same image.
         if crate::particles::Particles::test_hook().is_some() {
             self.particles = crate::particles::Particles::new(0x5eed);
         }
-        // Servidor integrado: o tab desenha as cabeças.
+        // Integrated server: the tab draws the heads.
         self.hud.tab.heads = true;
         if let Some(v) = env("TAB") {
             self.test_tab(&v);
         }
-        // MINE_RS_TEST_MAPA=id: um 0x34 de teste com faixas de cores e dois ícones (tipo 0 e tipo 1).
+        // MINE_RS_TEST_MAPA=id: a test 0x34 with color strips and two icons (type 0 and type 1).
         if let Some(id) = env("MAPA").and_then(|v| v.parse().ok()) {
             let data: Vec<u8> = (0..16384usize).map(|i| if (i % 128) < 8 { 0 } else { ((((i % 128) / 16 + (i / 128) / 16) % 35 + 1) * 4 + (i / 128 / 32) % 4) as u8 }).collect();
             self.entities.apply_map(crate::maps::MapPacket { id, scale: 0, icons: vec![[0, 0, 0, 0], [1, 40, -40, 4]], patch: Some((128, 128, 0, 0, data)) });
@@ -573,11 +573,11 @@ impl Game {
         if env("FOGO").is_some() {
             self.hud.track.flags |= 1;
         }
-        // Com fome (10) para dar para comer no teste.
+        // Hungry (10) so there is something to eat in the test.
         self.hud.food = 10;
         self.player.food_level = 10;
         self.hud.gamemode = 1;
-        // MINE_RS_TEST_MORTE=pontos: jogador morto, para ver o GuiGameOver.
+        // MINE_RS_TEST_MORTE=points: dead player, to see the GuiGameOver.
         if let Some(score) = env("MORTE") {
             self.player.set_health(0.0);
             self.hud.track.score = score.parse().unwrap_or(0);
@@ -599,11 +599,11 @@ impl Game {
         if let Some(m) = env("OBJ") {
             self.entities.spawn_test_objects(&m);
         }
-        // MINE_RS_TEST_LACO=bx,by,bz: nó de coleira no bloco, uma vaca presa a ele e um porco preso ao jogador.
+        // MINE_RS_TEST_LACO=bx,by,bz: leash knot at the block, a cow tied to it and a pig tied to the player.
         if let Some(m) = env("LACO") {
             self.entities.spawn_test_leash(&m);
         }
-        // MINE_RS_TEST_JANELA=tipo[@tamanho[@prop=valor,...]]: abre a janela (S2D) e aplica as propriedades (S31).
+        // MINE_RS_TEST_JANELA=type[@size[@prop=value,...]]: opens the window (S2D) and applies the properties (S31).
         if let Some(v) = env("JANELA") {
             let mut parts = v.split('@');
             let kind = parts.next().unwrap_or("").to_string();
@@ -616,7 +616,7 @@ impl Game {
                 }
             }
         }
-        // MINE_RS_TEST_CAVALO=1: abre o inventário do primeiro cavalo de MINE_RS_TEST_MOBS (com 100).
+        // MINE_RS_TEST_CAVALO=1: opens the inventory of the first horse of MINE_RS_TEST_MOBS (with 100).
         if env("CAVALO").is_some() {
             let horse = self.entities.list.iter().find(|(_, e)| e.kind == crate::entities::Kind::Mob(100)).map(|(id, _)| *id);
             if let Some(id) = horse {
@@ -624,20 +624,20 @@ impl Game {
                 self.inv.open_window(1, "EntityHorse", "Cavalo".into(), 2, id);
             }
         }
-        // MINE_RS_TEST_EFEITOS=id:amplificador,...: efeitos de poção no jogador (o painel e a posição do inventário).
+        // MINE_RS_TEST_EFEITOS=id:amplifier,...: potion effects on the player (the panel and the inventory position).
         for e in env("EFEITOS").unwrap_or_default().split(',') {
             let mut p = e.split(':').map(|v| v.trim().parse::<i32>().unwrap_or(0));
             if let (Some(id), amp) = (p.next().filter(|&id| id > 0), p.next().unwrap_or(0)) {
                 self.hud.effects.add(crate::potion::Effect { id: id as u8, amplifier: amp as i8, duration: 1200, show_particles: true, duration_max: false });
             }
         }
-        // MINE_RS_TEST_INV=aba: abre o inventário (criativo na aba dada, ex. 5 = busca, 11 = inventário).
+        // MINE_RS_TEST_INV=tab: opens the inventory (creative on the given tab, e.g. 5 = search, 11 = inventory).
         if let Some(tab) = env("INV") {
             crate::gui_creative::set_selected(tab.parse().unwrap_or(0));
             self.inv.env = self.inv_env();
             self.inv.open_own();
         }
-        // MINE_RS_TELA_ESPECIAL=placa|placa_parede|livro|livro_edit|livro_assinar|cama: abre a tela no mundo de teste.
+        // MINE_RS_TELA_ESPECIAL=placa|placa_parede|livro|livro_edit|livro_assinar|cama: opens the screen in the test world.
         if let Ok(name) = std::env::var("MINE_RS_TELA_ESPECIAL") {
             let hand = 36 + self.hud.selected as usize;
             if crate::gui_special::test_hook(&mut self.inv, &name, &self.name, hand) {
@@ -647,7 +647,7 @@ impl Game {
         if let Some(spec) = env("HUD") {
             self.hud.apply_test(&spec);
         }
-        // MINE_RS_TEST_CHAT=demo|@arquivo: mensagens JSON do servidor; MINE_RS_TEST_CHAT_OPEN=texto abre o chat.
+        // MINE_RS_TEST_CHAT=demo|@file: server JSON messages; MINE_RS_TEST_CHAT_OPEN=text opens the chat.
         for json in crate::test_world::chat_messages() {
             let comp = crate::chat::Component::from_json(&json);
             self.hud.add_chat(&mut self.ui, &comp);
@@ -668,14 +668,14 @@ impl Game {
         }
     }
 
-    /// Um botão do mouse sem tela aberta. `lw` é o código do LWJGL (-100 esquerdo, -99 direito, -98 meio, -97 e -96
+    /// A mouse button with no screen open. `lw` is the LWJGL code (-100 left, -99 right, -98 middle, -97 and -96
     /// os laterais).
     fn botao_do_jogo(&mut self, lw: i32, pressed: bool) {
         use crate::captura::MOUSE_ESQUERDO;
-        // Minecraft.runTick: sem tela, qualquer botão apertado chama o setIngameFocus, e o KeyBinding.onTick
-        // do mesmo clique já foi contado. O esquerdo não ataca (setIngameFocus põe o leftClickCounter em
-        // 10000); o direito coloca o bloco na hora. Antes só o esquerdo capturava e o direito se perdia
-        // (depois de fechar a loja, um baú ou o inventário).
+        // Minecraft.runTick: with no screen, any pressed button calls setIngameFocus, and the KeyBinding.onTick
+        // of the same click has already been counted. The left one does not attack (setIngameFocus sets leftClickCounter to
+        // 10000); the right one places the block right away. Before, only the left one captured and the right was lost
+        // (after closing the shop, a chest or the inventory).
         if !self.grabbed {
             if pressed && !self.hud.chat_open {
                 self.set_grab(true);
@@ -687,7 +687,7 @@ impl Game {
                 return;
             }
         }
-        // KeyBinding.setKeyBindState + onTick: o clique entra na fila (pressTime) e o runTick o processa.
+        // KeyBinding.setKeyBindState + onTick: the click enters the queue (pressTime) and runTick processes it.
         if lw == MOUSE_ESQUERDO {
             self.left_down = pressed;
             if pressed && self.spawned && !self.hud.chat_open {
@@ -699,7 +699,7 @@ impl Game {
                 self.use_presses += 1;
             }
         } else {
-            // KeyBinding.onTick(botão - 100): os outros botões valem para as teclas ligadas a eles (hotbar).
+            // KeyBinding.onTick(button - 100): the other buttons apply to the keys bound to them (hotbar).
             if pressed && self.spawned && !self.hud.chat_open && self.menu.settings.key("key.pickItem") == lw {
                 self.pick_presses += 1;
             }
@@ -715,16 +715,16 @@ impl Game {
 
     fn set_grab(&mut self, on: bool) {
         let Some(w) = &self.window else { return };
-        // Minecraft.setIngameFocus: só com a janela ativa (Display.isActive); senão o clique captura depois.
-        // Com toque não: o dedo só chega à janela ativa.
+        // Minecraft.setIngameFocus: only with the window active (Display.isActive); otherwise the click captures later.
+        // Not with touch: the finger only reaches the active window.
         if on && !w.has_focus() && !self.toque.ativo {
             return;
         }
         let size = w.inner_size();
         let center = winit::dpi::PhysicalPosition::new(size.width as f64 / 2.0, size.height as f64 / 2.0);
         if self.toque.ativo && !self.toque.mouse {
-            // Toque: não há cursor para prender ou esconder (no PC de teste o mouse faz o papel do dedo). Solta a
-            // captura que tenha sobrado do mouse (o dedo mexeu por último), senão o mouse não clica nos menus.
+            // Touch: there is no cursor to grab or hide (on the test PC the mouse plays the finger's role). Releases the
+            // leftover mouse capture (the finger moved last), otherwise the mouse does not click in the menus.
             if !on {
                 let _ = w.set_cursor_grab(CursorGrabMode::None);
                 self.cursor_virtual = None;
@@ -737,8 +737,8 @@ impl Game {
             }
         } else if on {
             self.cursor_virtual = None;
-            // Mouse.setGrabbed do LWJGL: o cursor preso fica no centro. No Windows o Locked do winit é um
-            // ClipCursor de 1 px onde o cursor estiver; sem centralizar antes, ele fica preso onde a tela fechou.
+            // LWJGL's Mouse.setGrabbed: the grabbed cursor stays at the center. On Windows winit's Locked is a
+            // 1 px ClipCursor wherever the cursor is; without centering first, it stays stuck where the screen closed.
             if !self.grabbed {
                 let _ = w.set_cursor_position(center);
             }
@@ -748,9 +748,9 @@ impl Game {
             }
             w.set_cursor_visible(false);
         } else if cfg!(target_os = "android") && self.toque.ativo {
-            // Android com mouse: o sistema não move o ponteiro (`set_cursor_position` não existe lá) e ele voltava
-            // onde estava ao abrir o inventário. O mouse segue capturado e o jogo desenha o cursor, que nasce no
-            // centro (MouseHelper.ungrabMouseCursor) e anda com o deslocamento cru (`device_event`).
+            // Android with a mouse: the system does not move the pointer (`set_cursor_position` does not exist there) and it went back to
+            // where it was when opening the inventory. The mouse stays captured and the game draws the cursor, which starts at the
+            // center (MouseHelper.ungrabMouseCursor) and moves with the raw displacement (`device_event`).
             let _ = w.set_cursor_grab(CursorGrabMode::Locked);
             if self.grabbed || self.cursor_virtual.is_none() {
                 self.cursor_virtual = Some((center.x, center.y));
@@ -765,10 +765,10 @@ impl Game {
             self.use_presses = 0;
             self.pick_presses = 0;
         } else {
-            // Solta antes de mover: com o Locked ainda valendo (Windows), o SetCursorPos fica dentro do
-            // retângulo de 1 px e o cursor reaparece onde estava, não no centro.
+            // Releases before moving: with Locked still in effect (Windows), SetCursorPos stays inside the
+            // 1 px rectangle and the cursor reappears where it was, not at the center.
             let _ = w.set_cursor_grab(CursorGrabMode::None);
-            // MouseHelper.ungrabMouseCursor (só ao sair do jogo, como setIngameNotInFocus): cursor no centro.
+            // MouseHelper.ungrabMouseCursor (only when leaving the game, like setIngameNotInFocus): cursor at the center.
             if self.grabbed {
                 let _ = w.set_cursor_position(center);
                 let s = self.gui_scale() as f64;
@@ -776,7 +776,7 @@ impl Game {
                 self.menu.mouse_move(self.inv.mouse.0, self.inv.mouse.1);
             }
             w.set_cursor_visible(true);
-            // setIngameNotInFocus -> KeyBinding.unPressAllKeys: nada fica apertado com a tela aberta.
+            // setIngameNotInFocus -> KeyBinding.unPressAllKeys: nothing stays pressed with the screen open.
             self.keys.clear();
             self.left_down = false;
             self.right_down = false;
@@ -799,7 +799,7 @@ impl Game {
         self.vis.clear();
         self.lod_levels.clear();
         self.lod_seen = None;
-        // O terreno de longe espera o S05 (ponto de spawn) para saber qual mundo é.
+        // The far terrain waits for S05 (spawn point) to know which world it is.
         self.far.set_world(None, self.renderer.as_mut());
         self.entities.clear();
         self.tiles.clear();
@@ -811,13 +811,13 @@ impl Game {
     }
 
     fn send_abilities(&self) {
-        // C13PacketPlayerAbilities: invulnerável, voando, pode voar, criativo.
+        // C13PacketPlayerAbilities: invulnerable, flying, can fly, creative.
         let p = &self.player;
         let flags = p.invulnerable as u8 | (p.flying as u8) << 1 | (p.allow_flying as u8) << 2 | (p.creative as u8) << 3;
         self.send(serverbound::abilities(flags, p.fly_speed, p.walk_speed));
     }
 
-    /// Processa os eventos da rede. Devolve o motivo se a conexão caiu.
+    /// Processes the network events. Returns the reason if the connection dropped.
     fn pump_network(&mut self) -> Option<String> {
         for _ in 0..4000 {
             let Some(net) = &self.net else { break };
@@ -828,11 +828,11 @@ impl Game {
                 NetEvent::Map(p) => self.entities.apply_map(p),
                 NetEvent::Difficulty(d) => self.difficulty = d,
                 NetEvent::ReducedDebug(on) => self.player.reduced_debug = on,
-                // handleJoinGame: mundo novo sempre, jogador novo, C15 e o MC|Brand.
+                // handleJoinGame: always a new world, a new player, C15 and the MC|Brand.
                 NetEvent::Joined { dimension } => {
                     self.dimension = dimension;
                     self.reset_world(dimension);
-                    // WorldClient novo, Scoreboard novo (o S07 de outra dimensão passa o antigo adiante).
+                    // New WorldClient, new Scoreboard (an S07 for another dimension passes the old one along).
                     self.hud.scoreboard = crate::hud::Scoreboard { me: self.name.clone(), ..Default::default() };
                     self.board_dirty = true;
                     self.hud.on_respawn();
@@ -841,8 +841,8 @@ impl Game {
                     self.send_client_settings();
                     self.send(serverbound::brand("vanilla"));
                 }
-                // handleRespawn: só troca o mundo se a dimensão mudou (o S07 na mesma dimensão dos plugins de skin/nick
-                // mantém chunks e entidades); o jogador é sempre novo, com o modo de jogo do pacote.
+                // handleRespawn: only switches the world if the dimension changed (an S07 in the same dimension from skin/nick plugins
+                // keeps chunks and entities); the player is always new, with the packet's game mode.
                 NetEvent::Respawn { dimension, gamemode } => {
                     let other = dimension != self.dimension;
                     if other {
@@ -856,15 +856,15 @@ impl Game {
                         self.download_terrain();
                     }
                 }
-                // handleEntityProperties no próprio jogador: base e modificadores do servidor (removeAllModifiers).
+                // handleEntityProperties on the player itself: the server's base and modifiers (removeAllModifiers).
                 NetEvent::SpeedAttribute { entity, base, modifiers } => {
                     if Some(entity) == self.entities.own_id {
                         self.player.speed.base = base;
                         self.player.speed.modifiers = modifiers;
                     }
                 }
-                // handleEntityProperties no próprio jogador: o `generic.attackDamage` que o servidor mandar vale no
-                // `attackTargetEntityWithCurrentItem` do cliente (com 0, o golpe não freia nem desliga a corrida).
+                // handleEntityProperties on the player itself: the `generic.attackDamage` the server sends applies in the client's
+                // `attackTargetEntityWithCurrentItem` (with 0, the hit neither slows down nor turns off sprinting).
                 NetEvent::AttackDamage { entity, value } => {
                     if Some(entity) == self.entities.own_id {
                         self.player.attack_damage = value as f32;
@@ -888,7 +888,7 @@ impl Game {
                     self.hud.track.max_health.insert(entity, value);
                 }
                 NetEvent::Statistics(v) => {
-                    // A descrição da dica leva a tecla do inventário (o IStatStringFormat do Minecraft.startGame).
+                    // The tooltip description carries the inventory key (Minecraft.startGame's IStatStringFormat).
                     let key = crate::settings::key_name(self.menu.settings.key("key.inventory"));
                     let show = self.menu.settings.show_inventory_achievement_hint;
                     if self.hud.achievements.statistics(&v, show, || crate::lang::trf("achievement.openInventory.desc", &[&key])) {
@@ -922,7 +922,7 @@ impl Game {
                         self.far.column_changed(x >> 4, z >> 4);
                     }
                 }
-                // `handleUpdateSign`: a placa em edição (`setEditable(false)`) ignora o servidor.
+                // `handleUpdateSign`: the sign being edited (`setEditable(false)`) ignores the server.
                 NetEvent::Tile(crate::tile_entities::TileEvent::Sign { pos, .. }) if self.inv.editing_sign().is_some_and(|(p, _)| p == pos) => {}
                 NetEvent::Tile(t) => {
                     let mut sounds = Vec::new();
@@ -932,7 +932,7 @@ impl Game {
                     }
                 }
                 NetEvent::PosLook { x, y, z, yaw, pitch, flags } => {
-                    // NetHandlerPlayClient.handlePlayerPosLook: eixo absoluto zera a velocidade.
+                    // NetHandlerPlayClient.handlePlayerPosLook: an absolute axis zeroes the velocity.
                     let p = &mut self.player;
                     let mut d = p.pos;
                     if flags & 1 != 0 { d.x += x } else { d.x = x; p.vel.x = 0.0 }
@@ -941,12 +941,12 @@ impl Game {
                     let yaw = if flags & 8 != 0 { p.yaw + yaw } else { yaw };
                     let pitch = if flags & 16 != 0 { p.pitch + pitch } else { pitch };
                     p.teleport(d, yaw, pitch);
-                    // Entity.setRotation: yaw e pitch % 360 (o prevRotation fica com o valor cheio).
+                    // Entity.setRotation: yaw and pitch % 360 (prevRotation keeps the full value).
                     p.yaw = yaw % 360.0;
                     p.pitch = pitch % 360.0;
                     let (pos, rot, feet) = (p.pos, (p.yaw, p.pitch), p.bb.min.y);
                     self.send(serverbound::player_pos_look(pos.x, feet, pos.z, rot.0, rot.1, false));
-                    // !doneLoadingTerrain: displayGuiScreen(null), feche o que estiver aberto.
+                    // !doneLoadingTerrain: displayGuiScreen(null), closes whatever is open.
                     if !self.spawned {
                         println!("no mundo em {:.1} {:.1} {:.1}", pos.x, pos.y, pos.z);
                         if matches!(self.menu.screen, crate::menu::Screen::Connecting(_) | crate::menu::Screen::DownloadTerrain) {
@@ -962,7 +962,7 @@ impl Game {
                 }
                 NetEvent::Chat { text, comp, position } => {
                     if position == 2 {
-                        // setRecordPlaying(getUnformattedText()): a cor só vem dos códigos § dentro do texto.
+                        // setRecordPlaying(getUnformattedText()): the color only comes from the § codes inside the text.
                         let _ = text;
                         self.hud.action_bar = Some((comp.unformatted_text(), self.hud.ticks));
                     } else {
@@ -987,7 +987,7 @@ impl Game {
                     self.set_grab(false);
                 }
                 NetEvent::Container(e) => self.container_event(e),
-                // handleCloseWindow -> closeScreenAndDropStack: fecha a tela aberta sem olhar o id da janela.
+                // handleCloseWindow -> closeScreenAndDropStack: closes the open screen without looking at the window id.
                 NetEvent::CloseWindow(_) => {
                     let had_screen = self.inv.is_open() || self.hud.chat_open;
                     if self.inv.is_open() {
@@ -1012,21 +1012,21 @@ impl Game {
                     }
                     self.inv.set_items(window, items)
                 }
-                // handleConfirmTransaction: janela 0 (inventário) ou a aberta, recusada -> C0F aceito.
+                // handleConfirmTransaction: window 0 (inventory) or the open one, rejected -> C0F accepted.
                 NetEvent::Transaction { window, action } => {
                     if window == 0 || window == self.inv.window_id() {
                         self.send(serverbound::confirm_transaction(window, action));
                     }
                 }
-                // handleHeldItemChange: só índices da hotbar; o sync do tick ecoa o C09 como o Java.
+                // handleHeldItemChange: only hotbar indices; the tick sync echoes the C09 like Java.
                 NetEvent::HeldSlot(s) if s < 9 => self.hud.selected = s,
                 NetEvent::HeldSlot(_) => {}
                 NetEvent::Experience { bar, level } => {
                     self.hud.xp_bar = bar;
                     self.hud.xp_level = level;
                 }
-                // handleTitle: os tempos do pacote (0 fora do TIMES) vão junto; o CLEAR do 1.8.9 só zera os tempos;
-                // o RESET mostra o título vazio pelo tempo atual e volta aos tempos padrão.
+                // handleTitle: the packet's times (0 outside TIMES) go along; the 1.8.9 CLEAR only zeroes the times;
+                // RESET shows the empty title for the current time and goes back to the default times.
                 NetEvent::Title { action, text, times } => match action {
                     0 => self.hud.display_title(Some(text), None, times.0, times.1, times.2),
                     1 => self.hud.display_title(None, Some(text), times.0, times.1, times.2),
@@ -1042,8 +1042,8 @@ impl Game {
                     self.hud.tab_footer = footer;
                 }
                 NetEvent::Objective { name, mode, display, hearts } => {
-                    // handleScoreboardObjective: addScoreObjective de um nome que já existe lança exceção e o pacote
-                    // se perde; atualizar ou remover um que não existe também (getObjective nulo).
+                    // handleScoreboardObjective: addScoreObjective of a name that already exists throws and the packet
+                    // is lost; updating or removing one that does not exist too (null getObjective).
                     self.board_dirty = true;
                     let sb = &mut self.hud.scoreboard;
                     let exists = sb.objectives.contains_key(&name);
@@ -1060,7 +1060,7 @@ impl Game {
                             sb.objectives.remove(&name);
                             sb.scores.remove(&name);
                             sb.hearts.remove(&name);
-                            // Scoreboard.removeObjective: sai também dos 19 espaços de exibição.
+                            // Scoreboard.removeObjective: also leaves the 19 display slots.
                             for slot in [&mut sb.list, &mut sb.sidebar, &mut sb.below_name].into_iter().chain(sb.team_sidebar.iter_mut()) {
                                 if slot.as_ref() == Some(&name) {
                                     *slot = None;
@@ -1074,13 +1074,13 @@ impl Game {
                     self.board_dirty = true;
                     let sb = &mut self.hud.scoreboard;
                     match value {
-                        // getValueFromObjective com objetivo nulo guarda o ponto fora de qualquer objetivo: nunca aparece.
+                        // getValueFromObjective with a null objective stores the score outside any objective: it never shows up.
                         Some(v) => {
                             if sb.objectives.contains_key(&objective) {
                                 sb.scores.entry(objective).or_default().insert(player, v);
                             }
                         }
-                        // Remover sem objetivo tira o jogador de todos.
+                        // Removing without an objective takes the player out of all of them.
                         None if objective.is_empty() => sb.scores.values_mut().for_each(|m| {
                             m.remove(&player);
                         }),
@@ -1092,7 +1092,7 @@ impl Game {
                     }
                 }
                 NetEvent::DisplayObjective { position, name } => {
-                    // getObjective de um nome desconhecido dá nulo: o espaço fica vazio.
+                    // getObjective of an unknown name gives null: the slot stays empty.
                     let slot = (!name.is_empty() && self.hud.scoreboard.objectives.contains_key(&name)).then_some(name);
                     match position {
                         0 => self.hud.scoreboard.list = slot,
@@ -1104,8 +1104,8 @@ impl Game {
                     self.board_dirty = true;
                 }
                 NetEvent::Team { name, mode, prefix, players } => {
-                    // handleTeams: createTeam de um time que já existe lança exceção (o pacote inteiro se perde);
-                    // os outros modos num time que não existe também não fazem nada.
+                    // handleTeams: createTeam of a team that already exists throws (the whole packet is lost);
+                    // the other modes on a team that does not exist also do nothing.
                     let sb = &mut self.hud.scoreboard;
                     let exists = sb.teams.contains_key(&name);
                     match mode {
@@ -1128,7 +1128,7 @@ impl Game {
                                 sb.player_team.insert(pl, name.clone());
                             }
                         }
-                        // removePlayerFromTeam: jogador em outro time (ou em nenhum) lança exceção e para o laço.
+                        // removePlayerFromTeam: a player in another team (or in none) throws and stops the loop.
                         4 => {
                             for pl in players {
                                 let team = sb.player_team.get(&pl);
@@ -1149,7 +1149,7 @@ impl Game {
                     }
                     self.board_dirty = true;
                 }
-                // handleCollectItem: som do item (ou do orbe) e a entidade sai do mundo.
+                // handleCollectItem: sound of the item (or orb) and the entity leaves the world.
                 NetEvent::Collect { collected, collector } => {
                     if let Some(e) = self.entities.list.get_mut(&collected).filter(|e| e.obj.pickup.is_none()) {
                         let orb = matches!(e.kind, crate::entities::Kind::Object { kind: crate::naovivas::XP_ORB, .. });
@@ -1157,12 +1157,12 @@ impl Game {
                         use rand::Rng;
                         let pitch = ((rng.gen::<f32>() - rng.gen::<f32>()) * 0.7 + 1.0) * 2.0;
                         self.sound.play(if orb { "random.orb" } else { "random.pop" }, 0.2, pitch, e.pos);
-                        // EntityPickupFX: sai do mundo (para de andar) e voa até quem coletou por 3 ticks.
+                        // EntityPickupFX: leaves the world (stops moving) and flies to whoever collected it for 3 ticks.
                         e.obj.pickup = Some((collector, 0));
                         e.prev = e.pos;
                     }
                 }
-                // World.sendBlockBreakProgress das outras entidades (RenderGlobal.damagedBlocks).
+                // World.sendBlockBreakProgress of the other entities (RenderGlobal.damagedBlocks).
                 NetEvent::BreakAnim { entity, pos, stage } => {
                     if (0..10).contains(&stage) {
                         self.break_anims.insert(entity, (pos, stage as u8, self.hud.ticks));
@@ -1188,7 +1188,7 @@ impl Game {
                     self.atmos.set_time(time);
                 }
                 NetEvent::Weather { reason, value } => self.atmos.game_state(reason, value),
-                // `handleAnimation` tipo 2: `wakeUpPlayer` (o `GuiSleepMP` fecha no próximo tick).
+                // `handleAnimation` type 2: `wakeUpPlayer` (`GuiSleepMP` closes on the next tick).
                 NetEvent::Entity(crate::entity_net::EntityPacket::Animation { id, kind: 2 }) if Some(id) == self.entities.own_id => self.sleeping = false,
                 NetEvent::Entity(crate::entity_net::EntityPacket::Animation { id, kind }) if kind == 4 || kind == 5 => {
                     self.particles.setting = self.menu.settings.particles;
@@ -1206,7 +1206,7 @@ impl Game {
                 NetEvent::Explosion(e) => {
                     self.particles.setting = self.menu.settings.particles;
                     penv!(self, env, { self.particles.explosion(&env, &e) });
-                    // `Explosion.doExplosionB`: os blocos afetados somem no cliente; depois o empurrão.
+                    // `Explosion.doExplosionB`: the affected blocks vanish on the client; then the push.
                     for &(x, y, z) in &e.blocks {
                         self.world.set_block(x, y, z, 0);
                         self.tiles.block_changed(x, y, z, 0);
@@ -1215,15 +1215,15 @@ impl Game {
                 }
                 NetEvent::SpawnPos { x, z } => {
                     self.spawn_pos = (x, z);
-                    // Opção "Distância LOD": uma pasta por servidor, dimensão e ponto de spawn (os mundos atrás de
-                    // um proxy usam o mesmo endereço e a mesma dimensão; o 1.8 não manda o nome do mundo).
+                    // "LOD distance" option: one folder per server, dimension and spawn point (worlds behind
+                    // a proxy use the same address and the same dimension; 1.8 does not send the world name).
                     if !self.server.is_empty() {
                         let dir = crate::far::world_dir(&crate::setup::data_dir(), &self.server, self.dimension, (x, z));
                         self.far.set_world(Some(dir), self.renderer.as_mut());
                     }
                 }
                 NetEvent::WorldBorder(p) => self.border.apply(&p),
-                // handleCamera: só troca se a entidade existe; o próprio id volta ao jogador.
+                // handleCamera: only switches if the entity exists; its own id goes back to the player.
                 NetEvent::Camera(id) => {
                     if Some(id) == self.entities.own_id {
                         self.view_entity = None;
@@ -1231,7 +1231,7 @@ impl Game {
                         self.view_entity = Some(id);
                     }
                 }
-                // RenderGlobal.broadcastSound: a 2 blocos do jogador, na direção da fonte.
+                // RenderGlobal.broadcastSound: 2 blocks from the player, toward the source.
                 NetEvent::GlobalSound { kind, pos } => {
                     let me = self.player.pos;
                     let d = DVec3::new(pos.0 as f64, pos.1 as f64, pos.2 as f64) - me;
@@ -1244,8 +1244,8 @@ impl Game {
                     }
                 }
                 NetEvent::Entity(e) => {
-                    // handleEntityMetadata no próprio jogador: o DataWatcher troca a flag de corrida (bit 3) sem
-                    // mexer no modificador de velocidade (que vem pelo S20); o eco do servidor pode religar a corrida.
+                    // handleEntityMetadata on the player itself: the DataWatcher toggles the sprint flag (bit 3) without
+                    // touching the speed modifier (which comes through S20); the server's echo may turn sprinting back on.
                     if let crate::entity_net::EntityPacket::Metadata { id, meta } = &e {
                         if Some(*id) == self.entities.own_id {
                             if let Some((_, crate::entity_net::MetaValue::Byte(b))) = meta.iter().find(|(k, _)| *k == 0) {
@@ -1254,8 +1254,8 @@ impl Game {
                         }
                     }
                     self.hud.entity_packet(&e, self.entities.own_id);
-                    // EntityLivingBase.handleStatusUpdate(2): o cliente toca o som de dano da própria entidade (além do
-                    // que o servidor mandar), com o tom (rand - rand) * 0.2 + 1.
+                    // EntityLivingBase.handleStatusUpdate(2): the client plays the entity's own hurt sound (in addition to
+                    // what the server sends), with pitch (rand - rand) * 0.2 + 1.
                     if let crate::entity_net::EntityPacket::Status { id, status: 2 } = &e {
                         let own = Some(*id) == self.entities.own_id;
                         let hurt = if own { Some(("game.player.hurt".to_string(), 1.0, self.player.pos)) } else { self.entities.list.get(id).and_then(|en| crate::entities::hurt_sound(en).map(|(n, v)| (n, v, en.pos))) };
@@ -1265,7 +1265,7 @@ impl Game {
                         }
                     }
                     self.entities.handle(e, &mut self.player);
-                    // handleStatusUpdate(9) -> onItemUseFinish: a comida/poção some da mão na hora, antes do S2F.
+                    // handleStatusUpdate(9) -> onItemUseFinish: the food/potion vanishes from the hand right away, before S2F.
                     if std::mem::take(&mut self.player.item_finished) {
                         self.finish_item_use();
                     }
@@ -1285,9 +1285,9 @@ impl Game {
         None
     }
 
-    /// `TextureMap.updateAnimations`: um passo das texturas animadas, no ritmo dos ticks do jogo.
+    /// `TextureMap.updateAnimations`: one step of the animated textures, at the pace of the game ticks.
     fn tick_animations(&mut self) {
-        // OptiFine ofAnimatedWater/Lava/Fire desligados: a textura fica no primeiro quadro.
+        // OptiFine ofAnimatedWater/Lava/Fire off: the texture stays on the first frame.
         let tile = |n: &str| self.table.textures.iter().position(|t| t == n).map(|i| i as u16);
         let mut parados = Vec::new();
         for (on, names) in [(self.visuals.anim_water, ["water_still", "water_flow"]), (self.visuals.anim_lava, ["lava_still", "lava_flow"]), (self.visuals.anim_fire, ["fire_layer_0", "fire_layer_1"])] {
@@ -1303,7 +1303,7 @@ impl Game {
                 r.write_atlas_tile(tile, levels);
             }
         }
-        // Math.random() só é usado fora da superfície (nether e end).
+        // Math.random() is only used off the surface (nether and end).
         let random = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.5, |d| (d.subsec_nanos() % 1_000_000) as f64 / 1_000_000.0);
         let surface = self.world.has_sky;
         let compass_world = self.spawned.then(|| CompassWorld { spawn: self.spawn_pos, x: self.player.pos.x, z: self.player.pos.z, yaw: self.player.yaw as f64, surface });
@@ -1322,7 +1322,7 @@ impl Game {
         for (id, rgba) in live {
             let side = ((rgba.len() / 4) as f64).sqrt() as u32;
             let Some(frame) = image::RgbaImage::from_raw(side, side, rgba) else { continue };
-            // O ícone ocupa ITEM_PX lógicos no atlas da GUI: o quadro cobre a vaga inteira.
+            // The icon occupies ITEM_PX logical px in the GUI atlas: the frame covers the whole slot.
             let px = mc_render::ui::ITEM_PX;
             let icon = if side == px { frame.clone() } else { image::imageops::resize(&frame, px, px, image::imageops::FilterType::Nearest) };
             for s in self.icons.slots_of(id) {
@@ -1339,7 +1339,7 @@ impl Game {
         }
     }
 
-    /// `InventoryPlayer.getTotalArmorValue`: soma `damageReduceAmount` do capacete às botas.
+    /// `InventoryPlayer.getTotalArmorValue`: sums `damageReduceAmount` from helmet to boots.
     fn armor_value(&self) -> i32 {
         (5..=8)
             .filter_map(|i| self.inv.player.get(i).and_then(Option::as_ref))
@@ -1348,7 +1348,7 @@ impl Game {
             .sum()
     }
 
-    /// `Entity.doBlockCollisions` sobre `BlockPortal`: o corpo (reduzido de 0,001) toca um bloco de portal (id 90).
+    /// `Entity.doBlockCollisions` over `BlockPortal`: the body (shrunk by 0.001) touches a portal block (id 90).
     fn touching_portal(&self) -> bool {
         let b = &self.player.bb;
         let (x0, x1) = (crate::mth::floor(b.min.x + 0.001), crate::mth::floor(b.max.x - 0.001));
@@ -1357,9 +1357,9 @@ impl Game {
         self.player.riding.is_none() && (x0..=x1).any(|x| (y0..=y1).any(|y| (z0..=z1).any(|z| self.world.block(x, y, z) >> 4 == 90)))
     }
 
-    /// `setDimensionAndSpawnPlayer`/`handleRespawn`: `EntityPlayerSP` novo; a tela de morte fecha.
-    /// `Minecraft.setDimensionAndSpawnPlayer`: um `EntityPlayerSP` novo (sem corrida/agachar no servidor, sem
-    /// movimento, sem item em uso, sem montaria) com as capacidades do modo de jogo (`setPlayerCapabilities`).
+    /// `setDimensionAndSpawnPlayer`/`handleRespawn`: a new `EntityPlayerSP`; the death screen closes.
+    /// `Minecraft.setDimensionAndSpawnPlayer`: a new `EntityPlayerSP` (no sprint/sneak on the server, no
+    /// movement, no item in use, no mount) with the game mode capabilities (`setPlayerCapabilities`).
     fn new_player(&mut self) {
         let reduced = self.player.reduced_debug;
         self.player = Player::default();
@@ -1372,7 +1372,7 @@ impl Game {
         self.player.flying = gm == 3;
         self.use_slot = None;
         self.digging = None;
-        // O EntityPlayerSP novo traz um inventoryContainer novo: o transactionID da janela 0 volta a 0.
+        // The new EntityPlayerSP brings a new inventoryContainer: window 0's transactionID goes back to 0.
         self.inv.pc.tx = 0;
         self.player.reset_health();
         self.sleeping = false;
@@ -1383,20 +1383,20 @@ impl Game {
         }
     }
 
-    /// `Minecraft.runTick`: sem tela aberta e com o jogador morto, `displayGuiScreen(null)` abre o `GuiGameOver`.
+    /// `Minecraft.runTick`: with no screen open and the player dead, `displayGuiScreen(null)` opens the `GuiGameOver`.
     fn tick_screens(&mut self) {
         self.menu.dead = self.spawned && self.player.has_valid_health() && self.player.health <= 0.0;
         self.menu.hardcore = self.hud.hardcore;
         self.menu.score = self.hud.track.score;
         self.menu.tick();
-        // GuiDownloadTerrain.updateScreen: C00PacketKeepAlive (chave 0) a cada 20 ticks.
+        // GuiDownloadTerrain.updateScreen: C00PacketKeepAlive (key 0) every 20 ticks.
         if self.menu.screen == crate::menu::Screen::DownloadTerrain {
             self.terrain_ticks += 1;
             if self.terrain_ticks % 20 == 0 {
                 self.send(serverbound::keep_alive(0));
             }
         }
-        // GuiContainer.updateScreen: morto com container aberto, closeScreen (C0D) e o GameOver abre em seguida.
+        // GuiContainer.updateScreen: dead with a container open, closeScreen (C0D) and the GameOver opens right after.
         if self.menu.dead && self.inv.is_open() {
             if let Some(p) = self.inv.close() {
                 self.send(p);
@@ -1427,12 +1427,12 @@ impl Game {
         }
         self.hud.armor = self.armor_value();
         self.tick_animations();
-        // Minecraft.runTick: o lastLightningBolt cai antes do updateEntities, onde um raio aceso o põe em 2.
+        // Minecraft.runTick: the lastLightningBolt falls before updateEntities, where a lit bolt sets it to 2.
         if self.atmos.world.lightning > 0 {
             self.atmos.world.lightning -= 1;
         }
         let mut sounds = Vec::new();
-        // World.getClosestPlayer ignora espectadores.
+        // World.getClosestPlayer ignores spectators.
         let ents = &self.entities;
         let mut players: Vec<DVec3> = ents
             .list
@@ -1459,7 +1459,7 @@ impl Game {
             let p = &self.player;
             self.atmos.tick(&self.world, [p.pos.x, p.pos.y, p.pos.z], self.menu.settings.render_distance);
         }
-        // EntityRenderer.updateRenderer -> addRainParticles: gotas, fumaça e som da chuva.
+        // EntityRenderer.updateRenderer -> addRainParticles: drops, smoke and rain sound.
         let feet = [self.player.pos.x, self.player.pos.y, self.player.pos.z];
         let rain = self.atmos.rain_fx(&self.world, &self.table, feet, self.menu.settings.fancy_graphics, self.menu.settings.particles);
         if !rain.is_empty() {
@@ -1480,11 +1480,11 @@ impl Game {
         if !self.spawned {
             return;
         }
-        // KeyBinding.isKeyDown: com chat/inventário aberto as teclas ficam soltas.
+        // KeyBinding.isKeyDown: with chat/inventory open the keys are released.
         let mut keys = if let Some(t) = &self.test {
             t.keys
         } else if self.grabbed && !self.hud.chat_open {
-            // Teclas das keybinds do options.txt (GameSettings.isKeyDown).
+            // Keys of the options.txt keybinds (GameSettings.isKeyDown).
             let k = |desc: &str| self.bind_down(desc);
             Keys {
                 forward: k("key.forward"),
@@ -1498,7 +1498,7 @@ impl Game {
         } else {
             Keys::default()
         };
-        // Controles de toque: o analógico e os botões valem como as teclas de andar, pular, agachar e correr.
+        // Touch controls: the analog stick and buttons count like the walk, jump, sneak and sprint keys.
         if self.toque.ativo && self.grabbed && !self.hud.chat_open {
             let d = self.toque.direcoes;
             keys.forward |= d.frente;
@@ -1509,8 +1509,8 @@ impl Game {
             keys.sneak |= self.toque.agachado;
             keys.sprint |= self.toque.correndo || d.correr;
         }
-        // Minecraft.runTick: soltar o botão direito encerra o uso do item (C07 RELEASE_USE_ITEM).
-        // MINE_RS_TEST_CONQUISTA: no tick 40, com a janela já na tela (o aviso dura 3 s).
+        // Minecraft.runTick: releasing the right button ends the item use (C07 RELEASE_USE_ITEM).
+        // MINE_RS_TEST_CONQUISTA: at tick 40, with the window already on screen (the toast lasts 3 s).
         if self.test.is_some() && self.hud.ticks == 40 {
             use crate::test_world::env;
             if let Some(v) = env("CONQUISTA") {
@@ -1528,7 +1528,7 @@ impl Game {
             if swing && self.hud.ticks % 10 == 0 {
                 self.player.swing_item();
             }
-            // Sem servidor: o fim do uso (status 9) é simulado quando a contagem acaba.
+            // No server: the end of use (status 9) is simulated when the count runs out.
             if self.player.item_use.is_some_and(|u| u.count <= 0) {
                 self.player.item_use = None;
             }
@@ -1538,8 +1538,8 @@ impl Game {
                 }
             }
         }
-        // Minecraft.runTick: com item em uso na hora das teclas, soltar o direito manda o C07 RELEASE e os cliques
-        // desse tick são descartados (isUsingItem é lido antes do onStoppedUsingItem).
+        // Minecraft.runTick: with an item in use at the time of the keys, releasing the right button sends C07 RELEASE and the clicks
+        // of that tick are discarded (isUsingItem is read before onStoppedUsingItem).
         let using_at_input = self.player.is_using_item();
         if self.test.is_none() && using_at_input && !self.right_down {
             self.player.item_use = None;
@@ -1547,14 +1547,14 @@ impl Game {
             self.send(serverbound::digging(5, (0, 0, 0), 0));
         }
         self.tick_interaction(using_at_input);
-        // EntityRenderer.updateRenderer roda antes do updateEntities.
+        // EntityRenderer.updateRenderer runs before updateEntities.
         self.camera.tick(&self.player);
         self.camera.portal = (self.hud.portal.prev, self.hud.portal.time);
         self.camera.confusion = self.hud.effects.has(crate::potion::CONFUSION);
         let held = self.held();
         self.first_person.update_equipped(held.as_ref(), self.hud.selected);
         self.player.mount = self.player.riding.and_then(|id| self.entities.mount_point(id));
-        // Os efeitos do próprio jogador (S1D/S1E) valem para a física: pulo, cegueira, braço.
+        // The player's own effects (S1D/S1E) apply to physics: jump, blindness, arm.
         let amp = |id| self.hud.effects.get(id).map(|e| e.amplifier);
         self.player.jump_boost = amp(8);
         self.player.haste = amp(3);
@@ -1566,7 +1566,7 @@ impl Game {
             .unwrap_or(0);
         self.player.mining_fatigue = amp(4);
         self.player.blindness = self.hud.effects.has(crate::potion::BLINDNESS);
-        // EntityPlayer.onUpdate: o item em uso tem que continuar sendo o da mão; senão clearItemInUse (sem pacote).
+        // EntityPlayer.onUpdate: the item in use has to remain the one in hand; otherwise clearItemInUse (no packet).
         if self.player.is_using_item() {
             let now = (self.hud.selected, self.held().map(|h| (h.id, h.damage)));
             if self.use_slot.map(|(s, id, d)| (s, Some((id, d)))) != Some(now) {
@@ -1578,8 +1578,8 @@ impl Game {
         let out = self.player.tick(&self.world, &self.table, &keys);
         let p = &mut self.player;
         crate::physics::chase(&mut p.prev_chasing, &mut p.chasing, p.pos);
-        // World.updateEntities: as outras entidades andam depois do jogador (e depois da mira e dos cliques do
-        // runTick, que usam as posições do fim do tick anterior).
+        // World.updateEntities: the other entities move after the player (and after the aim and clicks of
+        // runTick, which use the positions from the end of the previous tick).
         self.entities.tick_in(&self.world);
         for e in self.entities.list.values_mut() {
             if let Some((thunder, explode)) = e.obj.thunder.take() {
@@ -1622,8 +1622,8 @@ impl Game {
         self.sound.player_tick(&self.world, &self.player);
     }
 
-    /// MINE_RS_DEMO_PARTICULAS=1: chão de grama, tocha, fornalha acesa, portal, mesa de encantamento
-    /// e, a cada 5 s, uma amostra de cada tipo de partícula.
+    /// MINE_RS_DEMO_PARTICULAS=1: grass floor, torch, lit furnace, portal, enchanting table
+    /// and, every 5 s, a sample of each particle type.
     fn demo_particles_world(&mut self) {
         for cx in -3..3 {
             for cz in -3..3 {
@@ -1670,7 +1670,7 @@ impl Game {
         });
     }
 
-    /// `EffectRenderer.updateEffects` e as fontes de partículas do cliente (blocos, corrida, poções).
+    /// `EffectRenderer.updateEffects` and the client's particle sources (blocks, sprinting, potions).
     fn tick_particles(&mut self) {
         self.particles.setting = self.menu.settings.particles;
         if let Some((n, t)) = crate::particles::Particles::test_hook() {
@@ -1689,7 +1689,7 @@ impl Game {
         let p = &self.player;
         let feet = (p.pos.x.floor() as i32, p.pos.y.floor() as i32, p.pos.z.floor() as i32);
         penv!(self, env, {
-            // Corrida do próprio jogador e dos outros que correm (bit 3 do metadado 0).
+            // Sprinting of the player itself and of other players who sprint (bit 3 of metadata 0).
             let water = |x: f64, y: f64, z: f64| matches!(env.world.block(x.floor() as i32, y.floor() as i32, z.floor() as i32) >> 4, 8 | 9);
             if self.player.sprinting && !water(self.player.pos.x, self.player.pos.y, self.player.pos.z) {
                 self.particles.running(&env, self.player.pos, self.player.pos.y, self.player.vel, 0.6);
@@ -1710,8 +1710,8 @@ impl Game {
         });
     }
 
-    /// Opção "LOD": quando o jogador muda de coluna (ou a opção muda), as seções cujo nível não serve mais
-    /// voltam para a fila; a malha velha fica na tela até a nova chegar.
+    /// "LOD" option: when the player changes column (or the option changes), sections whose level no longer fits
+    /// go back to the queue; the old mesh stays on screen until the new one arrives.
     fn review_lod_levels(&mut self) {
         let on = self.menu.settings.lod;
         let (pcx, pcz) = ((self.player.pos.x.floor() as i32) >> 4, (self.player.pos.z.floor() as i32) >> 4);
@@ -1728,7 +1728,7 @@ impl Game {
         }
     }
 
-    /// Nível da malha para a seção que vai ser montada agora (e anota).
+    /// Mesh level for the section about to be built (and records it).
     fn take_lod_level(&mut self, key: Key) -> u8 {
         let on = self.menu.settings.lod;
         let (pcx, pcz) = ((self.player.pos.x.floor() as i32) >> 4, (self.player.pos.z.floor() as i32) >> 4);
@@ -1746,8 +1746,8 @@ impl Game {
         if self.world.dirty.is_empty() {
             return;
         }
-        // RenderGlobal.setupTerrain ("build near"): seções a até 16 blocos da seção dos pés são refeitas na hora
-        // (updateChunkNow), então o bloco colocado ou quebrado perto do jogador aparece no mesmo quadro.
+        // RenderGlobal.setupTerrain ("build near"): sections within 16 blocks of the feet section are rebuilt immediately
+        // (updateChunkNow), so a block placed or broken near the player appears on the same frame.
         let feet = (
             (self.player.pos.x.floor() as i32) >> 4,
             (self.player.pos.y.floor() as i32) >> 4,
@@ -1756,7 +1756,7 @@ impl Game {
         let near: Vec<Key> = self.world.dirty.iter().copied().filter(|k| (k.0 - feet.0).abs() <= 1 && (k.1 - feet.1).abs() <= 1 && (k.2 - feet.2).abs() <= 1).collect();
         for key in near {
             self.world.dirty.remove(&key);
-            // Versão nova: um resultado em paralelo mais velho para a mesma seção é descartado.
+            // New version: an older parallel result for the same section is discarded.
             *self.versions.entry(key).or_insert(0) += 1;
             match self.world.snapshot(key.0, key.1, key.2) {
                 None => {
@@ -1825,15 +1825,15 @@ impl Game {
         }
     }
 
-    /// Rede, ticks e malhas. Roda a cada volta do loop, mesmo com a janela
-    /// coberta ou minimizada: o servidor precisa receber os 20 pacotes de
-    /// movimento por segundo ou expulsa por "lag".
+    /// Network, ticks and meshes. Runs on every loop turn, even with the window
+    /// covered or minimized: the server must receive the 20 movement
+    /// packets per second or it kicks for "lag".
     fn update(&mut self, el: &ActiveEventLoop) {
         self.poll_server_pack();
         self.poll_login();
         if let Some(reason) = self.pump_network() {
             println!("desconectado: {}", crate::hud::plain(&reason));
-            // GuiDisconnected: "Conexão perdida" em jogo, "Falha ao conectar" antes de entrar.
+            // GuiDisconnected: "Connection lost" in game, "Failed to connect" before joining.
             let title = if self.spawned { "disconnect.lost" } else { "connect.failed" };
             self.leave(crate::menu::Screen::Disconnected(title.to_string(), reason));
         }
@@ -1865,8 +1865,8 @@ impl Game {
         self.far.update(&self.world, &self.table, pc, s.lod_distance, s.render_distance.clamp(2, 32), self.renderer.as_mut());
     }
 
-    /// Opção "Distância LOD": colunas carregadas no círculo da distância de renderização ficam com o terreno de
-    /// perto; o resto é do terreno de longe.
+    /// "LOD distance" option: loaded columns inside the render distance circle keep the near
+    /// terrain; the rest belongs to the far terrain.
     fn far_frame(&self) -> Option<mc_render::FarFrame> {
         if !self.far.active() {
             return None;
@@ -1905,7 +1905,7 @@ impl Game {
                     self.player.yaw,
                     self.player.pitch
                 );
-                // Jogadores vistos pelo cliente (testes de nametag e de rastreio).
+                // Players seen by the client (nametag and tracking tests).
                 for e in self.entities.list.values() {
                     if let crate::entities::Kind::Player { name, .. } = &e.kind {
                         println!("[stats] jogador {name} em {:.1} {:.1} {:.1}", e.pos.x, e.pos.y, e.pos.z);
@@ -1921,7 +1921,7 @@ impl Game {
         }
     }
 
-    /// Só para prints do céu sem servidor: MINE_RS_CEU=hora[,chuva[,trovão[,yaw[,pitch[,y]]]]].
+    /// Only for sky screenshots without a server: MINE_RS_CEU=hour[,rain[,thunder[,yaw[,pitch[,y]]]]].
     fn ceu_de_teste(&mut self) {
         let Some(v) = crate::test_world::ceu_valor() else { return };
         let n: Vec<f64> = v.split(',').filter_map(|s| s.trim().parse().ok()).collect();
@@ -1945,7 +1945,7 @@ impl Game {
         if let Some((_, _, frames)) = &mut self.stats {
             *frames += 1;
         }
-        // Brilho de encantamento animado (RenderItem.renderEffect usa Minecraft.getSystemTime()).
+        // Animated enchantment glint (RenderItem.renderEffect uses Minecraft.getSystemTime()).
         let now_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
         for (slot, img) in self.icons.animate(now_ms) {
             let (x, y) = icon_origin(slot);
@@ -1956,7 +1956,7 @@ impl Game {
         let p = &self.player;
         let alpha = (self.tick_acc / TICK).min(1.0);
         let pos = p.prev.lerp(p.pos, alpha);
-        // S43: a câmera nos olhos de outra entidade (o espectador vendo um jogador).
+        // S43: the camera in another entity's eyes (the spectator watching a player).
         let watched = self.view_entity.and_then(|id| self.entities.list.get(&id)).map(|e| {
             let mut q = Player::default();
             (q.pos, q.prev, q.yaw, q.prev_yaw, q.pitch, q.prev_pitch) = (e.pos, e.prev, e.yaw, e.prev_yaw, e.pitch, e.prev_pitch);
@@ -2016,7 +2016,7 @@ impl Game {
             }
         };
         if new_cfg != self.hud.chat_cfg {
-            // GameSettings.setOptionFloatValue/ChatColor: refreshChat refaz a quebra das linhas.
+            // GameSettings.setOptionFloatValue/ChatColor: refreshChat redoes the line wrapping.
             self.hud.chat_cfg = new_cfg;
             let open = self.hud.chat_open;
             self.hud.chat.refresh(&mut self.ui, &new_cfg, open);
@@ -2034,7 +2034,7 @@ impl Game {
                 third_person: self.camera.third_person as u8,
                 helmet_pumpkin: self.inv.player.get(5).and_then(Option::as_ref).is_some_and(|s| s.id == 86),
                 eyes_in_water: crate::camera::eyes_in_water(&self.world, &self.player),
-                // light_at devolve [céu, bloco, ...]; brightness_at recebe (bloco, céu).
+                // light_at returns [sky, block, ...]; brightness_at takes (block, sky).
                 brightness: crate::hud_stats::brightness_at((l[1] / 17) as i32, (l[0] / 17) as i32, self.time_of_day.abs()),
                 fancy: self.menu.settings.fancy_graphics,
                 border_warn: self.border.warning(self.player.pos.x, self.player.pos.z),
@@ -2044,12 +2044,12 @@ impl Game {
                 now_ms,
                 spectator: self.player.spectator,
             };
-            // EntityRenderer.updateCameraAndRender: renderGameOverlay com a GUI à mostra ou uma tela aberta.
+            // EntityRenderer.updateCameraAndRender: renderGameOverlay with the GUI visible or a screen open.
             if self.gui_visible() {
                 self.hud.draw(&mut self.ui, size.0 as f32 / gui_scale, size.1 as f32 / gui_scale, partial, &debug);
             }
             if self.sleep_gui {
-                // `GuiSleepMP`: o botão `multiplayer.stopSleeping` por cima do chat.
+                // `GuiSleepMP`: the `multiplayer.stopSleeping` button on top of the chat.
                 let (w, h) = (size.0 as f32 / gui_scale, size.1 as f32 / gui_scale);
                 crate::gui_special::sleep_button(w, h).draw(&mut self.ui, self.inv.mouse.0 as i32, self.inv.mouse.1 as i32);
             }
@@ -2063,7 +2063,7 @@ impl Game {
             }
         }
         self.prof.add(2, t);
-        // WorldClient.setWorldTime: horário negativo é o ciclo do dia parado; o mundo usa o valor absoluto.
+        // WorldClient.setWorldTime: negative time is the stopped day cycle; the world uses the absolute value.
         self.entities.world_time = self.time_of_day.abs();
         self.entities.gui_enabled = !self.hide_gui;
         self.entities.entity_shadows = self.menu.settings.entity_shadows;
@@ -2079,7 +2079,7 @@ impl Game {
             None => Vec::new(),
         };
         self.prof.add(3, t);
-        // RenderGlobal.renderWorldBorder: a parede vai com a mistura (770, 1) e o desvio de profundidade do TNT.
+        // RenderGlobal.renderWorldBorder: the wall goes with the blend (770, 1) and TNT's depth offset.
         if self.spawned {
             let p = self.player.prev.lerp(self.player.pos, alpha);
             let view = self.menu.settings.render_distance as f64 * 16.0;
@@ -2090,7 +2090,7 @@ impl Game {
                 }
             }
         }
-        // Mão em primeira pessoa (renderHand) ou o próprio jogador na terceira pessoa.
+        // First-person hand (renderHand) or the player itself in third person.
         let t = Instant::now();
         let mut hand = None;
         if self.spawned && !self.player.spectator {
@@ -2103,16 +2103,16 @@ impl Game {
                     let far = self.menu.settings.render_distance.clamp(2, 32) as f32 * 16.0;
                     let proj = glam::Mat4::perspective_rh(view.hand_fov.to_radians(), w as f32 / h.max(1) as f32, 0.05, far * 2.0);
                     let parts = self.menu.settings.model_parts;
-                    // renderHand: o item na mão some com o F1; os overlays (fogo) não.
+                    // renderHand: the held item disappears with F1; the overlays (fire) do not.
                     let models = if self.hide_gui {
                         Vec::new()
                     } else {
                         let fishing = self.entities.list.values().any(|e| matches!(e.kind, crate::entities::Kind::Object { kind: crate::naovivas::FISH_HOOK, data } if Some(data) == self.entities.own_id));
-                        // renderPlayerArm/renderPlayerArms: nada de braço com o jogador invisível (bit 5 do metadado 0).
+                        // renderPlayerArm/renderPlayerArms: no arm with an invisible player (bit 5 of metadata 0).
                         let arms = skin.filter(|_| self.hud.track.flags & 0x20 == 0).map(|(t, s)| (t, s, parts));
                         self.first_person.build(&self.player, alpha as f32, view.hand_base, light, arms, fishing, &mut self.items, &mut self.jar, &self.table, r, self.entities.maps_textures())
                     };
-                    // renderOverlays: no cliente o `fire` é zerado, então `isBurning` é só o bit 0 do metadado.
+                    // renderOverlays: on the client `fire` is zeroed, so `isBurning` is only bit 0 of the metadata.
                     let mut overlays = Vec::new();
                     if self.hud.track.flags & 1 != 0 {
                         if let Some(geo) = crate::fx::first_person_fire(&self.table) {
@@ -2125,7 +2125,7 @@ impl Game {
                 let start = models.len();
                 models.extend(self.local_model(alpha as f32, None, light));
                 front = start..models.len();
-                // Render.doRenderShadowAndFire do próprio jogador (entityShadows e não invisível).
+                // The player's own Render.doRenderShadowAndFire (entityShadows and not invisible).
                 if self.entities.entity_shadows && self.hud.track.flags & 0x20 == 0 {
                     let pos = self.player.prev.lerp(self.player.pos, alpha);
                     let d2 = (pos.as_vec3() - cam.eye).length_squared() as f64;
@@ -2172,8 +2172,8 @@ impl Game {
         if !lines.indices.is_empty() {
             models.push(DrawItem { tex: Tex::Ui, geo: lines, translucent: false });
         }
-        // isDrawBlockOutline: só com a GUI à mostra.
-        // EntityRenderer.renderWorld: getMouseOver a cada quadro, com o olhar deste quadro.
+        // isDrawBlockOutline: only with the GUI visible.
+        // EntityRenderer.renderWorld: getMouseOver every frame, with this frame's look direction.
         if self.spawned && self.grabbed {
             self.refresh_target();
         }
@@ -2184,7 +2184,7 @@ impl Game {
             let stage = (progress * 10.0) as usize;
             models.push(DrawItem { tex: Tex::Blocks, geo: interact::cracks(&self.table, pos, stage), translucent: true });
         }
-        // RenderGlobal.drawBlockDamageTexture: as rachaduras das outras entidades (some depois de 400 ticks).
+        // RenderGlobal.drawBlockDamageTexture: the cracks of other entities (they vanish after 400 ticks).
         let now = self.hud.ticks;
         self.break_anims.retain(|_, (_, _, t)| now.saturating_sub(*t) <= 400);
         for (pos, stage, _) in self.break_anims.values() {
@@ -2192,7 +2192,7 @@ impl Game {
                 models.push(DrawItem { tex: Tex::Blocks, geo: interact::cracks(&self.table, *pos, *stage as usize), translucent: true });
             }
         }
-        // Nametags: o placar visto por eles muda junto com os pacotes de placar.
+        // Nametags: the scoreboard as they see it changes along with the scoreboard packets.
         if self.board_dirty {
             self.board_dirty = false;
             let sb = &self.hud.scoreboard;
@@ -2235,7 +2235,7 @@ impl Game {
             self.menu.in_game = self.spawned;
             self.menu.draw(&mut self.ui, w, h);
         }
-        // Minecraft.runGameLoop: updateAchievementWindow depois de tudo, com o jogador no mundo.
+        // Minecraft.runGameLoop: updateAchievementWindow after everything, with the player in the world.
         if self.spawned {
             if let Some(s) = self.hud.achievements.icon() {
                 let key = icon_key(&s);
@@ -2246,7 +2246,7 @@ impl Game {
             let w = (size.0 as f32 / gui_scale).ceil() as i32;
             self.hud.achievements.draw(&mut self.ui, w, &self.icon_map);
         }
-        // Controles de toque por cima de tudo (com F1 somem só os do jogo).
+        // Touch controls on top of everything (with F1 only the game's disappear).
         let botoes_toque = !self.toque.mouse || self.menu.settings.touchscreen;
         if self.toque.ativo && botoes_toque && !(self.hide_gui && self.toque.modo() == Some(crate::touch::Modo::Jogo)) {
             let (w, h) = (size.0 as f32 / gui_scale, size.1 as f32 / gui_scale);
@@ -2269,7 +2269,7 @@ impl Game {
         let crosshair = crosshair && self.camera.third_person == 0;
         let gui_models = self.gui_models(size.0 as f32 / gui_scale, size.1 as f32 / gui_scale, &cam);
         self.prof.add(7, t);
-        // `setupTerrain`: a BFS a partir da seção do olho só passa por faces ligadas pelo ar.
+        // `setupTerrain`: the BFS from the eye section only passes through faces connected by air.
         let t = Instant::now();
         let visible = self.renderer.as_ref().map(|r| {
             let sc = Scene { world: &self.world, vis: &self.vis, table: &self.table, cam: &cam, planes: r.cam_planes(&cam), rear_view: self.camera.third_person == 2, spectator: self.hud.gamemode == 3 };
@@ -2279,7 +2279,7 @@ impl Game {
         let far = self.far_frame();
         let frame = Frame { far: far.as_ref(), cam: &cam, hand: hand.as_ref(), sky: &sky, sky_draws: &atm.sky_draws, weather_draws: &atm.weather_draws, late_draws: &atm.late_draws, models: &models, additive: &self.entities.additive, overlay: &self.entities.overlay, front: front.clone(), particles: &particles, ui: &self.ui, gui_scale, crosshair, gui_models: gui_models.as_ref(), visible: visible.as_ref() };
         let t = Instant::now();
-        // MINE_RS_PRINT_DIR (testes no modo fora da tela): o arquivo "pedido" com um nome vira <nome>.png lido da GPU.
+        // MINE_RS_PRINT_DIR (off-screen mode tests): the "request" file with a name becomes <name>.png read from the GPU.
         if let (Some(dir), Some(r)) = (&self.print_dir, &mut self.renderer) {
             if let Ok(nome) = std::fs::read_to_string(dir.join("pedido")) {
                 let _ = std::fs::remove_file(dir.join("pedido"));
@@ -2293,7 +2293,7 @@ impl Game {
                 return;
             }
         }
-        // render = só o trabalho da CPU; o tempo parado esperando a GPU vai para espera_gpu.
+        // render = only the CPU work; the time spent waiting for the GPU goes to espera_gpu.
         let espera = self.renderer.as_ref().map_or(0, |r| r.espera_gpu.as_micros());
         self.prof.add(9, t);
         self.prof.mover(9, 10, espera);
@@ -2307,7 +2307,7 @@ impl Game {
         if elapsed >= 1.0 {
             let fps = (self.fps_frames as f32 / elapsed).round();
             self.fps = fps as u32;
-            // Título: só os quadros por segundo e a memória do processo (VmRSS; no Windows, o conjunto de trabalho).
+            // Title: only frames per second and the process memory (VmRSS; on Windows, the working set).
             if let Some(w) = &self.window {
                 let ram = crate::debug_overlay::memory().0 / (1024 * 1024);
                 w.set_title(&format!("{fps} FPS · {ram} MB RAM"));
@@ -2337,7 +2337,7 @@ impl Game {
 
 
 impl Game {
-    /// Carrega no atlas as páginas unicode que o texto pediu.
+    /// Loads into the atlas the unicode pages the text asked for.
     fn load_font_pages(&mut self) {
         let wanted: Vec<u8> = self.ui.font.wanted.iter().copied().collect();
         for page in wanted {
@@ -2368,15 +2368,15 @@ impl Game {
         DVec3::new(-y.sin() * p.cos(), -p.sin(), y.cos() * p.cos())
     }
 
-    /// `EntityPlayerSP.swingItem`: anima o braço e manda o C0A.
+    /// `EntityPlayerSP.swingItem`: animates the arm and sends the C0A.
     fn swing(&mut self) {
         self.player.swing_item();
         self.send(serverbound::swing());
     }
 
-    /// `ItemStack.useItemRightClick` dos itens com ação (comer, beber, defender, arco).
+    /// `ItemStack.useItemRightClick` of items with an action (eat, drink, block, bow).
     fn start_item_use(&mut self, held: &mc_protocol::nbt::Slot) {
-        // `ItemWritableBook.onItemRightClick` -> `displayGUIBook`: o livro e pena abre o editor no cliente.
+        // `ItemWritableBook.onItemRightClick` -> `displayGUIBook`: the book and quill opens the editor on the client.
         if held.id == crate::gui_special::WRITABLE_BOOK && !self.player.spectator {
             let slot = 36 + self.hud.selected as usize;
             self.inv.open_book(held.clone(), true, self.name.clone(), slot);
@@ -2386,12 +2386,12 @@ impl Game {
         let Some(&(_, action, dur, always)) = crate::item_use::ITEM_USE.iter().find(|u| u.0 == held.id) else { return };
         let p = &self.player;
         let ok = match action {
-            // ItemFood: `canEat` (fome ou sempre comestível, e não invulnerável).
+            // ItemFood: `canEat` (hungry or always edible, and not invulnerable).
             UseAction::Eat => (always || p.food_level < 20) && !p.invulnerable,
-            // Poção de arremesso é atirada, não bebida.
+            // A splash potion is thrown, not drunk.
             UseAction::Drink => !(held.id == 373 && held.damage & 0x4000 != 0),
             UseAction::Block => true,
-            // ItemBow: criativo ou com flecha no inventário.
+            // ItemBow: creative or with an arrow in the inventory.
             UseAction::Bow => p.creative || self.inv.player.iter().flatten().any(|s| s.id == 262),
         };
         if ok {
@@ -2400,15 +2400,15 @@ impl Game {
         }
     }
 
-    /// S2F/S30 da janela 0 no slot da mão: o Java põe um `ItemStack` novo ali, e o `EntityPlayer.onUpdate` compara
-    /// o objeto (`itemstack == itemInUse`), então o uso para mesmo que o item seja igual (`clearItemInUse`, sem
-    /// pacote). É assim que o uso acaba quando o servidor cancela o consumo e só reenvia o slot, sem o status 9.
+    /// S2F/S30 of window 0 on the hand slot: Java puts a new `ItemStack` there, and `EntityPlayer.onUpdate` compares
+    /// the object (`itemstack == itemInUse`), so the use stops even if the item is equal (`clearItemInUse`, no
+    /// packet). This is how the use ends when the server cancels the consumption and only resends the slot, without status 9.
     fn mao_reescrita_pelo_servidor(&mut self) {
         self.player.clear_item_use();
         self.use_slot = None;
     }
 
-    /// `EntityPlayer.onItemUseFinish` no cliente: comida some uma da pilha, poção vira frasco (fora do criativo).
+    /// `EntityPlayer.onItemUseFinish` on the client: food loses one from the stack, potion becomes a bottle (outside creative).
     fn finish_item_use(&mut self) {
         self.use_slot = None;
         if self.hud.gamemode == 1 {
@@ -2424,7 +2424,7 @@ impl Game {
                     self.inv.player[slot] = None;
                 }
             }
-            // ItemPotion: a pilha de uma vira o frasco vazio; o leite (balde) vira balde.
+            // ItemPotion: a stack of one becomes the empty bottle; milk (bucket) becomes a bucket.
             UseAction::Drink => {
                 if s.count <= 1 {
                     let (id, damage) = if s.id == 335 { (325, 0) } else { (374, 0) };
@@ -2441,10 +2441,10 @@ impl Game {
         self.inv.hotbar(self.hud.selected).cloned()
     }
 
-    /// Mira, quebra contínua e uso repetido (porte de Minecraft.clickMouse/rightClickMouse e PlayerControllerMP).
+    /// Aim, continuous breaking and repeated use (port of Minecraft.clickMouse/rightClickMouse and PlayerControllerMP).
     fn tick_interaction(&mut self, using_at_input: bool) {
-        // Minecraft.runTick: rightClickDelayTimer cai antes de tudo; updateController (C09) e getMouseOver(1.0F)
-        // antes das teclas.
+        // Minecraft.runTick: rightClickDelayTimer drops before everything; updateController (C09) and getMouseOver(1.0F)
+        // before the keys.
         self.right_delay = self.right_delay.saturating_sub(1);
         self.sync_current_play_item();
         self.refresh_target();
@@ -2453,7 +2453,7 @@ impl Game {
         let attacks = std::mem::take(&mut self.attack_presses);
         let uses = std::mem::take(&mut self.use_presses);
         let picks = std::mem::take(&mut self.pick_presses);
-        // Com item em uso (espada defendendo, comendo, arco puxado) os cliques da fila são descartados.
+        // With an item in use (sword blocking, eating, bow drawn) the queued clicks are discarded.
         if active && !using {
             for _ in 0..attacks {
                 self.click_mouse();
@@ -2472,9 +2472,9 @@ impl Game {
         self.send_click_block_to_controller(self.left_down && active);
     }
 
-    /// `Minecraft.middleClickMouse` + `ForgeHooks.onPickBlock`: o item do bloco mirado (`getPickBlock`, tabela
-    /// gerada do Java). Na hotbar, troca para ele; no criativo, sem ele na hotbar, vai para o primeiro slot vazio
-    /// da hotbar (senão o da mão) e sai o C10. Mirar entidade (só no criativo) não foi portado.
+    /// `Minecraft.middleClickMouse` + `ForgeHooks.onPickBlock`: the targeted block's item (`getPickBlock`, table
+    /// generated from the Java). On the hotbar, switches to it; in creative, without it on the hotbar, goes to the first empty slot
+    /// of the hotbar (otherwise the hand) and the C10 goes out. Aiming at an entity (creative only) was not ported.
     fn middle_click_mouse(&mut self) {
         let Some(hit) = self.target.filter(|_| self.target_entity.is_none()) else { return };
         let state = self.world.block(hit.pos.0, hit.pos.1, hit.pos.2);
@@ -2484,7 +2484,7 @@ impl Game {
         let pick = &crate::gen_pick_block::PICK_BLOCK;
         let Ok(k) = pick.binary_search_by_key(&state, |r| r.0) else { return };
         let (_, item, damage) = pick[k];
-        // isItemEqual + areItemStackTagsEqual: mesmo item e dano, sem NBT.
+        // isItemEqual + areItemStackTagsEqual: same item and damage, no NBT.
         let same = |s: &Option<mc_protocol::nbt::Slot>| s.as_ref().is_some_and(|s| s.id == item && s.damage == damage && s.nbt.is_none());
         if let Some(x) = (0..9).find(|x| same(&self.inv.player[36 + x])) {
             self.hud.selected = x as u8;
@@ -2493,7 +2493,7 @@ impl Game {
         if self.hud.gamemode != 1 {
             return;
         }
-        // InventoryPlayer.getFirstEmptyStack: hotbar (36-44) e depois o resto (9-35); fora da hotbar, a mão.
+        // InventoryPlayer.getFirstEmptyStack: hotbar (36-44) and then the rest (9-35); outside the hotbar, the hand.
         let empty = (36..45).chain(9..36).find(|&i| self.inv.player[i].is_none());
         let slot = match empty {
             Some(i) if i >= 36 => (i - 36) as u8,
@@ -2505,7 +2505,7 @@ impl Game {
         self.send(crate::container_net::creative_slot(36 + slot as i16, Some(&stack)));
     }
 
-    /// `PlayerControllerMP.syncCurrentPlayItem`: o C09 só sai quando o slot mudou (no tick e antes das ações).
+    /// `PlayerControllerMP.syncCurrentPlayItem`: the C09 only goes out when the slot changed (on the tick and before actions).
     fn sync_current_play_item(&mut self) {
         if self.hud.selected != self.current_player_item {
             self.current_player_item = self.hud.selected;
@@ -2513,7 +2513,7 @@ impl Game {
         }
     }
 
-    /// `Minecraft.sendClickBlockToController`: soltar o botão zera o `leftClickCounter`.
+    /// `Minecraft.sendClickBlockToController`: releasing the button zeroes the `leftClickCounter`.
     fn send_click_block_to_controller(&mut self, down: bool) {
         if !down {
             self.left_click_counter = 0;
@@ -2533,7 +2533,7 @@ impl Game {
         }
     }
 
-    /// `EntityPlayer.getBreakSpeed` / `ForgeHooks.blockStrength` do bloco para o jogador agora.
+    /// `EntityPlayer.getBreakSpeed` / `ForgeHooks.blockStrength` of the block for the player right now.
     fn relative_hardness(&self, state: u16) -> f32 {
         let held = self.held();
         let helmet_aqua = self.inv.player.get(5).and_then(|s| s.as_ref()).is_some_and(|h| h.enchantment_level(6) > 0);
@@ -2543,7 +2543,7 @@ impl Game {
         interact::break_speed(state >> 4, held.map(|h| h.id), self.player.on_ground, in_water, mods)
     }
 
-    /// `PlayerControllerMP.isHittingPosition`: mesmo bloco e mesmo item (dano só conta em item sem durabilidade).
+    /// `PlayerControllerMP.isHittingPosition`: same block and same item (damage only counts on items without durability).
     fn is_hitting_position(&self, pos: (i32, i32, i32)) -> bool {
         let held = self.held();
         let same = match (&self.dig_item, &held) {
@@ -2556,8 +2556,8 @@ impl Game {
 
     /// `PlayerControllerMP.clickBlock`.
     fn click_block(&mut self, pos: (i32, i32, i32), face: u8) -> bool {
-        // PlayerControllerMP.clickBlock: aventura (sem isAllowEdit) só quebra o que o CanDestroy do item lista;
-        // fora da borda do mundo não quebra.
+        // PlayerControllerMP.clickBlock: adventure (without isAllowEdit) only breaks what the item's CanDestroy lists;
+        // outside the world border it does not break.
         if self.hud.gamemode == 3 {
             return false;
         }
@@ -2597,7 +2597,7 @@ impl Game {
         true
     }
 
-    /// `PlayerControllerMP.clickBlockCreative`: fogo na face clicada apaga (`World.extinguishFire`); senão quebra.
+    /// `PlayerControllerMP.clickBlockCreative`: fire on the clicked face is put out (`World.extinguishFire`); otherwise it breaks.
     fn click_block_creative(&mut self, pos: (i32, i32, i32), face: u8) {
         let d = [(0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1), (-1, 0, 0), (1, 0, 0)][face.min(5) as usize];
         let f = (pos.0 + d.0, pos.1 + d.1, pos.2 + d.2);
@@ -2613,14 +2613,14 @@ impl Game {
         self.destroy_block(pos, state);
     }
 
-    /// `PlayerControllerMP.resetBlockRemoving`: ABORT com a face de baixo.
+    /// `PlayerControllerMP.resetBlockRemoving`: ABORT with the bottom face.
     fn reset_block_removing(&mut self) {
         if self.digging.take().is_some() {
             self.send(serverbound::digging(1, self.current_block, 0));
         }
     }
 
-    /// `PlayerControllerMP.onPlayerDamageBlock`: um passo da quebra por tick com o botão segurado.
+    /// `PlayerControllerMP.onPlayerDamageBlock`: one breaking step per tick with the button held.
     fn on_player_damage_block(&mut self, pos: (i32, i32, i32), face: u8) -> bool {
         self.sync_current_play_item();
         if self.dig_delay > 0 {
@@ -2664,12 +2664,12 @@ impl Game {
         true
     }
 
-    /// `PlayerControllerMP.getIsHittingBlock`: quebrando um bloco no modo sobrevivência.
+    /// `PlayerControllerMP.getIsHittingBlock`: breaking a block in survival mode.
     fn is_hitting_block(&self) -> bool {
         self.digging.is_some()
     }
 
-    /// `Minecraft.clickMouse`: bater no ar (ou num bloco de ar) fora do criativo trava 10 ticks.
+    /// `Minecraft.clickMouse`: hitting the air (or an air block) outside creative locks for 10 ticks.
     fn click_mouse(&mut self) {
         if self.left_click_counter > 0 {
             return;
@@ -2685,14 +2685,14 @@ impl Game {
         }
     }
 
-    /// `Minecraft.rightClickMouse`: nada enquanto bate num bloco (`getIsHittingBlock`).
+    /// `Minecraft.rightClickMouse`: nothing while hitting a block (`getIsHittingBlock`).
     fn right_click_mouse(&mut self) {
         if !self.is_hitting_block() {
             self.use_item();
         }
     }
 
-    /// `PlayerControllerMP.attackEntity`: o C02 e, fora do espectador, o lado do cliente de
+    /// `PlayerControllerMP.attackEntity`: the C02 and, outside spectator, the client side of
     /// `EntityPlayer.attackTargetEntityWithCurrentItem`.
     fn attack_entity(&mut self, id: i32) {
         use crate::entities::Kind;
@@ -2704,7 +2704,7 @@ impl Game {
         let Some(e) = self.entities.list.get(&id) else { return };
         let held = self.held();
         let level = |ench: i32| held.as_ref().map_or(0, |h| h.enchantment_level(ench));
-        // EnchantmentHelper.getModifierForCreature: afiação sempre, julgamento em mortos-vivos, ruína em artrópodes.
+        // EnchantmentHelper.getModifierForCreature: sharpness always, smite on undead, bane of arthropods on arthropods.
         let (undead, arthropod) = match e.kind {
             Kind::Mob(51 | 54 | 57 | 64) => (true, false),
             Kind::Mob(52 | 59 | 60 | 67) => (false, true),
@@ -2713,16 +2713,16 @@ impl Game {
         let f1 = level(16) as f32 * 1.25 + if undead { level(17) as f32 * 2.5 } else { 0.0 } + if arthropod { level(18) as f32 * 2.5 } else { 0.0 };
         // getKnockbackModifier + 1 correndo.
         let i = level(19) + self.player.sprinting as i32;
-        // `if (f > 0.0F || f1 > 0.0F)`: com o dano de ataque zerado pelo servidor (S20) e sem encantamento de dano, o
-        // Java pula o golpe inteiro no cliente: não freia 0,6, não desliga a corrida e não solta partículas.
+        // `if (f > 0.0F || f1 > 0.0F)`: with the attack damage zeroed by the server (S20) and no damage enchantment, the
+        // Java skips the whole hit on the client: no 0.6 slowdown, does not turn off sprinting and emits no particles.
         if !golpe_tem_efeito(self.player.attack_damage, f1) {
             return;
         }
         let living = matches!(e.kind, Kind::Player { .. } | Kind::Mob(_));
         let p = &self.player;
         let crit = p.fall_distance > 0.0 && !p.on_ground && !p.on_ladder(&self.world) && !p.in_water && !p.blindness && p.riding.is_none() && living;
-        // attackEntityFrom no mundo do cliente: EntityOtherPlayerMP, barco, carrinho, cristal, bola de fogo e os
-        // pendurados devolvem true; os vivos (EntityLivingBase com isRemote) devolvem false.
+        // attackEntityFrom on the client world: EntityOtherPlayerMP, boat, minecart, crystal, fireball and the
+        // hanging ones return true; living ones (EntityLivingBase with isRemote) return false.
         use crate::naovivas::{BOAT, CRYSTAL, ITEM_FRAME, LARGE_FIREBALL, LEASH_KNOT, MINECART, PAINTING};
         let hit = match e.kind {
             Kind::Player { .. } => true,
@@ -2737,7 +2737,7 @@ impl Game {
             self.player.vel.z *= 0.6;
             self.player.set_sprinting(false);
         }
-        // onCriticalHit / onEnchantmentCritical: as partículas no alvo, como o S0B 4 e 5.
+        // onCriticalHit / onEnchantmentCritical: the particles on the target, like S0B 4 and 5.
         self.particles.setting = self.menu.settings.particles;
         if crit {
             penv!(self, env, { self.particles.emit_at_entity(&env, id, 9) });
@@ -2747,10 +2747,10 @@ impl Game {
         }
     }
 
-    /// `PlayerControllerMP.onPlayerDestroyBlock`: o bloco some no cliente na hora, com as partículas e o som
-    /// do `playAuxSFX(2001)` (o servidor manda o 2001 para os outros, não para quem quebrou).
+    /// `PlayerControllerMP.onPlayerDestroyBlock`: the block vanishes on the client right away, with the particles and the sound
+    /// of `playAuxSFX(2001)` (the server sends 2001 to the others, not to whoever broke it).
     fn destroy_block(&mut self, pos: (i32, i32, i32), state: u16) {
-        // Criativo com espada não quebra.
+        // Creative with a sword does not break.
         if self.hud.gamemode == 1 && self.held().is_some_and(|h| matches!(h.id, 267 | 268 | 272 | 276 | 283)) {
             return;
         }
@@ -2768,9 +2768,9 @@ impl Game {
         self.current_block.1 = -1;
     }
 
-    /// `ItemBlock.canPlaceBlockOnSide` + o destino do `onItemUse`, só para os blocos do caminho genérico
-    /// (`getMetadata` + `getStateFromMeta`, sem `onBlockPlaced` próprio): `None` = bloco sem previsão (o servidor
-    /// decide), `Some(None)` = não cabe, `Some(Some((pos, estado)))` = cabe ali.
+    /// `ItemBlock.canPlaceBlockOnSide` + the destination of `onItemUse`, only for blocks on the generic path
+    /// (`getMetadata` + `getStateFromMeta`, without their own `onBlockPlaced`): `None` = block with no prediction (the server
+    /// decides), `Some(None)` = does not fit, `Some(Some((pos, state)))` = fits there.
     #[allow(clippy::type_complexity)]
     fn item_block_target(&self, hit: interact::Hit, held: &mc_protocol::nbt::Slot) -> Option<Option<((i32, i32, i32), u16)>> {
         if held.count == 0 || !(1..256).contains(&held.id) {
@@ -2778,7 +2778,7 @@ impl Game {
         }
         let id = held.id as u16;
         let meta = place_meta(id, held.damage as u16 & 15, hit.face)?;
-        // Block.isReplaceable do bloco clicado; senão vai para o lado da face.
+        // Block.isReplaceable of the clicked block; otherwise goes to the side of the face.
         let clicked = self.world.block(hit.pos.0, hit.pos.1, hit.pos.2);
         if clicked >> 4 == 175 {
             return None;
@@ -2789,11 +2789,11 @@ impl Game {
             let d = [(0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1), (-1, 0, 0), (1, 0, 0)][hit.face.min(5) as usize];
             (hit.pos.0 + d.0, hit.pos.1 + d.1, hit.pos.2 + d.2)
         };
-        // World.setBlockState fora de 0..256 falha; o servidor também recusa.
+        // World.setBlockState outside 0..256 fails; the server also refuses.
         if !(0..255).contains(&pos.1) {
             return Some(None);
         }
-        // World.canBlockBePlaced: material substituível e nenhuma entidade (preventEntitySpawning) na caixa.
+        // World.canBlockBePlaced: replaceable material and no entity (preventEntitySpawning) in the box.
         if !replaceable_material(self.world.block(pos.0, pos.1, pos.2) >> 4) {
             return Some(None);
         }
@@ -2815,8 +2815,8 @@ impl Game {
         Some(Some((pos, id << 4 | meta)))
     }
 
-    /// O resto do `ItemBlock.onItemUse` no mundo do cliente: o bloco aparece na hora, o som de colocar toca e a
-    /// pilha diminui (fora do criativo); o servidor confirma ou desfaz depois.
+    /// The rest of `ItemBlock.onItemUse` on the client world: the block appears right away, the place sound plays and the
+    /// stack shrinks (outside creative); the server confirms or undoes it later.
     fn apply_place(&mut self, pos: (i32, i32, i32), state: u16) {
         self.world.set_block(pos.0, pos.1, pos.2, state);
         self.tiles.block_changed(pos.0, pos.1, pos.2, state);
@@ -2835,24 +2835,24 @@ impl Game {
         }
     }
 
-    /// `EntityRenderer.getMouseOver`: o bloco pelo raio e, por cima dele, a entidade colidível mais perto.
-    /// Roda no começo do tick, a cada quadro e no clique, sempre com a direção atual do olhar.
+    /// `EntityRenderer.getMouseOver`: the block by ray and, on top of it, the closest collidable entity.
+    /// Runs at the start of the tick, every frame and on click, always with the current look direction.
     fn refresh_target(&mut self) {
         let creative = self.hud.gamemode == 1;
         let reach = if creative { 5.0 } else { 4.5 };
         let (eye, dir) = (self.eye(), self.look());
         self.target = if self.hud.gamemode == 3 { None } else { interact::raycast(&self.world, &self.table, eye, dir, reach) };
-        // extendedReach (criativo): 6 blocos; senão o alcance do bloco, e entidade a mais de 3 vira erro.
+        // extendedReach (creative): 6 blocks; otherwise the block's reach, and an entity beyond 3 becomes a miss.
         let d0 = if creative { 6.0 } else { reach };
         let far_miss = !creative && d0 > 3.0;
         let d1 = self.target.map_or(d0, |h| (h.point - eye).length());
-        let mut pointed: Option<(i32, DVec3, DVec3)> = None; // id, ponto relativo à entidade, ponto no mundo
+        let mut pointed: Option<(i32, DVec3, DVec3)> = None; // id, point relative to the entity, point in the world
         let mut d2 = d1;
         for (id, e) in &self.entities.list {
             if Some(*id) == self.entities.own_id || !e.can_be_collided(&self.entities.players) {
                 continue;
             }
-            // getCollisionBorderSize: 0,1 para todos os lados.
+            // getCollisionBorderSize: 0.1 on all sides.
             let (w, h) = e.size();
             let half = w as f64 / 2.0 + 0.1;
             let min = e.pos - DVec3::new(half, 0.1, half);
@@ -2867,7 +2867,7 @@ impl Game {
                 if d3 < d2 || d2 == 0.0 {
                     let hit = eye + dir * d3;
                     let at = hit - e.pos;
-                    // Montaria do próprio jogador (canRiderInteract falso): só quando nada mais foi pego.
+                    // The player's own mount (canRiderInteract false): only when nothing else was hit.
                     if self.player.riding == Some(*id) {
                         if d2 == 0.0 {
                             pointed = Some((*id, at, hit));
@@ -2882,7 +2882,7 @@ impl Game {
         self.target_entity = None;
         if let Some((id, at, hit)) = pointed {
             if far_miss && (hit - eye).length() > 3.0 {
-                // MovingObjectType.MISS: nem a entidade nem o bloco atrás.
+                // MovingObjectType.MISS: neither the entity nor the block behind.
                 self.target = None;
             } else if d2 < d1 || self.target.is_none() {
                 self.target_entity = Some((id, at));
@@ -2891,7 +2891,7 @@ impl Game {
         }
     }
 
-    /// `Minecraft.rightClickMouse` (quem chama confere o `getIsHittingBlock`).
+    /// `Minecraft.rightClickMouse` (the caller checks `getIsHittingBlock`).
     fn use_item(&mut self) {
         self.right_delay = 4;
         let held = self.held();
@@ -2914,7 +2914,7 @@ impl Game {
                 }
             }
         }
-        // Nem a entidade nem o bloco "pegaram" o clique: usa o item no ar (espada, comida, arco, balde...).
+        // Neither the entity nor the block "took" the click: uses the item in the air (sword, food, bow, bucket...).
         if flag {
             if let Some(h) = &held {
                 self.send_use_item(h);
@@ -2922,7 +2922,7 @@ impl Game {
         }
     }
 
-    /// `PlayerControllerMP.sendUseItem`: C08 sem posição e o `useItemRightClick`.
+    /// `PlayerControllerMP.sendUseItem`: C08 without a position and the `useItemRightClick`.
     fn send_use_item(&mut self, held: &mc_protocol::nbt::Slot) {
         if self.hud.gamemode == 3 {
             return;
@@ -2932,7 +2932,7 @@ impl Game {
         self.start_item_use(held);
     }
 
-    /// `isPlayerRightClickingOnEntity` + `interactWithEntitySendPacket`: true se a entidade ficou com o clique.
+    /// `isPlayerRightClickingOnEntity` + `interactWithEntitySendPacket`: true if the entity kept the click.
     fn right_click_entity(&mut self, id: i32, at: DVec3, held: Option<&mc_protocol::nbt::Slot>) -> bool {
         use crate::entities::Kind;
         use crate::naovivas::{BOAT, ITEM_FRAME, LEASH_KNOT, MINECART};
@@ -2940,17 +2940,17 @@ impl Game {
         self.send(serverbound::use_entity(id, 2, Some([at.x as f32, at.y as f32, at.z as f32])));
         let spectator = self.hud.gamemode == 3;
         let Some(e) = self.entities.list.get(&id) else { return false };
-        // EntityArmorStand.interactAt: true no cliente (menos o marcador).
+        // EntityArmorStand.interactAt: true on the client (except the marker).
         if !spectator && matches!(e.kind, Kind::Object { kind: crate::entities::ARMOR_STAND, .. }) && e.meta_byte(10) & 0x10 == 0 {
             return true;
         }
-        // EntityPlayer.interactWith: interactFirst da entidade ou interactWithEntity do item (só os comuns).
+        // EntityPlayer.interactWith: the entity's interactFirst or the item's interactWithEntity (only the common ones).
         let sneaking = self.player.sneaking;
         let held_id = held.map_or(0, |h| h.id);
         let first = match e.kind {
-            // EntityVillager: vivo, adulto, sem troca em andamento, sem agachar e sem ovo na mão.
+            // EntityVillager: alive, adult, no trade in progress, not sneaking and no egg in hand.
             Kind::Mob(120) => !e.dead && !e.child() && !sneaking && held_id != 383,
-            // Cavalo e porco selado montam; carrinho, barco e os pendurados ficam com o clique.
+            // Saddled horse and pig mount; minecart, boat and the hanging ones keep the click.
             Kind::Mob(100) => true,
             Kind::Mob(90) => e.meta_byte(16) & 1 != 0,
             Kind::Object { kind, .. } => matches!(kind, BOAT | MINECART | ITEM_FRAME | LEASH_KNOT),
@@ -2958,7 +2958,7 @@ impl Game {
         };
         let item = matches!(e.kind, Kind::Mob(_))
             && match held_id {
-                // Etiqueta com nome, sela no porco, tesoura e tinta na ovelha.
+                // Name tag, saddle on the pig, shears and dye on the sheep.
                 421 => held.and_then(|h| h.display_name()).is_some(),
                 329 => matches!(e.kind, Kind::Mob(90)),
                 359 => matches!(e.kind, Kind::Mob(91 | 96)),
@@ -2970,10 +2970,10 @@ impl Game {
         !spectator && (first || item)
     }
 
-    /// `PlayerControllerMP.onPlayerRightClick`: o bloco reage ou o item é usado nele (C08 com posição).
+    /// `PlayerControllerMP.onPlayerRightClick`: the block reacts or the item is used on it (C08 with a position).
     fn on_player_right_click(&mut self, hit: interact::Hit, held: Option<&mc_protocol::nbt::Slot>) -> bool {
         self.sync_current_play_item();
-        // Fora da borda do mundo não usa o bloco nem coloca.
+        // Outside the world border it neither uses the block nor places.
         if !self.border.contains(hit.pos.0, hit.pos.2) {
             return false;
         }
@@ -2987,7 +2987,7 @@ impl Game {
             if !flag {
                 if let Some(h) = held.filter(|h| (1..256).contains(&h.id)) {
                     match self.item_block_target(hit, h) {
-                        // canPlaceBlockOnSide falso: sem C08 posicionado (o rightClickMouse manda o do ar).
+                        // canPlaceBlockOnSide false: no positioned C08 (rightClickMouse sends the air one).
                         Some(None) => return false,
                         Some(Some(t)) => place = Some(t),
                         None => {}
@@ -2995,15 +2995,15 @@ impl Game {
                 }
             }
         }
-        // C08 com a posição do clique na face: (int)(hitX * 16), de 0 a 16.
+        // C08 with the click position on the face: (int)(hitX * 16), from 0 to 16.
         let rel = hit.point - DVec3::new(hit.pos.0 as f64, hit.pos.1 as f64, hit.pos.2 as f64);
         let cursor = [rel.x, rel.y, rel.z].map(|v| ((v as f32 * 16.0) as i32).clamp(0, 16) as u8);
         self.send(serverbound::block_placement(Some(hit.pos), hit.face, held, cursor));
         if !flag && self.hud.gamemode != 3 {
             let Some(h) = held else { return false };
             flag = if h.id < 256 {
-                // ItemBlock.onItemUse: canPlayerEdit (aventura: CanPlaceOn com o bloco de apoio); colocou (previsto
-                // aqui) ou é um bloco sem previsão, que o servidor decide.
+                // ItemBlock.onItemUse: canPlayerEdit (adventure: CanPlaceOn with the supporting block); placed (predicted
+                // here) or a block with no prediction, which the server decides.
                 const STEP: [(i32, i32, i32); 6] = [(0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1), (-1, 0, 0), (1, 0, 0)];
                 let editable = |g: &Self, pos: (i32, i32, i32)| {
                     let d = STEP[hit.face as usize % 6];
@@ -3025,12 +3025,12 @@ impl Game {
         flag
     }
 
-    /// Garante o ícone de (id, dano) no atlas da GUI.
+    /// Ensures the (id, damage) icon in the GUI atlas.
     fn ensure_icon(&mut self, key: IconKey) {
         let mut variant = key.2;
         if let Some(item) = crate::tile_entities::entity_from_variant(key.2) {
-            // Só é `builtin/entity` se o modelo do item (o do pacote de recursos, se houver) for: um pacote pode
-            // trocar as cabeças por um ícone plano (`builtin/generated`), e aí vale o modelo normal.
+            // It is only `builtin/entity` if the item's model (the resource pack's, if any) is: a pack can
+            // swap heads for a flat icon (`builtin/generated`), and then the normal model applies.
             if self.icons.entity_display(key.0, key.1, &mut self.jar).is_some() {
                 self.ensure_entity_icon(key, item);
                 return;
@@ -3049,8 +3049,8 @@ impl Game {
         }
     }
 
-    /// Ícone de item `builtin/entity` (`TileEntityItemStackRenderer`): a geometria do tile entity vista
-    /// pelo `display.gui` do modelo do item, rasterizada na CPU. Devolve se a textura já é a definitiva.
+    /// `builtin/entity` item icon (`TileEntityItemStackRenderer`): the tile entity geometry seen
+    /// through the item model's `display.gui`, rasterized on the CPU. Returns whether the texture is already the final one.
     fn ensure_entity_icon(&mut self, key: IconKey, item: crate::tile_entities::EntityItem) -> bool {
         use crate::models::{Sink, FULL_LIGHT};
         let Some(gui) = self.icons.entity_display(key.0, key.1, &mut self.jar) else { return true };
@@ -3058,7 +3058,7 @@ impl Game {
         let lights = mc_render::items::gui_model_lights(gui).map(glam::Vec3::from);
         let mut geo = mc_world::mesh::Geometry::default();
         let mut sink = Sink { geo: &mut geo, tex: (64.0, 64.0), tint: [1.0; 3], alpha: 255, light: FULL_LIGHT, lights };
-        // RenderItem.renderItem (isBuiltInRenderer): o giro de 180° em Y antes do renderByItem, como na mão e no chão.
+        // RenderItem.renderItem (isBuiltInRenderer): the 180° turn around Y before renderByItem, as in hand and on the ground.
         crate::tile_entities::emit_item(&item, &mut sink, &crate::first_person::builtin_matrix(glam::Mat4::IDENTITY));
         let img = mc_render::items::render_entity_icon(&geo, &tex, gui);
         if let Some(s) = self.icons.put(key.0, key.1, key.2) {
@@ -3074,8 +3074,8 @@ impl Game {
         done
     }
 
-    /// `MINE_RS_TEST_TAB=n[:hearts|:integer]`: o próprio jogador e n-1 de mentira (um time com
-    /// prefixo, um espectador, pings variados) e, com o sufixo, um objetivo no espaço 0.
+    /// `MINE_RS_TEST_TAB=n[:hearts|:integer]`: the player itself and n-1 fake ones (a team with a
+    /// prefix, a spectator, varied pings) and, with the suffix, an objective in slot 0.
     fn test_tab(&mut self, v: &str) {
         use crate::entities::PlayerInfo;
         use crate::entity_net::Uuid;
@@ -3107,8 +3107,8 @@ impl Game {
         self.hud.show_tab = true;
     }
 
-    /// O próprio jogador como o `RenderPlayer` desenha: no mundo (terceira pessoa) ou numa tela (`gui`),
-    /// com o item da mão (`getHeldItem`), a armadura e as partes da skin das opções.
+    /// The player itself as `RenderPlayer` draws it: in the world (third person) or on a screen (`gui`),
+    /// with the hand item (`getHeldItem`), the armor and the skin parts from the options.
     fn local_model(&mut self, partial: f32, gui: Option<&crate::entities::GuiView>, light: [u8; 4]) -> Vec<DrawItem> {
         let use_ticks = self.player.item_use.map(|u| u.max_duration - u.count);
         let fishing = self.own_fishing();
@@ -3127,24 +3127,24 @@ impl Game {
                 entity: crate::tile_entities::entity_item(s).map(crate::tile_entities::entity_variant),
             })
         };
-        // Inventário do jogador: 5 capacete, 6 peito, 7 calça, 8 botas.
+        // Player inventory: 5 helmet, 6 chestplate, 7 leggings, 8 boots.
         let slot = |i: usize| self.inv.player.get(i).and_then(Option::as_ref);
         let held = worn(self.inv.hotbar(self.hud.selected)).map(|w| crate::entities::Worn { model: crate::first_person::entity_override(w.id, fishing, use_ticks), ..w });
         let armor = [worn(slot(8)), worn(slot(7)), worn(slot(6)), worn(slot(5))];
         let parts = self.menu.settings.model_parts;
-        // LayerCape: a parte CAPE das opções e o jogador visível.
+        // LayerCape: the CAPE part from the options and the player visible.
         let cape = if parts & 1 != 0 && self.hud.track.flags & 0x20 == 0 { self.entities.local_cape(&self.name, session_uuid.as_deref()) } else { None };
         self.entities.draw_local(&self.player, partial, gui, skin, parts, held, armor, light, self.hud.ticks as u32, cape, &mut self.items, &self.table, r, &mut self.jar)
     }
 
-    /// Atende o pedido de modelo 3D da GUI (`UiBatch::gui3d`) com a projeção da tela
+    /// Serves the GUI's 3D model request (`UiBatch::gui3d`) with the screen projection
     /// (`GuiScreen`: `ortho(0, w, h, 0, 1000, 3000)` e `translate(0, 0, -2000)`).
     fn gui_models(&mut self, w: f32, h: f32, cam: &mc_render::Camera) -> Option<mc_render::GuiModels> {
         use mc_render::ui::Gui3d;
         match self.ui.gui3d? {
             Gui3d::Entity { at, x, y, scale, mx, my, entity } => {
                 let view = crate::entities::GuiView::new(x as f32, y as f32, scale as f32, mx, my);
-                // O lightmap fica no máximo (o setLightmapTextureCoords(240, 240) do GuiContainer).
+                // The lightmap stays at maximum (GuiContainer's setLightmapTextureCoords(240, 240)).
                 let models = if entity == -1 { self.local_model(1.0, Some(&view), crate::models::FULL_LIGHT) } else { self.gui_entity_model(entity, &view, cam) };
                 let proj = glam::Mat4::orthographic_rh(0.0, w, h, 0.0, 1000.0, 3000.0) * glam::Mat4::from_translation(glam::Vec3::new(0.0, 0.0, -2000.0));
                 Some(mc_render::GuiModels { at, proj, viewport: None, models })
@@ -3153,7 +3153,7 @@ impl Game {
                 use glam::{Mat4, Vec3};
                 let b = self.inv.ui.book.clone();
                 let open = b.o_open + (b.open - b.o_open) * partial;
-                // (x - truncateDoubleToInt(x)) * 1,6 - 0,3, preso em 0..1.
+                // (x - truncateDoubleToInt(x)) * 1.6 - 0.3, clamped to 0..1.
                 let page = |o: f32| {
                     let v = b.o_flip + (b.flip - b.o_flip) * partial + o;
                     ((v - v.trunc()) * 1.6 - 0.3).clamp(0.0, 1.0)
@@ -3169,11 +3169,11 @@ impl Game {
                 let r = self.renderer.as_mut()?;
                 let tex = self.entities.textures_mut().jar(r, &mut self.jar, "entity/enchanting_table_book")?;
                 let mut geo = mc_world::mesh::Geometry::default();
-                // enableStandardItemLighting com a modelview zerada: as luzes ficam como no mundo.
+                // enableStandardItemLighting with a zeroed modelview: the lights stay as in the world.
                 let mut sink = crate::models::Sink { geo: &mut geo, tex: (64.0, 32.0), tint: [1.0; 3], alpha: 255, light: crate::models::FULL_LIGHT, lights: crate::models::WORLD_LIGHTS };
                 crate::enchant::emit_book(&mut sink, &m, 0.0, page(0.25), page(0.75), open);
                 let proj = Mat4::from_translation(Vec3::new(-0.34, 0.23, 0.0)) * Mat4::perspective_rh(90f32.to_radians(), 1.3333334, 9.0, 80.0);
-                // glViewport((sw - 320) / 2 * escala, (sh - 240) / 2 * escala, 320 * escala, 240 * escala), y de baixo.
+                // glViewport((sw - 320) / 2 * scale, (sh - 240) / 2 * scale, 320 * scale, 240 * scale), y from the bottom.
                 let (dw, dh) = r.size();
                 let scale = (dw as f32 / w).round() as i32;
                 let (sw, sh) = (w.ceil() as i32, h.ceil() as i32);
@@ -3184,21 +3184,21 @@ impl Game {
         }
     }
 
-    /// Outra entidade numa tela (o cavalo do `GuiScreenHorseInventory`).
+    /// Another entity on a screen (the `GuiScreenHorseInventory` horse).
     fn gui_entity_model(&mut self, entity: i32, view: &crate::entities::GuiView, cam: &mc_render::Camera) -> Vec<DrawItem> {
         let Some(r) = &mut self.renderer else { return Vec::new() };
         self.entities.draw_in_gui(entity, view, cam, &self.world, r, &mut self.jar, &mut self.items, &self.table)
     }
 
-    /// `RenderGuardian`: o raio do guardião até o alvo (metadado 17), opaco e com luz cheia, girando com a idade
-    /// do mundo e mudando de cor com o tempo de ataque.
+    /// `RenderGuardian`: the guardian's beam to the target (metadata 17), opaque and fully lit, spinning with the world
+    /// age and changing color with the attack time.
     fn guardian_beams(&mut self, t: f32) -> Vec<DrawItem> {
         use crate::entities::Kind;
         use mc_world::mesh::{Geometry, Vertex};
         let td = t as f64;
         let mut beams = Vec::new();
         for e in self.entities.list.values().filter(|e| e.kind == Kind::Mob(68) && e.attack_target != 0) {
-            // getTargetedEntity: só EntityLivingBase; o próprio jogador não está na lista.
+            // getTargetedEntity: only EntityLivingBase; the player itself is not in the list.
             let target = if Some(e.attack_target) == self.entities.own_id {
                 Some((self.player.prev.lerp(self.player.pos, td), 1.8))
             } else {
@@ -3221,8 +3221,8 @@ impl Game {
             let scroll = time * 0.5 % 1.0;
             let spin = time as f64 * 0.05 * (1.0 - 2.5);
             let p2 = progress * progress;
-            // WorldRenderer.color(int r, g, b, a) monta `a << 24 | b << 16 | g << 8 | r`: o vermelho passa de 255 no
-            // fim do ataque e o excesso cai no verde.
+            // WorldRenderer.color(int r, g, b, a) builds `a << 24 | b << 16 | g << 8 | r`: the red goes past 255 at the
+            // end of the attack and the excess spills into the green.
             let packed = (64 + (p2 * 240.0) as i32) | (32 + (p2 * 192.0) as i32) << 8 | (128 - (p2 * 64.0) as i32) << 16;
             let color = [packed as u8, (packed >> 8) as u8, (packed >> 16) as u8, 255];
             let (r0, r1) = (0.2f64, 0.2 * 1.41);
@@ -3246,13 +3246,13 @@ impl Game {
         beams.into_iter().map(|geo| DrawItem { tex: Tex::Custom(tex), geo, translucent: false }).collect()
     }
 
-    /// O próprio jogador tem anzol na água (`fishEntity`).
+    /// The player itself has a hook in the water (`fishEntity`).
     fn own_fishing(&self) -> bool {
         self.entities.list.values().any(|e| matches!(e.kind, crate::entities::Kind::Object { kind: crate::naovivas::FISH_HOOK, data } if Some(data) == self.entities.own_id))
     }
 
-    /// Linhas dos anzóis (`RenderFish`): o pescador é a entidade do campo `data` do 0x0E. O próprio
-    /// jogador em primeira pessoa segura a vara na frente da câmera; os outros, na mão pelo corpo.
+    /// Hook lines (`RenderFish`): the fisher is the entity in the `data` field of 0x0E. The player itself
+    /// in first person holds the rod in front of the camera; the others, in the hand at the body.
     fn fishing_lines(&self, t: f32) -> mc_world::mesh::Geometry {
         use crate::entities::Kind;
         let mut geo = mc_world::mesh::Geometry::default();
@@ -3260,7 +3260,7 @@ impl Game {
         for e in self.entities.list.values() {
             let Kind::Object { kind: crate::naovivas::FISH_HOOK, data } = e.kind else { continue };
             let hook = e.prev.lerp(e.pos, td) + DVec3::new(0.0, 0.25, 0.0);
-            // (posição interpolada, pitch, yaw, corpo, balanço, altura dos olhos, agachado, é o local em 1ª pessoa)
+            // (interpolated position, pitch, yaw, body, swing, eye height, sneaking, is the local one in 1st person)
             let angler = if Some(data) == self.entities.own_id {
                 let p = &self.player;
                 let lerp = |a: f32, b: f32| a + (b - a) * t;
@@ -3290,8 +3290,8 @@ impl Game {
         geo
     }
 
-    /// Caixas do F3+B de cada entidade desenhada (não invisível, dentro da distância) e do próprio
-    /// jogador fora da primeira pessoa.
+    /// F3+B boxes of each drawn entity (not invisible, within distance) and of the
+    /// player outside first person.
     fn debug_boxes_geo(&self, partial: f32) -> mc_world::mesh::Geometry {
         use crate::entities::{Kind, ARMOR_STAND};
         let mut geo = mc_world::mesh::Geometry::default();
@@ -3304,7 +3304,7 @@ impl Game {
             }
             let (w, h) = e.size();
             let living = matches!(e.kind, Kind::Player { .. } | Kind::Mob(_) | Kind::Object { kind: ARMOR_STAND, .. });
-            // EntityLivingBase.getLook interpola o pitch e a cabeça.
+            // EntityLivingBase.getLook interpolates the pitch and the head.
             let look = living.then(|| {
                 let lerp = |a: f32, b: f32| a + (b - a) * partial;
                 (e.eye_height() as f64, interact::look_vector(lerp(e.prev_pitch, e.pitch), lerp(e.prev_head_yaw, e.head_yaw)))
@@ -3318,13 +3318,13 @@ impl Game {
         geo
     }
 
-    /// `!hideGUI || currentScreen != null` (chat, inventário e menus contam como tela).
+    /// `!hideGUI || currentScreen != null` (chat, inventory and menus count as a screen).
     fn gui_visible(&self) -> bool {
         !self.hide_gui || self.hud.chat_open || self.inv.is_open() || self.menu.screen != crate::menu::Screen::None
     }
 
-    /// Combinações com F3 de `Minecraft.runTick` (sem tela aberta). F3+F não faz nada na 1.8.9
-    /// (`setOptionValue` não trata RENDER_DISTANCE).
+    /// F3 combinations of `Minecraft.runTick` (no screen open). F3+F does nothing in 1.8.9
+    /// (`setOptionValue` does not handle RENDER_DISTANCE).
     fn f3_combo(&mut self, code: KeyCode) {
         match code {
             KeyCode::KeyD => self.hud.chat.clear(),
@@ -3343,7 +3343,7 @@ impl Game {
         }
     }
 
-    /// O que a tela F3 mostra neste quadro.
+    /// What the F3 screen shows in this frame.
     fn debug_info(&self) -> DebugInfo {
         use mc_world::states;
         let s = &self.menu.settings;
@@ -3376,7 +3376,7 @@ impl Game {
             render_distance: s.render_distance,
             pending_compile: self.world.dirty.len() + self.mesh_in_flight,
             free_builders: rayon::current_num_threads().saturating_sub(self.mesh_in_flight),
-            // O próprio jogador conta no total e, fora da primeira pessoa, entre os desenhados.
+            // The player itself counts in the total and, outside first person, among the drawn ones.
             entities_rendered: self.entities.rendered + (self.camera.third_person != 0) as usize,
             entities_total: self.entities.list.len() + 1,
             particles: self.particles.count(),
@@ -3398,8 +3398,8 @@ impl Game {
         }
     }
 
-    /// Entradas do tab a partir da lista de jogadores (`getPlayerInfoMap` ordenado pelo
-    /// `PlayerComparator`) e, com cabeças, a skin de cada uma das 80 primeiras no atlas.
+    /// Tab entries from the player list (`getPlayerInfoMap` sorted by the
+    /// `PlayerComparator`) and, with heads, the skin of each of the first 80 in the atlas.
     fn update_tab(&mut self) {
         use crate::entities::Kind;
         let sb = &self.hud.scoreboard;
@@ -3422,7 +3422,7 @@ impl Game {
             .collect();
         entries.sort_by(crate::tab_list::compare);
         if self.hud.tab.heads {
-            // getPlayerEntityByUUID: só quem está no mundo tem as partes do modelo (byte 10).
+            // getPlayerEntityByUUID: only those in the world have the model parts (byte 10).
             let mut parts: HashMap<crate::entity_net::Uuid, u8> = HashMap::new();
             for e in self.entities.list.values() {
                 if let Kind::Player { uuid, .. } = &e.kind {
@@ -3436,7 +3436,7 @@ impl Game {
                 let flip = parts.is_some_and(|p| p & 0x01 != 0) && (e.profile == "Dinnerbone" || e.profile == "Grumm");
                 let skin = self.entities.players.get(&e.uuid).and_then(|p| p.skin.clone());
                 let textures = self.entities.textures_mut();
-                // getLocationSkin: a padrão enquanto a baixada não chegou.
+                // getLocationSkin: the default one while the downloaded one has not arrived.
                 let url = skin.filter(|s| textures.skin(&s.url).is_some()).map(|s| s.url);
                 let source = url.clone().unwrap_or_else(|| crate::skins::default_skin(e.uuid).0.to_string());
                 if self.tab_heads.len() <= i {
@@ -3462,7 +3462,7 @@ impl Game {
         self.hud.tab.entries = entries;
     }
 
-    /// Regrava os ícones de cabeça cuja skin terminou de baixar (o jogo redesenha o ícone a cada quadro).
+    /// Rewrites the head icons whose skin finished downloading (the game redraws the icon every frame).
     fn refresh_heads(&mut self) {
         if self.heads_pending.is_empty() {
             return;
@@ -3472,17 +3472,17 @@ impl Game {
         }
         for (key, item) in std::mem::take(&mut self.heads_pending) {
             if !self.ensure_entity_icon(key, item.clone()) {
-                // ensure_entity_icon já recolocou na fila.
+                // ensure_entity_icon has already requeued it.
             }
         }
     }
 
-    /// Sai do servidor e mostra `screen` (lista ou motivo da desconexão).
+    /// Leaves the server and shows `screen` (list or the disconnect reason).
     fn leave(&mut self, screen: crate::menu::Screen) {
         self.net = None;
-        // NetHandlerPlayClient novo a cada conexão: o playerInfoMap (lista do tab) começa vazio. O reset_world
-        // só limpa as entidades do mundo (o S01/S07 da mesma conexão mantém a lista), então os nicks do servidor
-        // anterior ficavam no tab do próximo.
+        // A new NetHandlerPlayClient on every connection: the playerInfoMap (tab list) starts empty. reset_world
+        // only clears the world's entities (S01/S07 on the same connection keeps the list), so the nicks from the
+        // previous server stayed in the next one's tab.
         self.entities.players.clear();
         self.clear_server_pack();
         self.reset_world(0);
@@ -3504,20 +3504,20 @@ impl Game {
         self.net = Some(net::start(addr, self.name.clone(), self.session.clone(), view));
     }
 
-    /// Escala da GUI pelas opções (`ScaledResolution`).
+    /// GUI scale from the options (`ScaledResolution`).
     fn gui_scale(&self) -> f32 {
         let (w, h) = self.renderer.as_ref().map_or((1280, 720), |r| r.size());
         self.menu.settings.scale_for(w, h) as f32
     }
 
-    /// Tamanho da tela em pixels de GUI.
+    /// Screen size in GUI pixels.
     fn gui_size(&self) -> (f32, f32) {
         let (w, h) = self.renderer.as_ref().map_or((1280, 720), |r| r.size());
         let s = self.gui_scale();
         (w as f32 / s, h as f32 / s)
     }
 
-    /// A keybind `desc` (`key.forward`...) está apertada? Botões do mouse usam códigos negativos.
+    /// Is the keybind `desc` (`key.forward`...) pressed? Mouse buttons use negative codes.
     fn bind_down(&self, desc: &str) -> bool {
         let code = self.menu.settings.key(desc);
         match code {
@@ -3528,13 +3528,13 @@ impl Game {
         }
     }
 
-    /// A tecla `code` é a da keybind `desc`?
+    /// Is the key `code` the one of the keybind `desc`?
     fn is_bind(&self, desc: &str, code: KeyCode) -> bool {
         let c = self.menu.settings.key(desc);
         c > 0 && crate::settings::lwjgl_code(code) == c
     }
 
-    /// C15 Client Settings com idioma, distância, chat e partes da skin.
+    /// C15 Client Settings with language, distance, chat and skin parts.
     fn send_client_settings(&self) {
         let s = &self.menu.settings;
         self.send(serverbound::client_settings_full(
@@ -3546,9 +3546,9 @@ impl Game {
         ));
     }
 
-    /// Aplica o que mudou nas opções: som, vsync, tela cheia, idioma e pacote de opções.
+    /// Applies what changed in the options: sound, vsync, fullscreen, language and options pack.
     fn apply_settings(&mut self) {
-        // A cada quadro (só age depois de um `surface.configure`): o intervalo 0 do Android e a taxa da tela.
+        // Every frame (only acts after a `surface.configure`): Android's interval 0 and the screen rate.
         #[cfg(target_os = "android")]
         if let Some(r) = &mut self.renderer {
             crate::android_fps::aplicar(r, self.menu.settings.enable_vsync);
@@ -3559,7 +3559,7 @@ impl Game {
         let s = self.menu.settings.clone();
         let old = self.applied.take();
         self.sound.set_volumes(s.sound);
-        // gameSettings.fovSetting e viewBobbing alimentam a câmera do EntityRenderer.
+        // gameSettings.fovSetting and viewBobbing feed the EntityRenderer camera.
         self.camera.fov_setting = s.fov;
         self.camera.view_bobbing = s.view_bobbing;
         if let Some(r) = &mut self.renderer {
@@ -3570,7 +3570,7 @@ impl Game {
                 w.set_fullscreen(if s.fullscreen { Some(Fullscreen::Borderless(None)) } else { None });
             }
         }
-        // GameSettings.setOptionValue(GRAPHICS) -> RenderGlobal.loadRenderers: folhas novas e todas as malhas de novo.
+        // GameSettings.setOptionValue(GRAPHICS) -> RenderGlobal.loadRenderers: new leaves and all meshes again.
         if old.as_ref().is_some_and(|o| o.fancy_graphics != s.fancy_graphics) {
             let mut table = (*self.table).clone();
             table.set_fancy_leaves(mc_world::blocks::Folhas::dos_graficos(s.fancy_graphics));
@@ -3591,7 +3591,7 @@ impl Game {
         self.applied = Some(s);
     }
 
-    /// O login Microsoft avisa o código e depois a conta (ou o erro).
+    /// Microsoft login reports the code and then the account (or the error).
     fn poll_login(&mut self) {
         let Some(rx) = &self.login_rx else { return };
         while let Ok(ev) = rx.try_recv() {
@@ -3620,7 +3620,7 @@ impl Game {
         }
     }
 
-    /// A conta escolhida vale para as próximas conexões; volta ao menu principal.
+    /// The chosen account applies to the next connections; returns to the main menu.
     fn use_account(&mut self, acc: &crate::msa::Account) {
         self.session = acc.session();
         self.name = acc.name().to_string();
@@ -3629,7 +3629,7 @@ impl Game {
         self.menu.show(crate::menu::Screen::MainMenu);
     }
 
-    /// Resultado de uma tela.
+    /// Result of a screen.
     fn menu_action(&mut self, a: Option<crate::menu::Action>, el: &ActiveEventLoop) {
         match a {
             Some(crate::menu::Action::LoginMicrosoft) => match crate::msa::client_id() {
@@ -3679,7 +3679,7 @@ impl Game {
                 if open {
                     crate::desktop::open_url(&url);
                 }
-                // confirmClicked -> displayGuiScreen(GuiChat): o chat reabre com o texto inicial.
+                // confirmClicked -> displayGuiScreen(GuiChat): the chat reopens with the initial text.
                 self.hud.open_chat("");
                 self.set_grab(false);
             }
@@ -3688,9 +3688,9 @@ impl Game {
         }
     }
 
-    /// Ícones dos servidores que chegaram pelo ping.
+    /// Server icons that arrived through the ping.
     fn update_favicons(&mut self) {
-        // Ícones (pack.png) da tela de pacotes de recursos.
+        // Icons (pack.png) of the resource pack screen.
         if self.menu.packs.is_some() {
             let default_icon = self.jar.default_icon();
             let requests = self.menu.packs.as_mut().map(|p| p.take_icon_requests(default_icon.as_deref())).unwrap_or_default();
@@ -3725,7 +3725,7 @@ impl Game {
                 self.menu.servers[i].icon_slot = Some(slot);
             }
         }
-        // Ícones salvos no servers.dat, uma vez.
+        // Icons saved in servers.dat, once.
         for i in 0..self.menu.servers.len() {
             if self.menu.servers[i].icon_slot.is_none() {
                 if let Some(png) = self.menu.servers[i].icon_png.take() {
@@ -3744,8 +3744,8 @@ impl Game {
         }
     }
 
-    /// `Minecraft.refreshResources`: relê pacotes, modelos, atlas, GUI, fonte, idiomas, sons e
-    /// animações sem reiniciar o jogo, e refaz as malhas do mundo.
+    /// `Minecraft.refreshResources`: rereads packs, models, atlases, GUI, font, languages, sounds and
+    /// animations without restarting the game, and rebuilds the world meshes.
     fn reload_resources(&mut self) {
         let t0 = Instant::now();
         let chosen = crate::packs::selected(&mut self.menu.settings);
@@ -3776,7 +3776,7 @@ impl Game {
         }
         self.ui = UiBatch::new(font);
         self.entities.clear_names();
-        // Tudo que foi gravado no atlas da GUI se perdeu: ícones de item, favicons e ícones de pacote.
+        // Everything written to the GUI atlas was lost: item icons, favicons and pack icons.
         self.icons = ItemIcons::default();
         self.icon_map.clear();
         self.heads_pending.clear();
@@ -3791,7 +3791,7 @@ impl Game {
         println!("recursos recarregados em {} ms ({} pacotes)", t0.elapsed().as_millis(), self.jar.pack_names().len());
     }
 
-    /// Entrada do servidor atual na lista (o `ServerData` do Java), pelo endereço.
+    /// Entry of the current server in the list (Java's `ServerData`), by address.
     fn server_entry(&self) -> Option<usize> {
         self.menu.servers.iter().position(|s| s.ip.eq_ignore_ascii_case(&self.server))
     }
@@ -3804,7 +3804,7 @@ impl Game {
     fn on_resource_pack(&mut self, url: String, hash: String) {
         use crate::server_pack::Status;
         if let Some(name) = url.strip_prefix("level://") {
-            // Pacote de um mundo local: `<.minecraft>/saves/<nome>` (no Windows, `%APPDATA%\.minecraft`).
+            // Package of a local world: `<.minecraft>/saves/<name>` (on Windows, `%APPDATA%\.minecraft`).
             let file = local_pack_path(name).filter(|f| f.is_file());
             if let Some(file) = file {
                 self.send_pack_status(&hash, Status::Accepted);
@@ -3816,7 +3816,7 @@ impl Game {
             }
             return;
         }
-        // resourceMode: 0 ligado, 1 desligado, 2 perguntar (sem entrada na lista = perguntar).
+        // resourceMode: 0 on, 1 off, 2 ask (no entry in the list = ask).
         let mode = self.server_entry().map_or(2, |i| self.menu.servers[i].resource_mode);
         match mode {
             0 => self.accept_server_pack(url, hash),
@@ -3828,7 +3828,7 @@ impl Game {
         }
     }
 
-    /// Modo de jogo e nível de xp para as telas de container.
+    /// Game mode and xp level for the container screens.
     fn inv_env(&self) -> crate::containers::Env {
         crate::containers::Env { creative: self.hud.gamemode == 1, level: self.hud.xp_level }
     }
@@ -3845,7 +3845,7 @@ impl Game {
         self.inv.env = self.inv_env();
     }
 
-    /// Envia os pacotes das telas e devolve o mouse ao mundo quando a tela se fechou sozinha.
+    /// Sends the screens' packets and returns the mouse to the world when the screen closed by itself.
     fn drain_inv(&mut self) {
         self.inv.env = self.inv_env();
         for p in self.inv.take_packets() {
@@ -3854,7 +3854,7 @@ impl Game {
         for name in std::mem::take(&mut self.inv.sounds) {
             self.sound.play_ui(name, 0.25, 1.0);
         }
-        // A tile entity da placa muda junto com a digitação e fica com o texto final ao fechar.
+        // The sign's tile entity changes along with the typing and keeps the final text on close.
         let edited = self.inv.editing_sign().map(|(p, l)| (p, l.clone())).or_else(|| self.inv.sign_done.take());
         if let Some((pos, lines)) = edited {
             if let Some(t) = self.tiles.tiles.get_mut(&pos) {
@@ -3872,14 +3872,14 @@ impl Game {
             E::Property { window, id, value } => self.inv.set_property(window, id, value),
             E::Trades { window, trades } => self.inv.set_trades(window, trades),
             E::SignEditor { pos } => {
-                // `handleSignEditorOpen`: sem tile entity de placa no lugar, abre uma placa vazia.
+                // `handleSignEditorOpen`: with no sign tile entity in place, opens an empty sign.
                 let block = (self.world.block(pos.0, pos.1, pos.2) >> 4) as u16;
                 let lines = self.tiles.tiles.get(&pos).filter(|_| crate::tile_entities::is_sign(block)).map_or_else(Default::default, |t| t.text.clone());
                 self.inv.open_sign(pos, block, lines);
                 self.set_grab(false);
             }
             E::BookOpen => {
-                // `MC|BOpen`: só abre com um livro escrito na mão.
+                // `MC|BOpen`: only opens with a written book in hand.
                 let slot = 36 + self.hud.selected as usize;
                 if let Some(book) = self.inv.hotbar(self.hud.selected).filter(|b| b.id == crate::gui_special::WRITTEN_BOOK).cloned() {
                     self.inv.open_book(book, false, self.name.clone(), slot);
@@ -3887,7 +3887,7 @@ impl Game {
                 }
             }
             E::UseBed { entity, .. } => {
-                // `handleUseBed` -> `trySleep`: o `GuiSleepMP` abre pelo laço de `tick_sleep`.
+                // `handleUseBed` -> `trySleep`: `GuiSleepMP` opens through the `tick_sleep` loop.
                 if Some(entity) == self.entities.own_id {
                     self.sleeping = true;
                 }
@@ -3895,11 +3895,11 @@ impl Game {
         }
     }
 
-    /// `downloadResourcePack`: avisa o servidor, baixa (ou usa o cache) e aplica.
+    /// `downloadResourcePack`: notifies the server, downloads (or uses the cache) and applies.
     fn accept_server_pack(&mut self, url: String, hash: String) {
         use crate::server_pack::Status;
         self.send_pack_status(&hash, Status::Accepted);
-        // clearResourcePack: o pacote anterior sai logo.
+        // clearResourcePack: the previous pack leaves right away.
         if self.server_pack.take().is_some() {
             self.reload_resources();
         }
@@ -3917,7 +3917,7 @@ impl Game {
         });
     }
 
-    /// Andamento dos downloads do pacote do servidor (`GuiScreenWorking`) e conclusão.
+    /// Progress of the server pack downloads (`GuiScreenWorking`) and completion.
     fn poll_server_pack(&mut self) {
         use crate::server_pack::Status;
         while let Ok(ev) = self.pack_rx.try_recv() {
@@ -3930,7 +3930,7 @@ impl Game {
                     }
                 }
                 PackEvent::Done { generation, hash, result } if generation == self.pack_gen => {
-                    // setDoneWorking: fecha a tela de progresso.
+                    // setDoneWorking: closes the progress screen.
                     if self.menu.screen == crate::menu::Screen::Working {
                         self.menu.screen = crate::menu::Screen::None;
                         self.set_grab(true);
@@ -3952,7 +3952,7 @@ impl Game {
         }
     }
 
-    /// `clearResourcePack` ao sair do servidor.
+    /// `clearResourcePack` when leaving the server.
     fn clear_server_pack(&mut self) {
         self.pack_gen = self.pack_gen.wrapping_add(1);
         if self.server_pack.take().is_some() {
@@ -3960,7 +3960,7 @@ impl Game {
         }
     }
 
-    /// `displayGuiScreen(new GuiDownloadTerrain)`: substitui o container ou o chat aberto, sem C0D.
+    /// `displayGuiScreen(new GuiDownloadTerrain)`: replaces the open container or chat, without C0D.
     fn download_terrain(&mut self) {
         self.inv.close_silently();
         self.hud.close_chat();
@@ -3977,12 +3977,12 @@ impl Game {
     }
 }
 
-/// Blocos que reagem ao clique direito (`Block.onBlockActivated` retorna true).
-/// Metadata do bloco colocado pelo `ItemBlock.onItemUse`, só para os blocos sem `onBlockPlaced` próprio:
-/// `getMetadata` devolve o dano nos `ItemMultiTexture`/`ItemCloth`/`ItemColored` e 0 no `ItemBlock` comum;
-/// os troncos (`BlockLog.onBlockPlaced`) pegam o eixo da face clicada.
-/// Opção "LOD": malha cheia até 8 colunas do jogador, células de 2 blocos até 16 e de 4 depois. Com o nível
-/// atual (`cur`), só troca quando a distância passa uma coluna do limite (andar na borda não refaz a malha).
+/// Blocks that react to right click (`Block.onBlockActivated` returns true).
+/// Metadata of the block placed by `ItemBlock.onItemUse`, only for blocks without their own `onBlockPlaced`:
+/// `getMetadata` returns the damage for `ItemMultiTexture`/`ItemCloth`/`ItemColored` and 0 for a plain `ItemBlock`;
+/// logs (`BlockLog.onBlockPlaced`) take the axis of the clicked face.
+/// "LOD" option: full mesh up to 8 columns from the player, 2-block cells up to 16 and 4 after that. With the current
+/// level (`cur`), it only switches when the distance passes a column beyond the limit (walking at the edge does not rebuild the mesh).
 fn lod_level(on: bool, dist: i32, cur: Option<u8>) -> u8 {
     if !on {
         return 0;
@@ -4005,7 +4005,7 @@ fn place_meta(id: u16, damage: u16, face: u8) -> Option<u16> {
     })
 }
 
-/// `Block.isReplaceable` do bloco clicado: ar, líquidos, mato, arbusto seco, fogo, cipó e neve de uma camada.
+/// `Block.isReplaceable` of the clicked block: air, liquids, tall grass, dead bush, fire, vine and single-layer snow.
 fn replaceable_clicked(state: u16) -> bool {
     match state >> 4 {
         78 => state & 15 == 0,
@@ -4013,18 +4013,18 @@ fn replaceable_clicked(state: u16) -> bool {
     }
 }
 
-/// `Material.isReplaceable`: ar, água, lava, vine (mato, arbusto seco, cipó), fogo e camada de neve.
+/// `Material.isReplaceable`: air, water, lava, vine (tall grass, dead bush, vine), fire and snow layer.
 fn replaceable_material(id: u16) -> bool {
     matches!(id, 0 | 8..=11 | 31 | 32 | 51 | 78 | 106)
 }
 
-/// `if (f > 0.0F || f1 > 0.0F)` do `attackTargetEntityWithCurrentItem`: `f` é o `generic.attackDamage` do jogador no
-/// cliente e `f1` o bônus de dano dos encantamentos do item contra o alvo.
+/// `if (f > 0.0F || f1 > 0.0F)` of `attackTargetEntityWithCurrentItem`: `f` is the player's `generic.attackDamage` on the
+/// client and `f1` the item's enchantment damage bonus against the target.
 fn golpe_tem_efeito(dano_de_ataque: f32, bonus_de_encantamento: f32) -> bool {
     dano_de_ataque > 0.0 || bonus_de_encantamento > 0.0
 }
 
-/// `Entity.preventEntitySpawning`: vivos, suporte de armadura, barco, carrinho, TNT acesa, bloco caindo e cristal.
+/// `Entity.preventEntitySpawning`: living ones, armor stand, boat, minecart, lit TNT, falling block and crystal.
 fn prevents_spawning(kind: &crate::entities::Kind) -> bool {
     use crate::entities::Kind;
     use crate::naovivas::{BOAT, CRYSTAL, FALLING_BLOCK, MINECART, TNT};
@@ -4034,8 +4034,8 @@ fn prevents_spawning(kind: &crate::entities::Kind) -> bool {
     }
 }
 
-/// `Block.onBlockActivated` que devolve true no cliente (o clique direito "pega" no bloco): inclui as cercas
-/// (`BlockFence`: true no cliente por causa da coleira), o sensor de luz e o ovo do dragão.
+/// `Block.onBlockActivated` that returns true on the client (the right click "takes" on the block): includes fences
+/// (`BlockFence`: true on the client because of the leash), the daylight sensor and the dragon egg.
 fn interactive_block(id: u16) -> bool {
     matches!(
         id,
@@ -4044,24 +4044,24 @@ fn interactive_block(id: u16) -> bool {
     )
 }
 
-/// `ItemStack.isItemStackDamageable`: ferramentas, armas, armaduras, arco, vara, tesoura, isqueiro e cenoura na vara.
+/// `ItemStack.isItemStackDamageable`: tools, weapons, armor, bow, rod, shears, flint and steel and carrot on a stick.
 fn damageable(id: i16) -> bool {
     matches!(id, 256..=259 | 261 | 267..=279 | 283..=286 | 290..=294 | 298..=317 | 346 | 359 | 398)
 }
 
-/// `Item.onItemUse` que devolve true num bloco (o servidor também recebe o C08 posicionado e não o do ar).
-/// Os condicionais seguem o bloco clicado; balde, comida, arco e espada devolvem false (vão para o C08 do ar).
+/// `Item.onItemUse` that returns true on a block (the server also receives the positioned C08 and not the air one).
+/// The conditionals follow the clicked block; bucket, food, bow and sword return false (they go to the air C08).
 fn item_uses_on_block(id: i16, block: u16, face: u8) -> bool {
     match id {
-        // Placa, portas, redstone, açúcar, bolo, cama, repetidor, suporte de poções, caldeirão, vaso, cabeça,
-        // comparador, bola de fogo, isqueiro, ovo de criação, moldura, pintura, suporte de armadura, fogos.
+        // Sign, doors, redstone, sugar cane, cake, bed, repeater, brewing stand, cauldron, flower pot, head,
+        // comparator, fire charge, flint and steel, spawn egg, item frame, painting, armor stand, fireworks.
         323 | 324 | 330 | 331 | 338 | 354 | 355 | 356 | 379 | 380 | 390 | 397 | 404 | 385 | 259 | 383 | 389 | 321 | 416 | 401
         | 427..=431 => true,
-        // Carrinhos só em trilho; enxada em terra/grama com a face de cima; sementes em terra arada.
+        // Minecarts only on rails; hoe on dirt/grass with the top face; seeds on farmland.
         328 | 342 | 343 | 407 | 408 => matches!(block, 27 | 28 | 66 | 157),
         290..=294 => matches!(block, 2 | 3) && face == 1,
         295 | 361 | 362 | 391 | 392 => block == 60 && face == 1,
-        // Olho do fim na moldura do portal; coleira na cerca.
+        // Eye of ender on the portal frame; lead on the fence.
         381 => block == 120,
         420 => matches!(block, 85 | 113 | 188..=192),
         _ => false,
@@ -4069,12 +4069,12 @@ fn item_uses_on_block(id: i16, block: u16, face: u8) -> bool {
 }
 
 impl Game {
-    /// `inventory.currentItem = slot`: o C09 sai no `syncCurrentPlayItem` do tick ou da próxima ação.
+    /// `inventory.currentItem = slot`: the C09 goes out in the tick's or the next action's `syncCurrentPlayItem`.
     fn select_slot(&mut self, slot: u8) {
         self.hud.selected = slot;
     }
 
-    /// `Minecraft.runTick`: sem tela e dormindo abre o `GuiSleepMP`; ele fecha quando o jogador acorda.
+    /// `Minecraft.runTick`: with no screen and sleeping opens `GuiSleepMP`; it closes when the player wakes up.
     fn tick_sleep(&mut self) {
         if self.sleep_gui {
             if !self.sleeping {
@@ -4089,8 +4089,8 @@ impl Game {
         }
     }
 
-    /// `GuiSleepMP.wakeFromSleep`: C0B STOP_SLEEPING. Quem acorda é o servidor (animação 2); no mundo de
-    /// teste, sem servidor, o próprio cliente faz esse papel.
+    /// `GuiSleepMP.wakeFromSleep`: C0B STOP_SLEEPING. The server wakes the player (animation 2); in the
+    /// test world, without a server, the client itself plays that role.
     fn wake_from_sleep(&mut self) {
         let own = self.entities.own_id.unwrap_or(0);
         self.send(serverbound::entity_action(own, 2, 0));
@@ -4099,7 +4099,7 @@ impl Game {
         }
     }
 
-    /// `GuiSleepMP.keyTyped`: Esc acorda e Enter manda a mensagem sem fechar. Devolve se tratou a tecla.
+    /// `GuiSleepMP.keyTyped`: Esc wakes up and Enter sends the message without closing. Returns whether it handled the key.
     fn sleep_key(&mut self, code: KeyCode) -> bool {
         if !self.sleep_gui {
             return false;
@@ -4111,7 +4111,7 @@ impl Game {
                 if !msg.is_empty() {
                     self.send_chat_line(&msg, true);
                 }
-                // Limpa o texto e continua com o chat aberto.
+                // Clears the text and keeps the chat open.
                 if let Some(c) = &mut self.hud.chat_screen {
                     c.input.set_text(&mut self.ui, "");
                 }
@@ -4122,7 +4122,7 @@ impl Game {
         true
     }
 
-    /// Clique do mouse no `GuiSleepMP`: só o botão `multiplayer.stopSleeping` (id 1).
+    /// Mouse click on `GuiSleepMP`: only the `multiplayer.stopSleeping` button (id 1).
     fn sleep_click(&mut self) {
         let (w, h) = self.gui_size();
         let (mx, my) = (self.inv.mouse.0 as i32, self.inv.mouse.1 as i32);
@@ -4132,7 +4132,7 @@ impl Game {
         }
     }
 
-    /// Tecla com o chat aberto (`GuiChat.keyTyped`).
+    /// Key with the chat open (`GuiChat.keyTyped`).
     fn chat_key(&mut self, code: KeyCode, text: Option<&str>) {
         let ctrl = self.keys.contains(&KeyCode::ControlLeft) || self.keys.contains(&KeyCode::ControlRight) || self.ctrl_held;
         let shift = self.keys.contains(&KeyCode::ShiftLeft) || self.shift_held;
@@ -4140,14 +4140,14 @@ impl Game {
         self.apply_chat_effects(fx);
     }
 
-    /// `GuiScreen.sendChatMessage(msg, addToHistory)`: histórico e C01 (no máximo 100 caracteres).
+    /// `GuiScreen.sendChatMessage(msg, addToHistory)`: history and C01 (at most 100 characters).
     pub fn send_chat_line(&mut self, msg: &str, add_to_history: bool) {
         self.hud.remember_sent(msg, add_to_history);
         let msg: String = msg.chars().take(100).collect();
         self.send(serverbound::chat(&msg));
     }
 
-    /// O que a tela do chat pediu: enviar, fechar, Tab, abrir link.
+    /// What the chat screen asked for: send, close, Tab, open link.
     fn apply_chat_effects(&mut self, fx: Vec<crate::chat_gui::ChatEffect>) {
         use crate::chat_gui::ChatEffect;
         for e in fx {
@@ -4158,7 +4158,7 @@ impl Game {
                     self.set_grab(true);
                 }
                 ChatEffect::TabComplete(text) => {
-                    // Mirando um bloco, vai a posição dele (`objectMouseOver`).
+                    // When aiming at a block, its position goes along (`objectMouseOver`).
                     let looking = self.target.as_ref().map(|h| h.pos);
                     self.send(serverbound::tab_complete(&text, looking));
                 }
@@ -4166,7 +4166,7 @@ impl Game {
                     crate::desktop::open_url(&url);
                 }
                 ChatEffect::ConfirmLink(url) => {
-                    // displayGuiScreen(GuiConfirmOpenLink): o GuiChat fecha (onGuiClosed).
+                    // displayGuiScreen(GuiConfirmOpenLink): the GuiChat closes (onGuiClosed).
                     self.hud.close_chat();
                     self.menu.in_game = true;
                     self.menu.show(crate::menu::Screen::LinkConfirm(url));
@@ -4175,7 +4175,7 @@ impl Game {
         }
     }
 
-    /// Clique do botão `button` com o chat aberto.
+    /// Click of button `button` with the chat open.
     fn chat_click(&mut self, button: i32) {
         let shift = self.keys.contains(&KeyCode::ShiftLeft) || self.shift_held;
         let fx = self.hud.chat_click(&mut self.ui, button, shift);
@@ -4203,7 +4203,7 @@ impl ApplicationHandler for Game {
         match pollster::block_on(Renderer::new(window.clone(), &atlas, &ui_rgba)) {
             Ok(mut r) => {
                 println!("GPU: {}", r.adapter_name);
-                // environment/*.png do jar: sol, lua, nuvens, céu do End, chuva e neve.
+                // environment/*.png from the jar: sun, moon, clouds, End sky, rain and snow.
                 for (tex, path) in [
                     (SkyTex::Sun, "environment/sun"),
                     (SkyTex::Moon, "environment/moon_phases"),
@@ -4243,7 +4243,7 @@ impl ApplicationHandler for Game {
                     self.toque_evento(el, t.id, t.phase, (t.location.x, t.location.y));
                     return;
                 }
-                // PC de teste (MINE_RS_TOUCH=1): o botão esquerdo é um dedo.
+                // Test PC (MINE_RS_TOUCH=1): the left button is a finger.
                 WindowEvent::CursorMoved { position, .. } if self.toque.emular_mouse => {
                     self.mouse_emulado.0 = (position.x, position.y);
                     if self.mouse_emulado.1 {
@@ -4259,7 +4259,7 @@ impl ApplicationHandler for Game {
                     return;
                 }
                 WindowEvent::CursorMoved { .. } | WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. } => {
-                    // Posição de verdade = o Android tirou a captura (app em segundo plano): vale o ponteiro dele.
+                    // Real position = Android took the capture (app in the background): its pointer applies.
                     if matches!(event, WindowEvent::CursorMoved { .. }) {
                         self.cursor_virtual = None;
                     }
@@ -4272,13 +4272,13 @@ impl ApplicationHandler for Game {
     }
 
     fn device_event(&mut self, el: &ActiveEventLoop, id: DeviceId, event: DeviceEvent) {
-        // PC de teste com toque: o mouse é o dedo, não gira a câmera nem clica pelo dispositivo.
+        // Test PC with touch: the mouse is the finger, it does not turn the camera nor click through the device.
         if self.toque.emular_mouse {
             return;
         }
         if let DeviceEvent::Button { button, state } = event {
-            // X11 com o mouse capturado: o botão vem do dispositivo e vale no lugar do evento da janela, que some
-            // quando o cursor escondido está em cima de outra janela (`crate::captura`).
+            // X11 with the mouse captured: the button comes from the device and applies in place of the window event, which vanishes
+            // when the hidden cursor is over another window (`crate::captura`).
             let apertou = state == ElementState::Pressed;
             let capturado = self.grabbed;
             if let Some(lw) = self.captura.botao_cru(button, apertou, capturado) {
@@ -4293,8 +4293,8 @@ impl ApplicationHandler for Game {
             if self.grabbed {
                 self.olhar(dx, dy);
             } else if let (Some((x, y)), Some(w)) = (self.cursor_virtual, &self.window) {
-                // Cursor desenhado dos menus no Android: o deslocamento cru em contagens do mouse, ampliado porque
-                // a tela do celular tem muito mais pixels por polegada que um monitor.
+                // Drawn menu cursor on Android: the raw displacement in mouse counts, scaled up because
+                // a phone screen has many more pixels per inch than a monitor.
                 const GANHO: f64 = 1.5;
                 let size = w.inner_size();
                 let x = (x + dx * GANHO).clamp(0.0, size.width.saturating_sub(1) as f64);
@@ -4316,19 +4316,19 @@ impl ApplicationHandler for Game {
             if let (Some(w), false) = (&self.window, self.occluded) {
                 w.request_redraw();
             }
-            // limitFramerate 260 = ilimitado; vsync fica com o Fifo.
+            // limitFramerate 260 = unlimited; vsync stays with Fifo.
             let fps = self.menu.settings.max_fps;
             let frame = if fps >= 260 { Duration::ZERO } else { Duration::from_nanos(1_000_000_000 / fps.max(10) as u64) };
             self.next_frame = now + frame;
         }
-        // Acorda no próximo quadro ou no próximo tick, o que vier antes.
+        // Wakes up on the next frame or the next tick, whichever comes first.
         let next_tick = now + Duration::from_secs_f64((TICK - self.tick_acc).max(0.0));
         el.set_control_flow(ControlFlow::WaitUntil(self.next_frame.min(next_tick)));
     }
 }
 
 impl Game {
-    /// Os eventos da janela de verdade (e os do toque que viram mouse).
+    /// The real window events (and the touch ones that become mouse).
     fn evento_janela(&mut self, el: &ActiveEventLoop, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => el.exit(),
@@ -4340,7 +4340,7 @@ impl Game {
             WindowEvent::Focused(false) => self.set_grab(false),
             WindowEvent::Occluded(o) => self.occluded = o,
             WindowEvent::CursorMoved { position, .. } => {
-                // Sem trava de verdade (X11) o cursor escondido volta ao centro antes de chegar à borda.
+                // Without a real lock (X11) the hidden cursor goes back to the center before reaching the edge.
                 if self.grabbed && !self.captura.travado {
                     if let Some(w) = &self.window {
                         let size = w.inner_size();
@@ -4354,7 +4354,7 @@ impl Game {
                 self.inv.mouse = ((position.x / s) as f32, (position.y / s) as f32);
                 self.menu.mouse_move(self.inv.mouse.0, self.inv.mouse.1);
                 let (pw, ph) = self.renderer.as_ref().map_or((1280, 720), |r| r.size());
-                // Mouse.getX/getY do LWJGL: origem embaixo à esquerda.
+                // LWJGL's Mouse.getX/getY: origin at the bottom left.
                 self.hud.chat_mouse = crate::hud::ChatMouse {
                     raw_x: position.x as i32,
                     raw_y: ph as i32 - 1 - position.y as i32,
@@ -4370,7 +4370,7 @@ impl Game {
             }
             WindowEvent::MouseInput { state, button, .. } => {
                 let pressed = state == ElementState::Pressed;
-                // Soltar vale em qualquer tela: senão o botão solto com uma GUI aberta fica "preso" no jogo.
+                // Release applies on any screen: otherwise a button released with a GUI open stays "stuck" in the game.
                 if !pressed {
                     match button {
                         MouseButton::Left => self.left_down = false,
@@ -4396,7 +4396,7 @@ impl Game {
                     }
                     return;
                 }
-                // Código LWJGL do botão (-100 + índice): os laterais são 3 (voltar) e 4 (avançar).
+                // LWJGL button code (-100 + index): the side ones are 3 (back) and 4 (forward).
                 let lw = match button {
                     MouseButton::Left => -100,
                     MouseButton::Right => -99,
@@ -4430,7 +4430,7 @@ impl Game {
                             MouseButton::Middle => 2,
                             _ => return,
                         };
-                        // GuiSleepMP é um GuiChat com o botão de levantar.
+                        // GuiSleepMP is a GuiChat with the get-up button.
                         let (gw, gh) = self.gui_size();
                         let (mx, my) = (self.inv.mouse.0 as i32, self.inv.mouse.1 as i32);
                         if self.sleep_gui && b == 0 && crate::gui_special::sleep_button(gw, gh).pressed(mx, my) {
@@ -4441,7 +4441,7 @@ impl Game {
                     }
                     return;
                 }
-                // Com o mouse capturado no X11 o mesmo clique já veio do dispositivo (`device_event`).
+                // With the mouse captured on X11 the same click already came from the device (`device_event`).
                 if self.captura.botoes_do_dispositivo(self.grabbed) {
                     return;
                 }
@@ -4473,11 +4473,11 @@ impl Game {
             WindowEvent::KeyboardInput { event, .. } => {
                 let code = match event.physical_key {
                     PhysicalKey::Code(code) => code,
-                    // Voltar do Android: o Esc do jogo (fecha a tela, abre a pausa).
+                    // Android back: the game's Esc (closes the screen, opens the pause menu).
                     _ if event.logical_key == winit::keyboard::Key::Named(winit::keyboard::NamedKey::BrowserBack) => KeyCode::Escape,
                     _ => return,
                 };
-                // O Android não tem a tecla sem modificadores; lá vale a tecla lógica do evento.
+                // Android does not have the key without modifiers; there the event's logical key applies.
                 #[cfg(not(target_os = "android"))]
                 {
                     use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
@@ -4492,12 +4492,12 @@ impl Game {
         }
     }
 
-    /// Uma tecla apertada ou solta (do teclado, ou de um botão de toque).
+    /// A key pressed or released (from the keyboard, or from a touch button).
     fn tecla(&mut self, el: &ActiveEventLoop, code: KeyCode, state: ElementState, text: Option<&str>, repeat: bool) {
         if matches!(code, KeyCode::ShiftLeft | KeyCode::ShiftRight) {
             self.shift_held = state == ElementState::Pressed;
         }
-        // GuiScreen.isCtrlKeyDown lê o teclado de verdade: o Ctrl apertado antes de abrir a tela também conta.
+        // GuiScreen.isCtrlKeyDown reads the real keyboard: a Ctrl pressed before opening the screen also counts.
         if matches!(code, KeyCode::ControlLeft | KeyCode::ControlRight) {
             self.ctrl_held = state == ElementState::Pressed;
         }
@@ -4559,8 +4559,8 @@ impl Game {
                     self.set_grab(false);
                     return;
                 } else if self.is_bind("key.inventory", code) && self.spawned && !repeat {
-                    // PlayerControllerMP.isRidingHorse: montado em cavalo (com ou sem sela) manda o C0B
-                    // OPEN_INVENTORY (sendHorseInventory) e o servidor abre a janela do cavalo.
+                    // PlayerControllerMP.isRidingHorse: mounted on a horse (with or without a saddle) sends the C0B
+                    // OPEN_INVENTORY (sendHorseInventory) and the server opens the horse window.
                     let riding_horse = self.player.riding.is_some_and(|id| self.hud.track.is_horse(id));
                     match inventory_status(riding_horse) {
                         Some(action) => {
@@ -4573,17 +4573,17 @@ impl Game {
                     }
                     return;
                 } else if self.is_bind("key.drop", code) && self.spawned && !repeat && self.hud.gamemode != 3 {
-                    // Um aperto, um item (o jogo não recebe a repetição do sistema); Ctrl solta a pilha.
+                    // One press, one item (the game does not receive the system's repeat); Ctrl drops the stack.
                     let status = if self.ctrl_held { 3 } else { 4 };
-                    // EntityPlayerSP.dropOneItem: só o C07, sem balançar o braço.
+                    // EntityPlayerSP.dropOneItem: only the C07, without swinging the arm.
                     self.send(serverbound::digging(status, (0, 0, 0), 0));
                 } else if code == KeyCode::F1 && !repeat {
                     self.hide_gui = !self.hide_gui;
                 } else if self.is_bind("key.togglePerspective", code) && !repeat {
-                    // gameSettings.keyBindTogglePerspective: a tecla dos Controles (F5 por padrão), não o F5 fixo.
+                    // gameSettings.keyBindTogglePerspective: the Controls key (F5 by default), not the fixed F5.
                     self.camera.cycle();
                 } else if code == KeyCode::F3 && !repeat {
-                    // Minecraft.runTick (k == 61); o gráfico do profiler (Shift) não foi portado.
+                    // Minecraft.runTick (k == 61); the profiler graph (Shift) was not ported.
                     self.hud.show_debug = !self.hud.show_debug;
                     self.hud.lagometer = self.keys.contains(&KeyCode::AltLeft) || self.keys.contains(&KeyCode::AltRight);
                 } else if self.is_bind("key.playerlist", code) {
@@ -4594,7 +4594,7 @@ impl Game {
                 } else if let Some(n) = (1..=9).position(|i| self.is_bind(&format!("key.hotbar.{i}"), code)) {
                     self.select_slot(n as u8);
                 } else if self.is_bind("key.fullscreen", code) && !repeat {
-                    // Minecraft.toggleFullscreen também grava a opção.
+                    // Minecraft.toggleFullscreen also saves the option.
                     self.menu.settings.fullscreen ^= true;
                     self.menu.settings.save();
                 }
@@ -4611,8 +4611,8 @@ impl Game {
         }
     }
 
-    /// Android: chegou evento de um mouse de verdade. A partir daqui ele é tratado como no PC: no jogo o cursor fica
-    /// preso no centro (captura do ponteiro) e só o deslocamento gira a câmera.
+    /// Android: an event from a real mouse arrived. From here on it is handled as on PC: in game the cursor stays
+    /// locked at the center (pointer capture) and only the displacement turns the camera.
     fn usar_mouse(&mut self) {
         if self.toque.emular_mouse || self.toque.mouse {
             return;
@@ -4623,7 +4623,7 @@ impl Game {
         }
     }
 
-    /// Em que tela os toques estão agora.
+    /// Which screen the touches are on now.
     fn modo_toque(&self) -> crate::touch::Modo {
         use crate::touch::Modo;
         if self.menu.screen != crate::menu::Screen::None || !self.spawned {
@@ -4637,20 +4637,20 @@ impl Game {
         }
     }
 
-    /// Todo quadro com toque: acompanha a tela, captura o jogo sem precisar de clique, segura/solta pelo tempo e
-    /// abre o teclado do Android nas telas com texto.
+    /// Every frame with touch: follows the screen, captures the game without needing a click, holds/releases by time and
+    /// opens the Android keyboard on screens with text.
     fn toque_quadro(&mut self, el: &ActiveEventLoop) {
         use crate::touch::Modo;
         let modo = self.modo_toque();
         self.toque.trocar_modo(modo);
-        // No PC o clique captura o mouse; no toque não há o que capturar: sem tela aberta, o jogo já recebe.
+        // On PC the click captures the mouse; with touch there is nothing to capture: with no screen open, the game already receives.
         if modo == Modo::Jogo && !self.grabbed {
             self.set_grab(true);
         }
         self.toque.tick(Instant::now());
-        // Teclado do Android: abre ao entrar numa tela com campo de texto ou no chat, fecha ao voltar ao jogo.
+        // Android keyboard: opens when entering a screen with a text field or the chat, closes when returning to the game.
         let com_texto = self.hud.chat_open || (self.menu.screen != crate::menu::Screen::None && self.menu.has_text_field());
-        // Os campos da tela nascem no primeiro desenho dela: `com_texto` entra na chave para abrir no quadro seguinte.
+        // The screen's fields are created on its first draw: `com_texto` goes into the key to open on the next frame.
         let agora = (self.menu.screen.clone(), self.hud.chat_open, com_texto);
         if self.teclado_auto.as_ref() != Some(&agora) {
             self.teclado_auto = Some(agora);
@@ -4668,7 +4668,7 @@ impl Game {
         }
     }
 
-    /// Um dedo encostou, andou ou saiu (`pos` em pixels da janela).
+    /// A finger touched, moved or left (`pos` in window pixels).
     fn toque_evento(&mut self, el: &ActiveEventLoop, id: u64, fase: winit::event::TouchPhase, pos: (f64, f64)) {
         use winit::event::TouchPhase;
         let modo = self.modo_toque();
@@ -4684,7 +4684,7 @@ impl Game {
         self.aplicar_toque(el);
     }
 
-    /// Faz o que os toques pediram pelos mesmos caminhos do mouse e do teclado.
+    /// Does what the touches asked for through the same paths as the mouse and keyboard.
     fn aplicar_toque(&mut self, el: &ActiveEventLoop) {
         use crate::touch::{Botao, Saida};
         for saida in self.toque.drenar() {
@@ -4740,15 +4740,15 @@ impl Game {
         }
     }
 
-    /// Gira a câmera com `(dx, dy)` do mouse (ou do dedo).
+    /// Turns the camera by the mouse's (or finger's) `(dx, dy)`.
     fn olhar(&mut self, dx: f64, dy: f64) {
-        // EntityRenderer.updateCameraAndRender: f = sens*0.6+0.2; f1 = f³*8; setAngles soma *0.15.
+        // EntityRenderer.updateCameraAndRender: f = sens*0.6+0.2; f1 = f³*8; setAngles adds *0.15.
         let s = &self.menu.settings;
         let f = s.mouse_sensitivity * 0.6 + 0.2;
         let f1 = f * f * f * 8.0;
         let inv = if s.invert_mouse { -1.0 } else { 1.0 };
-        // Entity.setAngles: conta em double e anda o prevRotation junto, então a câmera interpolada já
-        // mostra o giro neste quadro (sem o atraso de até um tick).
+        // Entity.setAngles: computes in double and moves prevRotation along, so the interpolated camera already
+        // shows the turn on this frame (without the delay of up to a tick).
         let (f2, f3) = (dx as f32 * f1, dy as f32 * f1 * inv);
         let (yaw0, pitch0) = (self.player.yaw, self.player.pitch);
         self.player.yaw = (self.player.yaw as f64 + f2 as f64 * 0.15) as f32;
@@ -4758,14 +4758,14 @@ impl Game {
     }
 }
 
-/// `Minecraft.runTick`: a tecla do inventário manda C16 OPEN_INVENTORY_ACHIEVEMENT antes do `GuiInventory`.
-/// Montado num cavalo o Java manda outro pacote (`sendHorseInventory`), então aqui não há C16.
+/// `Minecraft.runTick`: the inventory key sends C16 OPEN_INVENTORY_ACHIEVEMENT before `GuiInventory`.
+/// Mounted on a horse Java sends another packet (`sendHorseInventory`), so there is no C16 here.
 fn inventory_status(riding_horse: bool) -> Option<i32> {
     (!riding_horse).then_some(serverbound::STATUS_OPEN_INVENTORY_ACHIEVEMENT)
 }
 
-/// Arquivo de um pacote `level://<nome>`: `<.minecraft>/saves/<nome>`.
-/// No Windows a pasta do launcher é `%APPDATA%\.minecraft`, sem usar `HOME`.
+/// File of a `level://<name>` pack: `<.minecraft>/saves/<name>`.
+/// On Windows the launcher folder is `%APPDATA%\.minecraft`, without using `HOME`.
 fn local_pack_path(name: &str) -> Option<PathBuf> {
     if name.is_empty() || name.contains("..") || name.contains('/') || name.contains('\\') {
         return None;
@@ -4773,7 +4773,7 @@ fn local_pack_path(name: &str) -> Option<PathBuf> {
     Some(mc_render::resources::minecraft_dir()?.join("saves").join(name))
 }
 
-/// Seta do cursor dos menus no Android (X contorno, O miolo), uma célula por caractere.
+/// Menu cursor arrow on Android (X outline, O fill), one cell per character.
 const CURSOR: [&str; 16] = [
     "X", "XX", "XOX", "XOOX", "XOOOX", "XOOOOX", "XOOOOOX", "XOOOOOOX", "XOOOOOOOX", "XOOOOOXXXX", "XOOXOOX", "XOX XOOX",
     "XX  XOOX", "X    XOOX", "     XOOX", "      XX",
@@ -4798,11 +4798,11 @@ mod tests {
 
     #[test]
     fn golpe_sem_dano_de_ataque_nem_encantamento_nao_faz_nada_no_cliente() {
-        // Jogador normal: base 1,0 -> o golpe freia e desliga a corrida.
+        // Normal player: base 1.0 -> the hit slows down and turns off sprinting.
         assert!(golpe_tem_efeito(1.0, 0.0));
-        // Servidor zerou o generic.attackDamage (S20): sem Afiação o Java pula o corpo do golpe.
+        // Server zeroed generic.attackDamage (S20): without Sharpness Java skips the body of the hit.
         assert!(!golpe_tem_efeito(0.0, 0.0));
-        // Com Afiação I (1,25) o golpe volta a valer mesmo com o atributo zerado.
+        // With Sharpness I (1.25) the hit counts again even with the attribute zeroed.
         assert!(golpe_tem_efeito(0.0, 1.25));
     }
 
@@ -4836,15 +4836,15 @@ mod previsao_tests {
 
     #[test]
     fn metadata_como_o_item_block() {
-        // ItemCloth/ItemColored: o dano vira a cor; ItemBlock comum: 0.
+        // ItemCloth/ItemColored: the damage becomes the color; plain ItemBlock: 0.
         assert_eq!(place_meta(35, 14, 1), Some(14));
         assert_eq!(place_meta(159, 11, 1), Some(11));
         assert_eq!(place_meta(121, 5, 1), Some(0));
-        // BlockLog.onBlockPlaced: eixo da face (Y 0, Z 8, X 4) com a madeira do dano.
+        // BlockLog.onBlockPlaced: face axis (Y 0, Z 8, X 4) with the wood from the damage.
         assert_eq!(place_meta(17, 2, 0), Some(2));
         assert_eq!(place_meta(17, 2, 3), Some(10));
         assert_eq!(place_meta(162, 1, 4), Some(5));
-        // Escada, laje e tocha têm onBlockPlaced próprio: sem previsão.
+        // Stairs, slab and torch have their own onBlockPlaced: no prediction.
         assert_eq!(place_meta(53, 0, 1), None);
         assert_eq!(place_meta(44, 0, 1), None);
         assert_eq!(place_meta(50, 0, 1), None);

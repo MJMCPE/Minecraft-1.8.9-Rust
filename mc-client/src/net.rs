@@ -1,4 +1,4 @@
-//! Rede numa thread própria: login, keep-alive e tradução de pacotes em eventos.
+//! Network on its own thread: login, keep-alive and translation of packets into events.
 
 use std::sync::mpsc;
 
@@ -16,11 +16,11 @@ pub type BoxErr = Box<dyn std::error::Error + Send + Sync>;
 pub enum NetEvent {
     Status(String),
     Joined { dimension: i32 },
-    /// S07: dimensão e o modo de jogo do jogador novo.
+    /// S07: dimension and the new player's game mode.
     Respawn { dimension: i32, gamemode: u8 },
-    /// S20 `generic.movementSpeed`: base e modificadores (uuid, valor, operação) como o servidor mandou.
+    /// S20 `generic.movementSpeed`: base and modifiers (uuid, value, operation) as the server sent them.
     SpeedAttribute { entity: i32, base: f64, modifiers: Vec<(u128, f64, u8)> },
-    /// S20 `generic.attackDamage`: o valor final do atributo como o servidor mandou.
+    /// S20 `generic.attackDamage`: the attribute's final value as the server sent it.
     AttackDamage { entity: i32, value: f64 },
     Chunk(ChunkData),
     Chunks(Vec<ChunkData>),
@@ -29,62 +29,62 @@ pub enum NetEvent {
     PosLook { x: f64, y: f64, z: f64, yaw: f32, pitch: f32, flags: u8 },
     Chat { text: String, comp: chat::Component, position: u8 },
     Health { health: f32, food: i32, saturation: f32 },
-    /// 0x01 Join Game: bit 8 do byte de modo de jogo (`WorldInfo.isHardcoreModeEnabled`).
+    /// 0x01 Join Game: bit 8 of the game mode byte (`WorldInfo.isHardcoreModeEnabled`).
     Hardcore(bool),
-    /// 0x1D (efeito aplicado) e 0x1E (removido) em qualquer entidade.
+    /// 0x1D (effect applied) and 0x1E (removed) on any entity.
     PotionEffect { entity: i32, effect: crate::potion::Effect },
     RemoveEffect { entity: i32, id: u8 },
-    /// 0x20: valor final de `generic.maxHealth` da entidade (`generic.maxHealth` em 0x20).
+    /// 0x20: final value of the entity's `generic.maxHealth` (`generic.maxHealth` in 0x20).
     MaxHealth { entity: i32, value: f32 },
-    /// 0x3A Tab-Complete: sugestões do servidor.
+    /// 0x3A Tab-Complete: server suggestions.
     TabComplete(Vec<String>),
-    /// 0x37 Statistics: nome da estatística e valor (conquistas começam com `achievement.`).
+    /// 0x37 Statistics: statistic name and value (achievements start with `achievement.`).
     Statistics(Vec<(String, i32)>),
     OpenWindow { id: u8, kind: String, title: String, size: u8, entity: i32 },
     CloseWindow(u8),
     SetSlot { window: i8, slot: i16, item: Option<mc_protocol::nbt::Slot> },
     WindowItems { window: u8, items: Vec<Option<mc_protocol::nbt::Slot>> },
-    /// Transação recusada numa janela que não é o inventário.
+    /// Transaction rejected in a window that is not the inventory.
     Transaction { window: u8, action: u16 },
-    /// 0x03: hora do dia e idade do mundo (`getTotalWorldTime`).
+    /// 0x03: time of day and world age (`getTotalWorldTime`).
     Time { time: i64, age: i64 },
-    /// Spawn Position (0x05): onde a bússola aponta.
+    /// Spawn Position (0x05): where the compass points.
     SpawnPos { x: i32, z: i32 },
-    /// S2B Change Game State: chuva (1, 2, 7) e trovão (8).
+    /// S2B Change Game State: rain (1, 2, 7) and thunder (8).
     Weather { reason: u8, value: f32 },
     GameMode(u8),
     HeldSlot(u8),
     Experience { bar: f32, level: i32 },
-    /// 0x45: 0 título, 1 subtítulo, 2 tempos, 3 limpar, 4 resetar.
+    /// 0x45: 0 title, 1 subtitle, 2 times, 3 clear, 4 reset.
     Title { action: i32, text: String, times: (i32, i32, i32) },
     TabHeader { header: String, footer: String },
-    /// 0x3B; `hearts` é o tipo de exibição (`EnumRenderType.HEARTS`).
-    /// `mode`: 0 criar, 1 remover, 2 atualizar.
+    /// 0x3B; `hearts` is the display type (`EnumRenderType.HEARTS`).
+    /// `mode`: 0 create, 1 remove, 2 update.
     Objective { name: String, mode: u8, display: String, hearts: bool },
-    /// A conexão ficou criptografada no login (`NetworkManager.getIsencrypted`).
+    /// The connection became encrypted at login (`NetworkManager.getIsencrypted`).
     Encrypted(bool),
     /// 0x34 `S34PacketMaps`.
     Map(crate::maps::MapPacket),
-    /// Dificuldade do mundo (0x01, 0x07 e 0x41).
+    /// World difficulty (0x01, 0x07 and 0x41).
     Difficulty(u8),
     /// `reducedDebugInfo` do 0x01.
     ReducedDebug(bool),
     Score { player: String, objective: String, value: Option<i32> },
     DisplayObjective { position: u8, name: String },
-    /// 0x3E: modo 0 criar, 1 remover, 2 atualizar, 3 adicionar, 4 tirar jogadores.
-    /// `prefix`: (prefixo, sufixo, visibilidade do nametag: 0 always, 1 never, 2 hideForOtherTeams, 3 hideForOwnTeam,
-    /// cor: `EnumChatFormatting.func_175744_a`, None para RESET ou índice fora das 16 cores).
+    /// 0x3E: mode 0 create, 1 remove, 2 update, 3 add, 4 remove players.
+    /// `prefix`: (prefix, suffix, nametag visibility: 0 always, 1 never, 2 hideForOtherTeams, 3 hideForOwnTeam,
+    /// color: `EnumChatFormatting.func_175744_a`, None for RESET or an index outside the 16 colors).
     Team { name: String, mode: u8, prefix: Option<(String, String, u8, Option<u8>)>, players: Vec<String> },
-    /// S0D: item/orbe pego (`collected`) por `collector`.
+    /// S0D: item/orb picked up (`collected`) by `collector`.
     Collect { collected: i32, collector: i32 },
-    /// S25: rachadura que outra entidade está fazendo num bloco (0..9; fora disso some).
+    /// S25: crack that another entity is making on a block (0..9; outside that it vanishes).
     BreakAnim { entity: i32, pos: (i32, i32, i32), stage: i8 },
-    /// S2B motivo 6: a flecha do jogador acertou outro jogador.
+    /// S2B reason 6: the player's arrow hit another player.
     ArrowHit,
     Abilities { flags: u8, fly_speed: f32, walk_speed: f32 },
-    /// Entidades e lista de jogadores (`entity_net.rs`).
+    /// Entities and player list (`entity_net.rs`).
     Entity(EntityPacket),
-    /// 0x29 Named Sound Effect e os sons do 0x28 Effect.
+    /// 0x29 Named Sound Effect and the sounds of 0x28 Effect.
     Sound(crate::sound::SoundEffect),
     /// Tile entities: 0x35, 0x33 e 0x24 (`tile_entities.rs`).
     Tile(crate::tile_entities::TileEvent),
@@ -94,11 +94,11 @@ pub enum NetEvent {
     Explosion(crate::particles::ExplosionPacket),
     WorldBorder(crate::border::BorderPacket),
     GlobalSound { kind: i32, pos: (i32, i32, i32) },
-    /// S43PacketCamera: a entidade de onde a câmera olha (`setRenderViewEntity`).
+    /// S43PacketCamera: the entity the camera looks from (`setRenderViewEntity`).
     Camera(i32),
     /// 0x28 Effect visual (2000 a 2005).
     Effect { kind: i32, pos: (i32, i32, i32), data: i32 },
-    /// 0x48: URL e hash SHA-1 do pacote de recursos do servidor.
+    /// 0x48: URL and SHA-1 hash of the server's resource pack.
     ResourcePack { url: String, hash: String },
     Container(crate::container_net::ContainerEvent),
     Disconnected(String),
@@ -109,7 +109,7 @@ pub struct Net {
     pub out: tmpsc::UnboundedSender<Vec<u8>>,
 }
 
-/// Endereço -> (host para conectar, porta). Sem porta explícita, tenta o SRV `_minecraft._tcp`.
+/// Address -> (host to connect to, port). Without an explicit port, tries the `_minecraft._tcp` SRV.
 pub async fn resolve_addr(addr: &str) -> (String, u16) {
     if let Some((h, p)) = addr.rsplit_once(':') {
         return (h.to_string(), p.parse().unwrap_or(25565));
@@ -117,7 +117,7 @@ pub async fn resolve_addr(addr: &str) -> (String, u16) {
     crate::dns::srv_lookup(&format!("_minecraft._tcp.{addr}.")).await.unwrap_or_else(|| (addr.to_string(), 25565))
 }
 
-/// Ping de status (lista de servidores): JSON do servidor e latência em ms.
+/// Status ping (server list): the server's JSON and latency in ms.
 pub async fn status(addr: &str) -> Result<(String, u64), BoxErr> {
     let (host, port) = resolve_addr(addr).await;
     let mut c = Connection::connect((host.as_str(), port)).await?;
@@ -130,7 +130,7 @@ pub async fn status(addr: &str) -> Result<(String, u64), BoxErr> {
     Ok((json, t0.elapsed().as_millis() as u64))
 }
 
-/// Conecta e faz o login (offline ou online, conforme o servidor pedir).
+/// Connects and logs in (offline or online, as the server asks).
 pub async fn login(addr: &str, name: &str, session: Option<&Session>, log: &dyn Fn(String)) -> Result<Connection, BoxErr> {
     let (host, port) = resolve_addr(addr).await;
     let mut c = Connection::connect((host.as_str(), port)).await?;
@@ -229,8 +229,8 @@ async fn run(
                 let _ = ev.send(NetEvent::Difficulty(r.u8()?));
                 let (_max_players, _level_type) = (r.u8()?, r.string()?);
                 let reduced = r.bool()?;
-                // O jogador novo nasce no Joined (que manda o C15 e o MC|Brand, como o handleJoinGame); o
-                // reducedDebugInfo vai nele depois.
+                // The new player is born in Joined (which sends the C15 and MC|Brand, like handleJoinGame); the
+                // reducedDebugInfo goes in it afterward.
                 let _ = ev.send(NetEvent::Joined { dimension });
                 Some(NetEvent::ReducedDebug(reduced))
             }
@@ -457,7 +457,7 @@ async fn run(
             },
             0x28 => {
                 let (kind, pos, data) = (r.i32()?, r.position()?, r.i32()?);
-                // isSoundServerwide: RenderGlobal.broadcastSound (só o wither e o fim do dragão tocam).
+                // isSoundServerwide: RenderGlobal.broadcastSound (only the wither and the dragon's end play).
                 if r.bool()? {
                     matches!(kind, 1013 | 1018).then_some(NetEvent::GlobalSound { kind, pos })
                 } else {
@@ -481,10 +481,10 @@ async fn run(
             },
             0x29 => Some(NetEvent::Sound(crate::sound::parse_named_sound(&p.body)?)),
             0x32 => {
-                // Como o cliente original: responde quando a janela é o inventário (0) e veio recusado.
+                // Like the original client: replies when the window is the inventory (0) and it came rejected.
                 let (window, action, accepted) = (r.u8()?, r.u16()?, r.bool()?);
-                // handleConfirmTransaction é enfileirado na thread principal: a resposta da janela 0 sai na ordem
-                // dos pacotes (depois do S12/S08 que veio antes), como os anticheats de transação esperam.
+                // handleConfirmTransaction is queued on the main thread: the window 0 reply goes out in the order
+                // of the packets (after the S12/S08 that came before), as transaction anticheats expect.
                 if window == 0 && !accepted && !transactions_seen {
                     transactions_seen = true;
                     let _ = ev.send(NetEvent::Status("servidor mede o lag por transações; respondendo".into()));
@@ -524,7 +524,7 @@ async fn run(
                 reader.set_compression(r.varint()?);
                 None
             }
-            // S48PacketResourcePackSend: o jogo decide (modo do servidor, pergunta, download) e responde com o C19.
+            // S48PacketResourcePackSend: the game decides (server mode, prompt, download) and replies with the C19.
             0x48 => Some(NetEvent::ResourcePack { url: r.string()?, hash: r.string()? }),
             id if entity_net::handles(id) => Some(match entity_net::parse(id, &p.body) {
                 Ok(e) => NetEvent::Entity(e),

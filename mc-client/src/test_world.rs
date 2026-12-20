@@ -1,34 +1,34 @@
-//! Mundo de teste local (`--test-world`): um chão plano em memória, sem rede, para
-//! conferir câmera, mão e modelos no Xvfb. Variáveis de ambiente opcionais:
-//! `MINE_RS_TEST_HELD=id[:dano][@banner]` (item na mão), `MINE_RS_TEST_HOTBAR=id,id:dano,...` (próximas casas da barra), `MINE_RS_TEST_VIEW=0|1|2` (F5),
+//! Local test world (`--test-world`): an in-memory flat floor, without network, to
+//! check camera, hand and models in Xvfb. Optional environment variables:
+//! `MINE_RS_TEST_HELD=id[:damage][@banner]` (held item), `MINE_RS_TEST_HOTBAR=id,id:damage,...` (next hotbar slots), `MINE_RS_TEST_VIEW=0|1|2` (F5),
 //! `MINE_RS_TEST_KEYS=w,ctrl,shift,space` (teclas presas), `MINE_RS_TEST_LOOK=yaw,pitch`,
-//! `MINE_RS_TEST_SWING=1` (soca a cada 10 ticks), `MINE_RS_TEST_USE=1` (usa o item),
-//! `MINE_RS_TEST_ARMOR=capacete,peito,calça,botas` (ids; 0 = vazio),
-//! `MINE_RS_TEST_RADIUS=n` (tamanho do chão em chunks, padrão 3), `MINE_RS_TEST_BIOME=id` (bioma de todas as colunas).
+//! `MINE_RS_TEST_SWING=1` (punches every 10 ticks), `MINE_RS_TEST_USE=1` (uses the item),
+//! `MINE_RS_TEST_ARMOR=helmet,chestplate,leggings,boots` (ids; 0 = empty),
+//! `MINE_RS_TEST_RADIUS=n` (floor size in chunks, default 3), `MINE_RS_TEST_BIOME=id` (biome of every column).
 //! `MINE_RS_TEST_HUD=gm=0,health=7,absorb=6,...` (ver `Hud::apply_test`).
-//! `MINE_RS_TEST_CONQUISTA=achievement.id|dica` (0x37 inicial vazio e depois a conquista, ou a dica do inventário).
-//! `MINE_RS_TEST_JANELA=tipo[@tamanho[@prop=valor,...]]` (abre a janela do S2D e aplica o S31; ex.
-//! `minecraft:enchanting_table@0@0=5,1=12,2=30` para o livro aberto).
-//! `MINE_RS_TEST_CAVALO=1` (inventário do primeiro cavalo de `MINE_RS_TEST_MOBS`, que precisa ter o 100).
-//! `MINE_RS_TEST_BLOCOS=x,y,z,id[:meta];...` (blocos extras no chão de teste).
-//! `MINE_RS_TEST_EQUIP=mão,botas,calça,peito,cabeça` (equipamento dos mobs de `MINE_RS_TEST_MOBS`).
-//! `MINE_RS_TEST_MAPA=id` (0x34 de teste para o mapa `id`, ex. com `MINE_RS_TEST_OBJ=moldura:358:id:0`).
-//! `MINE_RS_TEST_LACO=bx,by,bz` (nó de coleira no bloco; uma vaca presa a ele e um porco preso ao jogador).
-//! `MINE_RS_TEST_FOGO=1` (o próprio jogador em chamas: bit 0 do metadado 0).
-//! `MINE_RS_TEST_TAB=n[:hearts|:integer]` (n jogadores na lista do tab, com objetivo no espaço 0).
-//! `MINE_RS_TEST_CAVERNAS=1` (pedra abaixo de y = 60, com cavernas e poços até a grama: seções escondidas para o culling).
+//! `MINE_RS_TEST_CONQUISTA=achievement.id|hint` (empty initial 0x37 and then the achievement, or the inventory hint).
+//! `MINE_RS_TEST_JANELA=type[@size[@prop=value,...]]` (opens the S2D window and applies the S31; e.g.
+//! `minecraft:enchanting_table@0@0=5,1=12,2=30` for the open book).
+//! `MINE_RS_TEST_CAVALO=1` (inventory of the first horse of `MINE_RS_TEST_MOBS`, which must have the 100).
+//! `MINE_RS_TEST_BLOCOS=x,y,z,id[:meta];...` (extra blocks on the test floor).
+//! `MINE_RS_TEST_EQUIP=hand,boots,leggings,chest,head` (equipment of the `MINE_RS_TEST_MOBS` mobs).
+//! `MINE_RS_TEST_MAPA=id` (test 0x34 for map `id`, e.g. with `MINE_RS_TEST_OBJ=moldura:358:id:0`).
+//! `MINE_RS_TEST_LACO=bx,by,bz` (leash knot at the block; a cow tied to it and a pig tied to the player).
+//! `MINE_RS_TEST_FOGO=1` (the player itself on fire: bit 0 of metadata 0).
+//! `MINE_RS_TEST_TAB=n[:hearts|:integer]` (n players in the tab list, with an objective in slot 0).
+//! `MINE_RS_TEST_CAVERNAS=1` (stone below y = 60, with caves and shafts up to the grass: hidden sections for culling).
 
 use mc_protocol::nbt::Slot;
 use mc_world::{ChunkData, Section, World};
 
-/// Chão de grama em y = 63 (pés em 64) com pilares de pedra, vidro e um poço d'água.
+/// Grass floor at y = 63 (feet at 64) with stone pillars, glass and a water well.
 pub fn build() -> World {
     let mut w = World::new(true);
-    // `MINE_RS_TEST_RADIUS=n`: colunas de -n a n (padrão 3); 12 cobre a distância de 10 chunks.
+    // `MINE_RS_TEST_RADIUS=n`: columns from -n to n (default 3); 12 covers the 10-chunk distance.
     let biome = env("BIOME").and_then(|v| v.parse::<u8>().ok());
     let n = env("RADIUS").and_then(|v| v.parse::<i32>().ok()).unwrap_or(3).clamp(1, 40);
     let under = env("CAVERNAS").is_some();
-    // MINE_RS_TEST_TERRENO=1: morros, água e árvores (medidas do LOD); a área em volta do jogador continua plana.
+    // MINE_RS_TEST_TERRENO=1: hills, water and trees (LOD measurements); the area around the player stays flat.
     if env("TERRENO").is_some() {
         for cx in -n..=n {
             for cz in -n..=n {
@@ -64,7 +64,7 @@ pub fn build() -> World {
     }
     w.set_block(1, 64, 4, 58 << 4);
     w.set_block(-1, 64, 4, 17 << 4);
-    // MINE_RS_TEST_BLOCOS=x,y,z,id[:meta];...: blocos extras (tile entities saem do scan das colunas).
+    // MINE_RS_TEST_BLOCOS=x,y,z,id[:meta];...: extra blocks (tile entities come from the column scan).
     for b in env("BLOCOS").unwrap_or_default().split(';') {
         let v: Vec<&str> = b.split(',').collect();
         if let [x, y, z, s] = v[..] {
@@ -77,7 +77,7 @@ pub fn build() -> World {
     w
 }
 
-/// Altura do terreno de `MINE_RS_TEST_TERRENO` (senos somados; plano em y = 64 perto da origem).
+/// Terrain height of `MINE_RS_TEST_TERRENO` (summed sines; flat at y = 64 near the origin).
 fn hill_height(x: i32, z: i32) -> i32 {
     let (fx, fz) = (x as f32, z as f32);
     let h = 14.0 * (fx / 41.0).sin() * (fz / 37.0).cos() + 9.0 * ((fx + fz) / 23.0).sin() + 5.0 * (fx / 11.0 - fz / 13.0).cos() + 18.0 * (fx / 150.0).sin() * (fz / 130.0).sin();
@@ -115,7 +115,7 @@ fn hills(cx: i32, cz: i32, biome: Option<u8>) -> ChunkData {
             }
         }
     }
-    // Árvores: tronco de 5 e copa 5x5 (só as que cabem na coluna).
+    // Trees: 5-tall trunk and 5x5 canopy (only those that fit in the column).
     for z in 2..14 {
         for x in 2..14 {
             let (wx, wz) = (cx * 16 + x, cz * 16 + z);
@@ -136,8 +136,8 @@ fn hills(cx: i32, cz: i32, biome: Option<u8>) -> ChunkData {
             }
         }
     }
-    // Na frente do spawn (olhando para +z), como a arena do Mush: duas árvores gigantes (tronco 2x2, copa
-    // redonda), uma torre de lã magenta e uma ilha flutuante.
+    // In front of the spawn (looking toward +z), like a minigame arena: two giant trees (2x2 trunk, round
+    // canopy), a magenta wool tower and a floating island.
     let mut put_world = |wx: i32, y: i32, wz: i32, st: u16| {
         let (lx, lz) = (wx - cx * 16, wz - cz * 16);
         if (0..16).contains(&lx) && (0..16).contains(&lz) {
@@ -193,7 +193,7 @@ fn hills(cx: i32, cz: i32, biome: Option<u8>) -> ChunkData {
     ChunkData { x: cx, z: cz, full: true, mask, sections, biomes: biome.map(|b| Box::new([b; 256])) }
 }
 
-/// Colunas de `MINE_RS_TEST_CAVERNAS`: pedra de y = 0 a 59; a seção 3 (y 48 a 63) mantém a grama e a terra de `top`.
+/// `MINE_RS_TEST_CAVERNAS` columns: stone from y = 0 to 59; section 3 (y 48 to 63) keeps the grass and dirt of `top`.
 fn underground(cx: i32, cz: i32, top: &Section) -> Vec<(usize, Box<Section>)> {
     (0..4usize)
         .map(|sy| {
@@ -219,7 +219,7 @@ fn underground(cx: i32, cz: i32, top: &Section) -> Vec<(usize, Box<Section>)> {
         .collect()
 }
 
-/// Ar das cavernas: uma esfera de raio 4 por chunk (centro entre y 20 e 31) e, em metade dos chunks, um poço até a grama.
+/// Cave air: a sphere of radius 4 per chunk (center between y 20 and 31) and, in half the chunks, a shaft up to the grass.
 fn cave(x: i32, y: i32, z: i32) -> bool {
     let (cx, cz) = (x.div_euclid(16), z.div_euclid(16));
     let (mx, mz) = (cx * 16 + 8, cz * 16 + 8);
@@ -228,16 +228,16 @@ fn cave(x: i32, y: i32, z: i32) -> bool {
     dx * dx + dy * dy + dz * dz <= 16 || (x == mx && z == mz && y > my && (cx + cz).rem_euclid(2) == 0)
 }
 
-/// Ganchos de ambiente que o jogo consulta a cada quadro ou tick: lidos uma vez (o `getenv` varre o ambiente inteiro).
-/// Guarda o valor bruto para cada ponto de uso manter a regra que já tinha.
+/// Environment hooks the game queries on every frame or tick: read once (`getenv` scans the whole environment).
+/// Stores the raw value so each point of use keeps the rule it already had.
 struct Ganchos {
     ceu: Option<std::ffi::OsString>,
-    /// MINE_RS_DEMO_PARTICULAS definida (qualquer valor).
+    /// MINE_RS_DEMO_PARTICULAS defined (any value).
     demo_particulas: bool,
 }
 
 impl Ganchos {
-    /// Monta os ganchos a partir de um leitor de ambiente (o de verdade, ou um falso nos testes).
+    /// Builds the hooks from an environment reader (the real one, or a fake one in tests).
     fn ler(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Self {
         Self { ceu: var("MINE_RS_CEU"), demo_particulas: var("MINE_RS_DEMO_PARTICULAS").is_some() }
     }
@@ -248,22 +248,22 @@ fn ganchos() -> &'static Ganchos {
     G.get_or_init(|| Ganchos::ler(|n| std::env::var_os(n)))
 }
 
-/// `std::env::var`: vazio vale, mas o que não é UTF-8 não vale.
+/// `std::env::var`: empty is valid, but what is not UTF-8 is not.
 fn como_var(v: Option<&std::ffi::OsStr>) -> Option<&str> {
     v?.to_str()
 }
 
-/// Valor de MINE_RS_CEU como `std::env::var("MINE_RS_CEU").ok()` devolvia.
+/// Value of MINE_RS_CEU as `std::env::var("MINE_RS_CEU").ok()` returned it.
 pub fn ceu_valor() -> Option<&'static str> {
     como_var(ganchos().ceu.as_deref())
 }
 
-/// MINE_RS_CEU definida (vazia ou não UTF-8 conta), como o `var_os().is_some()` de antes.
+/// MINE_RS_CEU defined (empty or non-UTF-8 counts), like the former `var_os().is_some()`.
 pub fn ceu_ligado() -> bool {
     ganchos().ceu.is_some()
 }
 
-/// MINE_RS_DEMO_PARTICULAS definida, como o `var_os().is_some()` de antes.
+/// MINE_RS_DEMO_PARTICULAS defined, like the former `var_os().is_some()`.
 pub fn demo_particulas() -> bool {
     ganchos().demo_particulas
 }
@@ -272,8 +272,8 @@ pub fn env(name: &str) -> Option<String> {
     std::env::var(format!("MINE_RS_TEST_{name}")).ok().filter(|v| !v.is_empty())
 }
 
-/// `id[:dano][@banner]`: o `@banner` põe a `BlockEntityTag` de um estandarte com padrões (`Base` e `Patterns`).
-/// `MINE_RS_TEST_EQUIP=mão,botas,calça,peito,cabeça` (`id[:dano]`, `-` vazio): equipamento dos mobs de teste.
+/// `id[:damage][@banner]`: the `@banner` puts the `BlockEntityTag` of a banner with patterns (`Base` and `Patterns`).
+/// `MINE_RS_TEST_EQUIP=hand,boots,leggings,chest,head` (`id[:damage]`, `-` empty): equipment of the test mobs.
 pub fn equipment() -> [Option<Slot>; 5] {
     let v = env("EQUIP").unwrap_or_default();
     let mut out: [Option<Slot>; 5] = Default::default();
@@ -306,13 +306,13 @@ pub fn held() -> Option<Slot> {
     parse_slot(&env("HELD")?)
 }
 
-/// Itens de `MINE_RS_TEST_HOTBAR` (lista separada por vírgulas, mesmo formato do `HELD`), depois da mão.
+/// `MINE_RS_TEST_HOTBAR` items (comma-separated list, same format as `HELD`), after the hand.
 pub fn hotbar() -> Vec<Slot> {
     env("HOTBAR").map(|v| v.split(',').filter_map(parse_slot).collect()).unwrap_or_default()
 }
 
-/// Mensagens de `MINE_RS_TEST_CHAT`: `demo` (exemplos embutidos) ou `@arquivo` (um JSON por linha).
-/// Cada linha é o JSON que o servidor mandaria no S02.
+/// `MINE_RS_TEST_CHAT` messages: `demo` (built-in examples) or `@file` (one JSON per line).
+/// Each line is the JSON the server would send in S02.
 pub fn chat_messages() -> Vec<String> {
     let Some(v) = env("CHAT") else { return Vec::new() };
     if let Some(path) = v.strip_prefix('@') {
@@ -321,7 +321,7 @@ pub fn chat_messages() -> Vec<String> {
     CHAT_DEMO.iter().map(|s| s.to_string()).collect()
 }
 
-/// Exemplos de componentes: cores e estilos, herança, link, comandos, hover (texto, item, conquista) e linhas longas.
+/// Component examples: colors and styles, inheritance, link, commands, hover (text, item, achievement) and long lines.
 const CHAT_DEMO: &[&str] = &[
     r#"{"translate":"chat.type.text","with":["Steve","olá, mundo"]}"#,
     r#"{"text":"","extra":[{"text":"Cores: ","color":"white"},{"text":"vermelho ","color":"red"},{"text":"verde ","color":"green"},{"text":"azul ","color":"blue"},{"text":"ouro","color":"gold"}]}"#,
@@ -339,7 +339,7 @@ mod testes_ganchos {
     use super::{como_var, Ganchos};
     use std::ffi::{OsStr, OsString};
 
-    /// Ganchos de um ambiente falso com o mesmo valor em todas as variáveis.
+    /// Hooks of a fake environment with the same value in every variable.
     fn com(valor: Option<OsString>) -> Ganchos {
         Ganchos::ler(|_| valor.clone())
     }
@@ -348,7 +348,7 @@ mod testes_ganchos {
     fn ganchos_ausente_e_vazia_e_valida_seguem_as_regras_antigas() {
         let g = com(None);
         assert!(g.ceu.is_none() && !g.demo_particulas);
-        // Vazia: os dois contam (`var_os`).
+        // Empty: both count (`var_os`).
         let g = com(Some("".into()));
         assert!(g.ceu.is_some() && g.demo_particulas);
         assert_eq!(como_var(g.ceu.as_deref()), Some(""));
