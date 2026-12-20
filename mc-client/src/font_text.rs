@@ -1,11 +1,11 @@
-//! Texto da GUI que o Java faz no `FontRenderer` e no `GuiUtilRenderComponents`: largura, corte,
-//! quebra de linhas com códigos `§`, `splitText` de componentes de chat e o JSON de livro.
-//! Tudo trabalha por caractere como o original (`char` do Java), com a largura dada por [`Metrics`].
+//! GUI text that Java does in `FontRenderer` and `GuiUtilRenderComponents`: width, cut,
+//! line wrapping with `§` codes, `splitText` of chat components and the book JSON.
+//! Everything works per character like the original (Java's `char`), with the width given by [`Metrics`].
 
 use mc_render::ui::UiBatch;
 use serde_json::Value;
 
-/// Largura de um caractere (`FontRenderer.getCharWidth`): `-1` para o `§`.
+/// Width of a character (`FontRenderer.getCharWidth`): `-1` for `§`.
 pub trait Metrics {
     fn char_width(&mut self, c: char) -> i32;
 }
@@ -16,7 +16,7 @@ impl Metrics for UiBatch {
             return -1;
         }
         let mut b = [0u8; 4];
-        // O avanço dos glifos unicode é (fim - início) / 2 + 1 com divisão inteira no Java.
+        // The advance of unicode glyphs is (end - start) / 2 + 1 with integer division in Java.
         self.text_width(c.encode_utf8(&mut b)) as i32
     }
 }
@@ -26,7 +26,7 @@ pub fn is_allowed_char(c: char) -> bool {
     c != '§' && c >= ' ' && c != '\u{7f}'
 }
 
-/// `EnumChatFormatting.getTextWithoutFormattingCodes`: tira `§` seguido de `0-9a-fk-or`.
+/// `EnumChatFormatting.getTextWithoutFormattingCodes`: strips `§` followed by `0-9a-fk-or`.
 pub fn strip_formatting(s: &str) -> String {
     let c: Vec<char> = s.chars().collect();
     let mut out = String::with_capacity(s.len());
@@ -66,7 +66,7 @@ pub fn string_width<M: Metrics>(m: &mut M, s: &str) -> i32 {
     total
 }
 
-/// `FontRenderer.trimStringToWidth(texto, largura)`: o maior prefixo que cabe.
+/// `FontRenderer.trimStringToWidth(text, width)`: the longest prefix that fits.
 pub fn trim_to_width<M: Metrics>(m: &mut M, s: &str, max: i32) -> String {
     let mut out = String::new();
     let (mut width, mut after_section, mut bold) = (0, false, false);
@@ -106,7 +106,7 @@ fn is_format_special(c: char) -> bool {
     ('k'..='o').contains(&c) || ('K'..='O').contains(&c) || c == 'r' || c == 'R'
 }
 
-/// `FontRenderer.getFormatFromString`: o que continua valendo no fim do texto.
+/// `FontRenderer.getFormatFromString`: what is still in effect at the end of the text.
 pub fn format_from(s: &str) -> String {
     let c: Vec<char> = s.chars().collect();
     let mut out = String::new();
@@ -124,7 +124,7 @@ pub fn format_from(s: &str) -> String {
     out
 }
 
-/// `FontRenderer.sizeStringToWidth`: quantos caracteres cabem, preferindo quebrar no último espaço.
+/// `FontRenderer.sizeStringToWidth`: how many characters fit, preferring to break at the last space.
 fn size_to_width<M: Metrics>(m: &mut M, s: &[char], max: i32) -> usize {
     let n = s.len();
     let (mut j, mut k, mut last_space, mut bold) = (0, 0usize, None::<usize>, false);
@@ -132,7 +132,7 @@ fn size_to_width<M: Metrics>(m: &mut M, s: &[char], max: i32) -> usize {
         let c = s[k];
         match c {
             '\n' => {
-                // `--k` e depois `++k`: fica no próprio '\n', que passa a ser o ponto de quebra.
+                // `--k` then `++k`: stays on the '\n' itself, which becomes the break point.
                 last_space = Some(k);
                 break;
             }
@@ -168,7 +168,7 @@ fn size_to_width<M: Metrics>(m: &mut M, s: &[char], max: i32) -> usize {
     }
 }
 
-/// `FontRenderer.wrapFormattedStringToWidth`, sem a recursão.
+/// `FontRenderer.wrapFormattedStringToWidth`, without the recursion.
 fn wrap_formatted<M: Metrics>(m: &mut M, s: &str, max: i32) -> String {
     let mut out = String::new();
     let mut rest: Vec<char> = s.chars().collect();
@@ -187,7 +187,7 @@ fn wrap_formatted<M: Metrics>(m: &mut M, s: &str, max: i32) -> String {
     }
 }
 
-/// `FontRenderer.listFormattedStringToWidth` (o `String.split("\n")` do Java descarta as vazias do fim).
+/// `FontRenderer.listFormattedStringToWidth` (Java's `String.split("\n")` drops trailing empty ones).
 pub fn list_formatted<M: Metrics>(m: &mut M, s: &str, max: i32) -> Vec<String> {
     let wrapped = wrap_formatted(m, s, max);
     if !wrapped.contains('\n') {
@@ -200,12 +200,12 @@ pub fn list_formatted<M: Metrics>(m: &mut M, s: &str, max: i32) -> Vec<String> {
     parts
 }
 
-/// `FontRenderer.splitStringWidth`: altura em pixels do texto quebrado (9 por linha).
+/// `FontRenderer.splitStringWidth`: height in pixels of the wrapped text (9 per line).
 pub fn split_string_height<M: Metrics>(m: &mut M, s: &str, max: i32) -> i32 {
     9 * list_formatted(m, s, max).len() as i32
 }
 
-/// `FontRenderer.drawSplitString` (sem sombra): `trimStringNewline`, quebra e uma linha a cada 9 px.
+/// `FontRenderer.drawSplitString` (no shadow): `trimStringNewline`, wrap and one line every 9 px.
 pub fn draw_split_string(ui: &mut UiBatch, s: &str, x: i32, y: i32, max: i32, argb: u32) {
     let s = s.trim_end_matches('\n');
     let mut y = y;
@@ -216,18 +216,18 @@ pub fn draw_split_string(ui: &mut UiBatch, s: &str, x: i32, y: i32, max: i32, ar
 }
 
 // ---------------------------------------------------------------------------------------------
-// Componentes de chat de livro
+// Book chat components
 // ---------------------------------------------------------------------------------------------
 
-/// `ClickEvent` (só as ações permitidas no chat).
+/// `ClickEvent` (only the actions allowed in chat).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Click {
     pub action: String,
     pub value: String,
 }
 
-/// Um componente achatado como o `Iterable<IChatComponent>` entrega: texto próprio, o código de
-/// formatação do estilo efetivo (`ChatStyle.getFormattingCode`) e o clique efetivo.
+/// A component flattened as the `Iterable<IChatComponent>` delivers it: own text, the effective style's
+/// formatting code (`ChatStyle.getFormattingCode`) and the effective click.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item {
     pub text: String,
@@ -235,7 +235,7 @@ pub struct Item {
     pub click: Option<Click>,
 }
 
-/// Pedaço de uma linha: texto com o código de formatação na frente e o clique do estilo.
+/// Piece of a line: text with the formatting code in front and the style's click.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Piece {
     pub text: String,
@@ -269,7 +269,7 @@ impl Style {
         s
     }
 
-    /// O estilo `own` do componente sobre o do pai.
+    /// The component's `own` style over the parent's.
     fn over(&self, own: &Map) -> Style {
         let mut st = self.clone();
         if let Some(Value::String(c)) = own.get("color") {
@@ -291,7 +291,7 @@ impl Style {
         if let Some(Value::Object(ev)) = own.get("clickEvent") {
             let action = ev.get("action").and_then(Value::as_str);
             let value = ev.get("value").and_then(Value::as_str);
-            // `ClickEvent.Action.shouldAllowInChat`: open_file e twitch_user_info ficam de fora.
+            // `ClickEvent.Action.shouldAllowInChat`: open_file and twitch_user_info are left out.
             if let (Some(a), Some(v)) = (action, value) {
                 if matches!(a, "open_url" | "run_command" | "suggest_command" | "change_page") {
                     st.click = Some(Click { action: a.to_string(), value: v.to_string() });
@@ -304,7 +304,7 @@ impl Style {
 
 type Map = serde_json::Map<String, Value>;
 
-/// `EnumChatFormatting.getValueByName` das cores.
+/// `EnumChatFormatting.getValueByName` of the colors.
 fn color_code(name: &str) -> Option<char> {
     Some(match name.to_ascii_lowercase().as_str() {
         "black" => '0',
@@ -348,7 +348,7 @@ fn primitive_text(v: &Value) -> Option<String> {
     }
 }
 
-/// `IChatComponent.Serializer.deserialize`; `None` onde o Java lança `JsonParseException` ou devolve null.
+/// `IChatComponent.Serializer.deserialize`; `None` where Java throws `JsonParseException` or returns null.
 fn component(v: &Value) -> Option<Comp> {
     match v {
         Value::Array(a) => {
@@ -392,7 +392,7 @@ fn component(v: &Value) -> Option<Comp> {
     }
 }
 
-/// `getUnformattedText` (texto próprio e dos irmãos).
+/// `getUnformattedText` (own text and the siblings').
 fn plain_text(c: &Comp) -> String {
     let mut s = c.text.clone();
     for sib in &c.siblings {
@@ -409,7 +409,7 @@ fn flatten(c: &Comp, parent: &Style, out: &mut Vec<Item>) {
     }
 }
 
-/// `Gson.fromJson(texto, ...)` do modo leniente: JSON, ou uma palavra solta sem aspas.
+/// Lenient-mode `Gson.fromJson(text, ...)`: JSON, or a bare word without quotes.
 fn lenient_json(s: &str) -> Option<Value> {
     if let Ok(v) = serde_json::from_str::<Value>(s) {
         return Some(v);
@@ -421,14 +421,14 @@ fn lenient_json(s: &str) -> Option<Value> {
     if t.len() >= 2 && t.starts_with('\'') && t.ends_with('\'') && !t[1..t.len() - 1].contains(['\'', '\\']) {
         return Some(Value::String(t[1..t.len() - 1].to_string()));
     }
-    // Literal sem aspas: termina em qualquer destes (JsonReader.nextNonWhitespace/nextUnquotedValue).
+    // Unquoted literal: ends at any of these (JsonReader.nextNonWhitespace/nextUnquotedValue).
     if t.contains(['/', '\\', ';', '#', '=', '{', '}', '[', ']', ':', ',', ' ', '\t', '\u{c}', '\r', '\n', '"', '\'']) {
         return None;
     }
     Some(Value::String(t.to_string()))
 }
 
-/// `jsonToComponent(json)` achatado. `None`: `JsonParseException` ou componente nulo.
+/// Flattened `jsonToComponent(json)`. `None`: `JsonParseException` or null component.
 pub fn parse_page(json: &str) -> Option<Vec<Item>> {
     let v = lenient_json(json)?;
     if v.is_null() {
@@ -452,8 +452,8 @@ fn skip(s: &str, n: usize) -> String {
     s.chars().skip(n).collect()
 }
 
-/// `GuiUtilRenderComponents.splitText(componente, largura, fonte, manter_espaço, cores)` com as cores
-/// ligadas (é como livro e placa chamam). Cada linha é a lista de pedaços de texto.
+/// `GuiUtilRenderComponents.splitText(component, width, font, keep_space, colors)` with colors
+/// on (that is how book and sign call it). Each line is the list of text pieces.
 pub fn split_text<M: Metrics>(m: &mut M, items: Vec<Item>, max: i32, keep_space: bool) -> Vec<Vec<Piece>> {
     let mut width = 0;
     let mut line: Vec<Piece> = Vec::new();
@@ -513,12 +513,12 @@ pub fn split_text<M: Metrics>(m: &mut M, items: Vec<Item>, max: i32, keep_space:
     lines
 }
 
-/// Texto da linha (`getUnformattedText` do componente da linha: os pedaços um atrás do outro).
+/// Line text (`getUnformattedText` of the line component: the pieces one after the other).
 pub fn line_text(line: &[Piece]) -> String {
     line.iter().map(|p| p.text.as_str()).collect()
 }
 
-/// `GuiScreenBook.func_175385_b`: o pedaço sob o ponto `(rx, ry)`, relativo ao canto do texto.
+/// `GuiScreenBook.func_175385_b`: the piece under the point `(rx, ry)`, relative to the text corner.
 pub fn piece_at<'a, M: Metrics>(m: &mut M, lines: &'a [Vec<Piece>], rx: i32, ry: i32) -> Option<&'a Piece> {
     if rx < 0 || ry < 0 {
         return None;
@@ -537,8 +537,8 @@ pub fn piece_at<'a, M: Metrics>(m: &mut M, lines: &'a [Vec<Piece>], rx: i32, ry:
     None
 }
 
-/// `IChatComponent.Serializer.componentToJson(new ChatComponentText(texto))`: o texto como literal
-/// JSON do Gson (que também escapa `< > & = '`).
+/// `IChatComponent.Serializer.componentToJson(new ChatComponentText(text))`: the text as a literal
+/// Gson JSON (which also escapes `< > & = '`).
 pub fn component_to_json(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('"');
@@ -566,7 +566,7 @@ pub fn component_to_json(text: &str) -> String {
     out
 }
 
-/// Métrica de mentira para os testes: todo caractere mede 6, o espaço 4 e o `§` é -1.
+/// Fake metric for tests: every character measures 6, space 4 and `§` is -1.
 #[cfg(test)]
 pub(crate) mod testing {
     use super::Metrics;
@@ -595,7 +595,7 @@ mod tests {
         assert_eq!(string_width(&mut Mock, "§cab"), 12);
         assert_eq!(string_width(&mut Mock, "§lab"), 14);
         assert_eq!(string_width(&mut Mock, "§lab§rc"), 14 + 6);
-        // `§` no fim conta -1, como no Java.
+        // A trailing `§` counts -1, like Java.
         assert_eq!(string_width(&mut Mock, "a§"), 5);
     }
 
@@ -604,7 +604,7 @@ mod tests {
         assert_eq!(trim_to_width(&mut Mock, "abcdef", 18), "abc");
         assert_eq!(trim_to_width(&mut Mock, "abcdef", 17), "ab");
         assert_eq!(trim_to_width(&mut Mock, "ab", 100), "ab");
-        // Os códigos não gastam largura.
+        // The codes take no width.
         assert_eq!(trim_to_width(&mut Mock, "§cabcd", 12), "§cab");
     }
 
@@ -618,7 +618,7 @@ mod tests {
 
     #[test]
     fn wrap_prefers_spaces_and_carries_format() {
-        // Largura 30 = 5 letras.
+        // Width 30 = 5 letters.
         assert_eq!(list_formatted(&mut Mock, "abcde fghij", 30), vec!["abcde", "fghij"]);
         assert_eq!(list_formatted(&mut Mock, "abc defghij", 30), vec!["abc", "defgh", "ij"]);
         assert_eq!(list_formatted(&mut Mock, "§cabc defghij", 30), vec!["§cabc", "§cdefgh", "§cij"]);
@@ -635,26 +635,26 @@ mod tests {
         assert_eq!(items[0], Item { text: String::new(), fmt: "§l".into(), click: None });
         assert_eq!(items[1].fmt, "§c§l");
         assert_eq!(items[1].click, Some(Click { action: "change_page".into(), value: "3".into() }));
-        // O irmão seguinte herda negrito do pai, mas não o clique do vizinho.
+        // The next sibling inherits bold from the parent, but not the neighbor's click.
         assert_eq!(items[2], Item { text: "fim".into(), fmt: "§l".into(), click: None });
     }
 
     #[test]
     fn page_json_variants() {
-        // Texto simples, número, array (os demais viram irmãos do primeiro).
+        // Plain text, number, array (the rest become siblings of the first).
         assert_eq!(parse_page("\"oi\"").unwrap()[0].text, "oi");
         assert_eq!(parse_page("palavra").unwrap()[0].text, "palavra");
         assert_eq!(parse_page("123").unwrap()[0].text, "123");
         let a = parse_page(r##"[{"text":"a","color":"gold"},"b"]"##).unwrap();
         assert_eq!((a[0].fmt.as_str(), a[1].fmt.as_str(), a[1].text.as_str()), ("§6", "§6", "b"));
-        // Onde o Gson falha ou devolve null, o livro cai no texto cru.
+        // Where Gson fails or returns null, the book falls back to the raw text.
         assert!(parse_page("duas palavras").is_none());
         assert!(parse_page("").is_none());
         assert!(parse_page("null").is_none());
         assert!(parse_page("[]").is_none());
         assert!(parse_page(r##"{"extra":[]}"##).is_none());
         assert!(parse_page(r##"{"nada":1}"##).is_none());
-        // `open_file` não é permitido no chat.
+        // `open_file` is not allowed in chat.
         let f = parse_page(r##"{"text":"x","clickEvent":{"action":"open_file","value":"/a"}}"##).unwrap();
         assert!(f[0].click.is_none());
     }
@@ -670,11 +670,11 @@ mod tests {
             Item { text: "abc ".into(), fmt: String::new(), click: None },
             Item { text: "defghi jkl".into(), fmt: "§c".into(), click: click.clone() },
         ];
-        // 5 letras por linha (30). Como no Java, a primeira linha aproveita o resto com parte da palavra.
+        // 5 letters per line (30). As in Java, the first line uses the remainder with part of the word.
         let lines = split_text(&mut Mock, items, 30, true);
         assert_eq!(texts(&lines), vec!["abc §cd", "§c§cefghi", "§c§c jkl"]);
         assert_eq!(lines[1][0].click, click);
-        // O texto todo continua lá, na ordem.
+        // All the text is still there, in order.
         assert_eq!(strip_formatting(&texts(&lines).concat()), "abc defghi jkl");
     }
 
@@ -683,7 +683,7 @@ mod tests {
         let items = vec![Item { text: "ab\ncd".into(), fmt: String::new(), click: None }];
         let lines = split_text(&mut Mock, items, 100, true);
         assert_eq!(texts(&lines), vec!["ab", "cd"]);
-        // Um item que cabe inteiro fica numa linha só.
+        // An item that fits entirely stays on a single line.
         let lines = split_text(&mut Mock, vec![Item { text: "abc".into(), fmt: String::new(), click: None }], 100, false);
         assert_eq!(texts(&lines), vec!["abc"]);
     }

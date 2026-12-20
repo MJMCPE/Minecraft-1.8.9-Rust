@@ -1,4 +1,4 @@
-//! Aviso de conquista (porte de `GuiAchievement` e da parte de conquistas de
+//! Achievement toast (port of `GuiAchievement` and the achievements part of
 //! `NetHandlerPlayClient.handleStatistics`).
 
 use std::collections::HashMap;
@@ -15,13 +15,13 @@ struct Toast {
     title: String,
     description: String,
     icon: (i16, i16),
-    /// `notificationTime` em ms do relógio de `Achievements`.
+    /// `notificationTime` in ms from the `Achievements` clock.
     time: i64,
     permanent: bool,
 }
 
-/// Estado por conexão: o `StatFileWriter` das conquistas, o `field_147308_k` (já chegou o primeiro
-/// 0x37) e o aviso na tela.
+/// Per-connection state: the achievements' `StatFileWriter`, `field_147308_k` (the first
+/// 0x37) and the on-screen toast.
 pub struct Achievements {
     unlocked: HashMap<String, i32>,
     received: bool,
@@ -50,13 +50,13 @@ impl Achievements {
         self.toast = Some(Toast { title: tr("achievement.get"), description: tr(id), icon: icon_of(id), time: self.now(), permanent: false });
     }
 
-    /// `displayUnformattedAchievement`: fica na tela, entrando depois de 2,5 s.
+    /// `displayUnformattedAchievement`: stays on screen, sliding in after 2.5 s.
     fn display_unformatted(&mut self, id: &str, description: String) {
         self.toast = Some(Toast { title: tr(id), description, icon: icon_of(id), time: self.now() + 2500, permanent: true });
     }
 
-    /// `handleStatistics`. Devolve se `showInventoryAchievementHint` deve ser desligado e gravado.
-    /// `hint` é a descrição de `achievement.openInventory` com a tecla do inventário.
+    /// `handleStatistics` has already arrived). Returns whether `showInventoryAchievementHint` should be turned off and saved.
+    /// `hint` is the description of `achievement.openInventory` with the inventory key.
     pub fn statistics(&mut self, stats: &[(String, i32)], show_hint: bool, hint: impl Fn() -> String) -> bool {
         let mut any = false;
         let mut hint_off = false;
@@ -79,12 +79,12 @@ impl Achievements {
         hint_off
     }
 
-    /// Item do aviso, para o ícone ser montado antes do desenho.
+    /// Toast item, so the icon is built before drawing.
     pub fn icon(&self) -> Option<Slot> {
         self.toast.as_ref().map(|t| Slot { id: t.icon.0, count: 1, damage: t.icon.1, nbt: None, raw_nbt: Vec::new() })
     }
 
-    /// `updateAchievementWindow`, por cima de tudo (telas inclusive).
+    /// `updateAchievementWindow`, on top of everything (screens included).
     pub fn draw(&mut self, ui: &mut UiBatch, w: i32, icons: &HashMap<crate::inventory::IconKey, u32>) {
         let now = self.now();
         let Some(t) = &self.toast else { return };
@@ -111,7 +111,7 @@ impl Achievements {
         let y = -((d * 36.0) as i32);
         ui.gui(ACHIEVEMENT_BG, x as f32, y as f32, 96.0, 202.0, 160.0, 32.0);
         if t.permanent {
-            // drawSplitString: linhas de 9 px sem sombra.
+            // drawSplitString: 9 px lines without shadow.
             for (i, l) in crate::gui::wrap(ui, &t.description, 120).iter().enumerate() {
                 ui.text((x + 30) as f32, (y + 7 + 9 * i as i32) as f32, l, 0xFFFFFFFF, false);
             }
@@ -138,7 +138,7 @@ mod tests {
         let mut a = Achievements::default();
         assert!(!a.statistics(&stats(&[("achievement.mineWood", 1)]), true, String::new));
         assert!(a.toast.is_none());
-        // Já tinha: nada. Nova: aviso; a do inventário desliga a dica.
+        // Already had: nothing. New: toast; the inventory one turns the hint off.
         a.statistics(&stats(&[("achievement.mineWood", 1)]), true, String::new);
         assert!(a.toast.is_none());
         assert!(a.statistics(&stats(&[("achievement.openInventory", 1)]), true, String::new));

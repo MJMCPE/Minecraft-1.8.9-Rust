@@ -1,8 +1,8 @@
-//! Widgets da GUI da 1.8.9: `GuiButton`, `GuiOptionButton`, `GuiOptionSlider`, slider de som,
-//! `GuiButtonLanguage`, `GuiTextField`, `GuiSlot`/`GuiListExtended` e as funções de desenho do
-//! `Gui`/`GuiScreen` (texto centralizado, fundo de terra, degradê, tooltip).
+//! 1.8.9 GUI widgets: `GuiButton`, `GuiOptionButton`, `GuiOptionSlider`, sound slider,
+//! `GuiButtonLanguage`, `GuiTextField`, `GuiSlot`/`GuiListExtended` and the drawing functions of
+//! `Gui`/`GuiScreen` (centered text, dirt background, gradient, tooltip).
 //!
-//! Coordenadas em pixels de GUI inteiros, como o Java (`ScaledResolution`).
+//! Coordinates in integer GUI pixels, like Java (`ScaledResolution`).
 
 use std::time::Instant;
 
@@ -15,18 +15,18 @@ pub fn width(ui: &mut UiBatch, s: &str) -> i32 {
     ui.text_width(s) as i32
 }
 
-/// `drawCenteredString`: texto com sombra centrado em `cx`.
+/// `drawCenteredString`: text with shadow centered on `cx`.
 pub fn centered(ui: &mut UiBatch, s: &str, cx: i32, y: i32, color: u32) {
     let w = width(ui, s);
     ui.text((cx - w / 2) as f32, y as f32, s, color, true);
 }
 
-/// `drawString` (com sombra).
+/// `drawString` (with shadow).
 pub fn string(ui: &mut UiBatch, s: &str, x: i32, y: i32, color: u32) {
     ui.text(x as f32, y as f32, s, color, true);
 }
 
-/// `Gui.drawRect` com cor ARGB literal.
+/// `Gui.drawRect` with a literal ARGB color.
 pub fn rect(ui: &mut UiBatch, x0: i32, y0: i32, x1: i32, y1: i32, argb: u32) {
     let (x0, x1) = (x0.min(x1), x0.max(x1));
     let (y0, y1) = (y0.min(y1), y0.max(y1));
@@ -38,8 +38,8 @@ pub fn gradient(ui: &mut UiBatch, x0: i32, y0: i32, x1: i32, y1: i32, top: u32, 
     ui.gradient(x0 as f32, y0 as f32, (x1 - x0) as f32, (y1 - y0) as f32, top, bottom);
 }
 
-/// Ladrilhos do `options_background` (16 px na textura, 32 px na tela) cobrindo
-/// `x0..x1, y0..y1`, com a textura deslocada `voff` px para cima e tingida com `rgb`.
+/// `options_background` tiles (16 px in the texture, 32 px on screen) covering
+/// `x0..x1, y0..y1`, with the texture shifted `voff` px up and tinted with `rgb`.
 #[allow(clippy::too_many_arguments)]
 pub fn tile(ui: &mut UiBatch, x0: i32, y0: i32, x1: i32, y1: i32, voff: i32, rgb: u32, alpha: u8) {
     let (bx, by) = (BACKGROUND.0 as f32, BACKGROUND.1 as f32);
@@ -59,7 +59,7 @@ pub fn tile(ui: &mut UiBatch, x0: i32, y0: i32, x1: i32, y1: i32, voff: i32, rgb
     }
 }
 
-/// `GuiScreen.drawDefaultBackground`: degradê escuro sobre o mundo, senão terra.
+/// `GuiScreen.drawDefaultBackground`: dark gradient over the world, otherwise dirt.
 pub fn default_background(ui: &mut UiBatch, w: i32, h: i32, in_game: bool) {
     if in_game {
         gradient(ui, 0, 0, w, h, 0xC010_1010, 0xD010_1010);
@@ -107,7 +107,7 @@ pub fn tooltip(ui: &mut UiBatch, lines: &[String], x: i32, y: i32, sw: i32, sh: 
     }
 }
 
-/// `FontRenderer.trimStringToWidth`: o maior prefixo (ou sufixo, com `reverse`) que cabe em `max`.
+/// `FontRenderer.trimStringToWidth`: the longest prefix (or suffix, with `reverse`) that fits in `max`.
 pub fn trim_to_width(ui: &mut UiBatch, s: &str, max: i32, reverse: bool) -> String {
     let chars: Vec<char> = s.chars().collect();
     let mut out: Vec<char> = Vec::new();
@@ -153,7 +153,7 @@ fn is_format_special(c: char) -> bool {
     ('k'..='o').contains(&c) || ('K'..='O').contains(&c) || c == 'r' || c == 'R'
 }
 
-/// `FontRenderer.sizeStringToWidth`: quantos caracteres cabem em `max` (quebrando no último espaço).
+/// `FontRenderer.sizeStringToWidth`: how many characters fit in `max` (breaking at the last space).
 fn size_to_width(ui: &mut UiBatch, s: &[char], max: i32, sga: bool) -> usize {
     let n = s.len();
     let (mut width, mut k, mut last_space) = (0, 0usize, -1i64);
@@ -161,7 +161,7 @@ fn size_to_width(ui: &mut UiBatch, s: &[char], max: i32, sga: bool) -> usize {
     while k < n {
         let c = s[k];
         if c == '\n' {
-            // `--k` + `++k` + `l = k`: pára no próprio \n.
+            // `--k` + `++k` + `l = k`: stops at the \n itself.
             last_space = k as i64;
             break;
         }
@@ -192,7 +192,7 @@ fn size_to_width(ui: &mut UiBatch, s: &[char], max: i32, sga: bool) -> usize {
     if k != n && last_space != -1 && (last_space as usize) < k { last_space as usize } else { k }
 }
 
-/// `FontRenderer.getFormatFromString`: a última cor e os estilos ativos.
+/// `FontRenderer.getFormatFromString`: the last color and the active styles.
 pub fn format_from_string(s: &str) -> String {
     let chars: Vec<char> = s.chars().collect();
     let mut out = String::new();
@@ -230,13 +230,13 @@ fn wrap_formatted(ui: &mut UiBatch, text: &str, max: i32, sga: bool) -> String {
     }
 }
 
-/// `FontRenderer.listFormattedStringToWidth`: quebra por largura levando a cor para a linha seguinte
-/// (`Arrays.asList(wrap.split("\n"))`: o `split` do Java descarta as linhas vazias do fim).
+/// `FontRenderer.listFormattedStringToWidth`: wraps by width carrying the color to the next line
+/// (`Arrays.asList(wrap.split("\n"))`: Java's `split` drops trailing empty lines).
 pub fn wrap(ui: &mut UiBatch, text: &str, max: i32) -> Vec<String> {
     wrap_font(ui, text, max, false)
 }
 
-/// `wrap` com as larguras da fonte galáctica (`standardGalacticFontRenderer.drawSplitString`).
+/// `wrap` with the Standard Galactic font widths (`standardGalacticFontRenderer.drawSplitString`).
 pub fn wrap_sga(ui: &mut UiBatch, text: &str, max: i32) -> Vec<String> {
     wrap_font(ui, text, max, true)
 }
@@ -257,15 +257,15 @@ fn wrap_font(ui: &mut UiBatch, text: &str, max: i32, sga: bool) -> Vec<String> {
 pub enum Kind {
     /// `GuiButton`.
     Plain,
-    /// `GuiOptionButton` ligado a uma opção (alterna no clique).
+    /// `GuiOptionButton` bound to an option (toggles on click).
     Toggle(Opt),
     /// `GuiOptionSlider`.
     Slider(Opt),
-    /// Slider de volume do `GuiScreenOptionsSounds` (índice da categoria).
+    /// Volume slider of `GuiScreenOptionsSounds` (category index).
     Sound(usize),
-    /// `GuiButtonLanguage` (ícone do globo).
+    /// `GuiButtonLanguage` (globe icon).
     Language,
-    /// Parte da skin (`GuiCustomizeSkin.ButtonPart`).
+    /// Skin part (`GuiCustomizeSkin.ButtonPart`).
     Part(usize),
 }
 
@@ -280,7 +280,7 @@ pub struct Button {
     pub enabled: bool,
     pub visible: bool,
     pub kind: Kind,
-    /// Posição do slider (0..1).
+    /// Slider position (0..1).
     pub value: f32,
     pub dragging: bool,
 }
@@ -295,7 +295,7 @@ impl Button {
         Self { id, x, y, w, h, text: text.into(), enabled: true, visible: true, kind: Kind::Plain, value: 0.0, dragging: false }
     }
 
-    /// `GuiOptionButton`/`GuiOptionSlider` para a opção `o` (150x20), como `GuiOptions` cria.
+    /// `GuiOptionButton`/`GuiOptionSlider` for option `o` (150x20), as `GuiOptions` creates them.
     pub fn option(x: i32, y: i32, o: Opt, s: &Settings) -> Self {
         let mut b = Self::sized(o as i32, x, y, 150, 20, s.display(o));
         if o.is_float() {
@@ -321,7 +321,7 @@ impl Button {
         self.enabled && self.visible && self.hovered(mx, my)
     }
 
-    /// `GuiButton.drawButton` (com o `mouseDragged` dos sliders).
+    /// `GuiButton.drawButton` (with the sliders' `mouseDragged`).
     pub fn draw(&self, ui: &mut UiBatch, mx: i32, my: i32) {
         if !self.visible {
             return;
@@ -357,12 +357,12 @@ impl Button {
         centered(ui, &self.text, self.x + self.w / 2, self.y + (self.h - 8) / 2, color);
     }
 
-    /// Posição do slider para o mouse em `mx` (`(mx - (x + 4)) / (w - 8)`).
+    /// Slider position for the mouse at `mx` (`(mx - (x + 4)) / (w - 8)`).
     pub fn slider_at(&self, mx: i32) -> f32 {
         ((mx - (self.x + 4)) as f32 / (self.w - 8) as f32).clamp(0.0, 1.0)
     }
 
-    /// Slider de opção: aplica o valor do mouse e atualiza o texto.
+    /// Option slider: applies the mouse value and updates the text.
     pub fn slide(&mut self, mx: i32, s: &mut Settings) {
         match self.kind {
             Kind::Slider(o) => {
@@ -401,7 +401,7 @@ pub struct TextField {
     pub background: bool,
     /// `setTextColor`.
     pub color: u32,
-    /// `setCanLoseFocus` (o campo do chat nunca perde o foco).
+    /// `setCanLoseFocus` (the chat field never loses focus).
     pub can_lose_focus: bool,
     cursor: usize,
     sel_end: usize,
@@ -437,7 +437,7 @@ impl TextField {
         self.text.chars().skip(a).take(b.saturating_sub(a)).collect()
     }
 
-    /// `setFocused`: ganhar o foco zera o contador do cursor.
+    /// `setFocused`: gaining focus zeroes the cursor counter.
     pub fn set_focused(&mut self, on: bool) {
         if on && !self.focused {
             self.born = Instant::now();
@@ -450,7 +450,7 @@ impl TextField {
         self.cursor
     }
 
-    /// `setText`: corta no máximo e põe o cursor no fim.
+    /// `setText`: truncates to the maximum and puts the cursor at the end.
     pub fn set_text(&mut self, ui: &mut UiBatch, t: &str) {
         self.text = t.chars().take(self.max_len).collect();
         self.set_cursor(ui, self.len());
@@ -465,7 +465,7 @@ impl TextField {
         }
     }
 
-    /// `getWidth` com fundo: largura útil.
+    /// `getWidth` with background: usable width.
     fn inner(&self) -> i32 {
         if self.background { self.w - 8 } else { self.w }
     }
@@ -480,12 +480,12 @@ impl TextField {
         self.set_selection(ui, self.cursor as i64);
     }
 
-    /// `moveCursorBy`: relativo ao fim da seleção.
+    /// `moveCursorBy`: relative to the end of the selection.
     fn move_cursor_by(&mut self, ui: &mut UiBatch, d: i64) {
         self.set_cursor_i(ui, self.sel_end as i64 + d);
     }
 
-    /// `setSelectionPos`, com a rolagem horizontal do campo.
+    /// `setSelectionPos`, with the field's horizontal scroll.
     pub fn set_selection(&mut self, ui: &mut UiBatch, pos: i64) {
         let len = self.len() as i64;
         let pos = pos.clamp(0, len);
@@ -510,7 +510,7 @@ impl TextField {
         self.slice(self.cursor.min(self.sel_end), self.cursor.max(self.sel_end))
     }
 
-    /// `writeText`: troca a seleção pelo texto filtrado, respeitando o máximo.
+    /// `writeText`: replaces the selection with the filtered text, respecting the maximum.
     pub fn write_text(&mut self, ui: &mut UiBatch, s: &str) {
         let filtered: Vec<char> = s.chars().filter(|c| allowed_char(*c)).collect();
         let (a, b) = (self.cursor.min(self.sel_end), self.cursor.max(self.sel_end));
@@ -559,8 +559,8 @@ impl TextField {
         }
     }
 
-    /// `func_146197_a` (`getNthWordFromPos`): posição da `n`-ésima palavra a partir de `pos`
-    /// (`n < 0` anda para trás); `skip_spaces` pula os espaços depois da palavra.
+    /// `func_146197_a` (`getNthWordFromPos`): position of the `n`-th word from `pos`
+    /// (`n < 0` walks backward); `skip_spaces` skips the spaces after the word.
     pub fn nth_word(&self, n: i32, pos: usize, skip_spaces: bool) -> usize {
         let chars: Vec<char> = self.text.chars().collect();
         let len = chars.len();
@@ -588,7 +588,7 @@ impl TextField {
         p
     }
 
-    /// `textboxKeyTyped`. Devolve true se a tecla foi usada.
+    /// `textboxKeyTyped`. Returns true if the key was used.
     pub fn key(&mut self, ui: &mut UiBatch, code: winit::keyboard::KeyCode, text: Option<&str>, ctrl: bool, shift: bool) -> bool {
         use winit::keyboard::KeyCode::*;
         if !self.focused {
@@ -668,7 +668,7 @@ impl TextField {
         true
     }
 
-    /// `mouseClicked`: foca (se puder perder o foco) e posiciona o cursor com o botão esquerdo.
+    /// `mouseClicked`: focuses (if it can lose focus) and positions the cursor with the left button.
     pub fn click(&mut self, ui: &mut UiBatch, mx: i32, my: i32) {
         let inside = mx >= self.x && mx < self.x + self.w && my >= self.y && my < self.y + self.h;
         if self.can_lose_focus {
@@ -705,7 +705,7 @@ impl TextField {
         let vis_slice = |a: i32, b: i32| -> String { visible.chars().skip(a.max(0) as usize).take((b - a).max(0) as usize).collect() };
         if vlen > 0 {
             let first = if cursor_in { vis_slice(0, c) } else { visible.clone() };
-            // drawStringWithShadow devolve o fim da sombra (um pixel à frente).
+            // drawStringWithShadow returns the end of the shadow (one pixel ahead).
             x = x0 + ui.text(x0 as f32, y0 as f32, &first, color, true) as i32 + 1;
         }
         let at_limit = self.cursor < self.len() || self.len() >= self.max_len;
@@ -728,16 +728,16 @@ impl TextField {
         }
         if sel != c {
             let sx = x0 + width(ui, &vis_slice(0, sel));
-            // drawCursorVertical inverte as cores com azul; aqui um véu azul.
+            // drawCursorVertical inverts the colors with blue; here a blue veil.
             rect(ui, cx, y0 - 1, sx - 1, y0 + 1 + 9, 0x8000_00FF);
         }
     }
 }
 
-/// `GuiSlot`: lista com rolagem, fundo de terra e barra.
+/// `GuiSlot`: scrolling list, dirt background and bar.
 #[derive(Clone, Debug)]
 pub struct SlotList {
-    /// X da borda esquerda (`GuiSlot.left`); 0 nas listas de tela cheia.
+    /// X of the left edge (`GuiSlot.left`); 0 on full-screen lists.
     pub left: i32,
     pub width: i32,
     pub height: i32,
@@ -750,7 +750,7 @@ pub struct SlotList {
     scroll_mult: f32,
     pub selected: i32,
     last_clicked: Option<Instant>,
-    /// `GuiSlot.enabled`: falso enquanto um botão da lista está pressionado.
+    /// `GuiSlot.enabled`: false while a button in the list is pressed.
     enabled: bool,
 }
 
@@ -792,23 +792,23 @@ impl SlotList {
         self.initial_click_y = -2;
     }
 
-    /// X da coluna das entradas (`k` do `drawScreen`).
+    /// X of the entries column (`k` of `drawScreen`).
     pub fn entry_x(&self, list_width: i32) -> i32 {
         self.left + self.width / 2 - list_width / 2 + 2
     }
 
-    /// Y do topo da entrada `i`.
+    /// Y of the top of entry `i`.
     pub fn entry_y(&self, i: usize) -> i32 {
         self.top + 4 - self.scroll as i32 + i as i32 * self.slot_height + self.header
     }
 
-    /// Fundo (`drawContainerBackground`). Chamar antes das entradas.
+    /// Background (`drawContainerBackground`). Call before the entries.
     pub fn draw_background(&mut self, ui: &mut UiBatch, size: usize) {
         self.bind(size);
         tile(ui, self.left, self.top, self.left + self.width, self.bottom, self.scroll as i32, 0x202020, 255);
     }
 
-    /// Moldura do `GuiSlot.drawSelectionBox` para a entrada selecionada.
+    /// Frame of `GuiSlot.drawSelectionBox` for the selected entry.
     pub fn draw_selection(&self, ui: &mut UiBatch, i: usize, list_width: i32) {
         let k = self.entry_y(i);
         let l = self.slot_height - 4;
@@ -818,7 +818,7 @@ impl SlotList {
         rect(ui, i1 + 1, k - 1, j1 - 1, k + l + 1, 0xFF00_0000);
     }
 
-    /// Faixas de terra, sombras e barra de rolagem. Chamar depois das entradas.
+    /// Dirt strips, shadows and scroll bar. Call after the entries.
     pub fn draw_foreground(&self, ui: &mut UiBatch, size: usize, scrollbar_x: i32) {
         let (l, r) = (self.left, self.left + self.width);
         tile(ui, l, 0, r, self.top, 0, 0x404040, 255);
@@ -850,12 +850,12 @@ impl SlotList {
         (mx < scrollbar_x && mx >= i && mx <= j && l >= 0 && k >= 0 && (l as usize) < size).then_some(l as usize)
     }
 
-    /// Botão da lista pressionado: trava o arraste (`GuiListExtended.mouseClicked`).
+    /// List button pressed: locks the drag (`GuiListExtended.mouseClicked`).
     pub fn entry_consumed(&mut self) {
         self.enabled = false;
     }
 
-    /// Clique (`handleMouseInput` com o botão descendo). Devolve (entrada, clique duplo).
+    /// Click (`handleMouseInput` with the button going down). Returns (entry, double click).
     pub fn press(&mut self, mx: i32, my: i32, list_width: i32, size: usize, scrollbar_x: i32) -> Option<(usize, bool)> {
         if !self.y_inside(my) {
             return None;
@@ -889,7 +889,7 @@ impl SlotList {
         hit
     }
 
-    /// Mouse movido com o botão segurado.
+    /// Mouse moved with the button held.
     pub fn drag(&mut self, my: i32, size: usize) {
         if self.enabled && self.initial_click_y >= 0 {
             self.scroll -= (my - self.initial_click_y) as f32 * self.scroll_mult;
@@ -903,7 +903,7 @@ impl SlotList {
         self.enabled = true;
     }
 
-    /// Roda do mouse: meia entrada por passo.
+    /// Mouse wheel: half an entry per step.
     pub fn wheel(&mut self, up: bool, size: usize) {
         let d = if up { -1 } else { 1 };
         self.scroll += (d * self.slot_height / 2) as f32;
@@ -917,7 +917,7 @@ mod tests {
 
     #[test]
     fn slot_geometry() {
-        // GuiOptionsRowList do vídeo em 427x240 (1280x720 na escala 3).
+        // Video GuiOptionsRowList at 427x240 (1280x720 at scale 3).
         let mut l = SlotList::new(427, 240, 32, 240 - 32, 25);
         assert_eq!(l.max_scroll(8), 8 * 25 - (176 - 4));
         assert_eq!(l.entry_y(0), 36);
@@ -941,7 +941,7 @@ mod tests {
         let mut b = Button::option(10, 0, Opt::Fov, &s);
         assert_eq!(b.w, 150);
         assert_eq!(b.value, 0.5);
-        // Ponta esquerda (x + 4) = mínimo; ponta direita (x + w - 4) = máximo.
+        // Left end (x + 4) = minimum; right end (x + w - 4) = maximum.
         b.slide(14, &mut s);
         assert_eq!(s.fov, 30.0);
         b.slide(10 + 150 - 4, &mut s);

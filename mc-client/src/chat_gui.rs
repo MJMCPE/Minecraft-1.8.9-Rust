@@ -1,5 +1,5 @@
-//! `GuiNewChat` (as linhas do chat), `GuiChat` (a tela com o campo de texto) e os cliques e dicas
-//! de `GuiScreen` (`handleComponentClick` / `handleComponentHover`), portados da 1.8.9.
+//! `GuiNewChat` (the chat lines), `GuiChat` (the screen with the text field) and the clicks and tooltips
+//! of `GuiScreen` (`handleComponentClick` / `handleComponentHover`), ported from 1.8.9.
 
 use mc_protocol::nbt::{Nbt, Slot};
 use mc_render::ui::UiBatch;
@@ -9,17 +9,17 @@ use crate::chat::{ClickAction, Component, HoverAction, HoverEvent, Kind, Span, S
 use crate::gui::{self, TextField};
 use crate::lang::Lang;
 
-/// Linhas que o chat guarda (`drawnChatLines` e `chatLines`).
+/// Lines the chat keeps (`drawnChatLines` and `chatLines`).
 pub const KEEP_LINES: usize = 100;
-/// Ticks até a linha sumir quando o chat está fechado.
+/// Ticks until the line disappears when the chat is closed.
 pub const FADE_TICKS: i32 = 200;
 /// `FontRenderer.FONT_HEIGHT`.
 const FONT_HEIGHT: i32 = 9;
 
-/// O que o `GuiNewChat` lê do `GameSettings`.
+/// What `GuiNewChat` reads from `GameSettings`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ChatCfg {
-    /// `EnumChatVisibility`: 0 completo, 1 só comandos, 2 oculto.
+    /// `EnumChatVisibility`: 0 full, 1 commands only, 2 hidden.
     pub visibility: i32,
     pub opacity: f32,
     pub scale: f32,
@@ -67,7 +67,7 @@ impl ChatCfg {
     }
 }
 
-/// `EnumChatFormatting.getTextWithoutFormattingCodes`: tira `§` + `[0-9A-FK-OR]` (sem distinguir maiúsculas).
+/// `EnumChatFormatting.getTextWithoutFormattingCodes`: strips `§` + `[0-9A-FK-OR]` (case-insensitive).
 pub fn strip_formatting(s: &str) -> String {
     let chars: Vec<char> = s.chars().collect();
     let mut out = String::with_capacity(s.len());
@@ -83,14 +83,14 @@ pub fn strip_formatting(s: &str) -> String {
     out
 }
 
-/// Uma linha já quebrada: o `ChatComponentText("")` raiz com um irmão por trecho.
+/// A line already wrapped: the root `ChatComponentText("")` with one sibling per span.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Line {
     pub spans: Vec<Span>,
 }
 
 impl Line {
-    /// `getFormattedText` da raiz: `§r` da própria raiz e, por trecho, estilo + texto + `§r`.
+    /// The root's `getFormattedText`: the root's own `§r` and, per span, style + text + `§r`.
     pub fn formatted_text(&self) -> String {
         let mut s = String::from("§r");
         for sp in &self.spans {
@@ -107,8 +107,8 @@ impl Line {
     }
 }
 
-/// `GuiUtilRenderComponents.splitText`: quebra o componente em linhas de até `width` pixels.
-/// `keep_space` conserva o espaço da quebra; `force_colors` ignora a opção `chatColours`.
+/// `GuiUtilRenderComponents.splitText`: splits the component into lines of up to `width` pixels.
+/// `keep_space` keeps the space at the break; `force_colors` ignores the `chatColours` option.
 pub fn split_text(ui: &mut UiBatch, comp: &Component, width: i32, keep_space: bool, force_colors: bool, chat_colors: bool) -> Vec<Line> {
     let strip = |s: String| if !force_colors && !chat_colors { strip_formatting(&s) } else { s };
     let mut used = 0;
@@ -118,7 +118,7 @@ pub fn split_text(ui: &mut UiBatch, comp: &Component, width: i32, keep_space: bo
     let mut j = 0;
     let mut guard = 0u32;
     while j < list.len() {
-        // Largura menor que um caractere nunca avança (no Java também giraria sem parar).
+        // A width smaller than one character never advances (in Java it would also spin forever).
         guard += 1;
         if guard > 200_000 {
             break;
@@ -177,24 +177,24 @@ pub fn split_text(ui: &mut UiBatch, comp: &Component, width: i32, keep_space: bo
     lines
 }
 
-/// `ChatLine` da lista bruta (`chatLines`): o componente original, para refazer a quebra.
+/// `ChatLine` of the raw list (`chatLines`): the original component, to redo the wrap.
 struct Stored {
     counter: i32,
     comp: Component,
     id: i32,
 }
 
-/// `ChatLine` da lista desenhada (`drawnChatLines`).
+/// `ChatLine` of the drawn list (`drawnChatLines`).
 pub struct Drawn {
     pub counter: i32,
     pub line: Line,
     pub id: i32,
 }
 
-/// `GuiNewChat`. O índice 0 de cada lista é a linha mais nova.
+/// `GuiNewChat`. Index 0 of each list is the newest line.
 #[derive(Default)]
 pub struct NewChat {
-    /// `sentMessages`: o histórico do ↑/↓.
+    /// `sentMessages`: the ↑/↓ history.
     pub sent: Vec<String>,
     lines: Vec<Stored>,
     pub drawn: Vec<Drawn>,
@@ -203,14 +203,14 @@ pub struct NewChat {
 }
 
 impl NewChat {
-    /// `clearChatMessages` (F3+D; o `Hud` é recriado ao sair do servidor).
+    /// `clearChatMessages` (F3+D; the `Hud` is recreated when leaving the server).
     pub fn clear(&mut self) {
         self.drawn.clear();
         self.lines.clear();
         self.sent.clear();
     }
 
-    /// `addToSentMessages`: não repete a última.
+    /// `addToSentMessages`: does not repeat the last one.
     pub fn add_sent(&mut self, msg: &str) {
         if self.sent.last().map(String::as_str) != Some(msg) {
             self.sent.push(msg.to_string());
@@ -242,7 +242,7 @@ impl NewChat {
         self.print_with_id(ui, cfg, open, comp, 0, counter);
     }
 
-    /// `printChatMessageWithOptionalDeletion`: com `id != 0` troca a linha anterior de mesmo id.
+    /// `printChatMessageWithOptionalDeletion`: with `id != 0` replaces the previous line with the same id.
     pub fn print_with_id(&mut self, ui: &mut UiBatch, cfg: &ChatCfg, open: bool, comp: &Component, id: i32, counter: i32) {
         self.set_chat_line(ui, cfg, open, comp, id, counter, false);
     }
@@ -267,7 +267,7 @@ impl NewChat {
         }
     }
 
-    /// `refreshChat`: refaz a quebra (mudou a largura, a escala ou as cores).
+    /// `refreshChat`: redoes the wrap (width, scale or colors changed).
     pub fn refresh(&mut self, ui: &mut UiBatch, cfg: &ChatCfg, open: bool) {
         self.drawn.clear();
         self.reset_scroll();
@@ -277,7 +277,7 @@ impl NewChat {
         }
     }
 
-    /// `deleteChatLine`: todas as linhas desenhadas com o id e a primeira da lista bruta.
+    /// `deleteChatLine`: all lines drawn with the id and the first one in the raw list.
     pub fn delete_line(&mut self, id: i32) {
         self.drawn.retain(|l| l.id != id);
         if let Some(p) = self.lines.iter().position(|l| l.id == id) {
@@ -285,7 +285,7 @@ impl NewChat {
         }
     }
 
-    /// `drawChat`. `h` é a altura da tela em pixels de GUI (o jogo translada `h - 48`).
+    /// `drawChat`. `h` is the screen height in GUI pixels (the game translates `h - 48`).
     pub fn draw(&mut self, ui: &mut UiBatch, cfg: &ChatCfg, open: bool, tick: i32, h: f32) {
         if cfg.visibility == 2 {
             return;
@@ -326,7 +326,7 @@ impl NewChat {
             i += 1;
         }
         if open {
-            // translate(-3, 0): barra de rolagem à esquerda do texto.
+            // translate(-3, 0): scroll bar to the left of the text.
             let total_h = total * FONT_HEIGHT + total;
             let shown_h = shown * FONT_HEIGHT + shown;
             let off = self.scroll_pos * shown_h / total;
@@ -341,8 +341,8 @@ impl NewChat {
         ui.transform = saved;
     }
 
-    /// `getChatComponent(Mouse.getX(), Mouse.getY())`: o trecho sob o mouse. `raw_x` e `raw_y` são
-    /// pixels da janela com a origem embaixo à esquerda (LWJGL); `factor` é o fator de escala da GUI.
+    /// `getChatComponent(Mouse.getX(), Mouse.getY())`: the span under the mouse. `raw_x` and `raw_y` are
+    /// window pixels with the origin at the bottom left (LWJGL); `factor` is the GUI scale factor.
     pub fn component_at(&self, ui: &mut UiBatch, cfg: &ChatCfg, open: bool, raw_x: i32, raw_y: i32, factor: i32) -> Option<Span> {
         if !open || factor <= 0 {
             return None;
@@ -374,18 +374,18 @@ impl NewChat {
     }
 }
 
-/// Efeito que a tela do chat pede ao jogo (rede, janela, navegador).
+/// Effect the chat screen asks of the game (network, window, browser).
 #[derive(Clone, Debug, PartialEq)]
 pub enum ChatEffect {
     /// `displayGuiScreen(null)`.
     Close,
     /// `sendChatMessage(msg, addToHistory)`.
     Send(String, bool),
-    /// C14 Tab-Complete com o texto até o cursor.
+    /// C14 Tab-Complete with the text up to the cursor.
     TabComplete(String),
-    /// `GuiConfirmOpenLink` para a URL.
+    /// `GuiConfirmOpenLink` for the URL.
     ConfirmLink(String),
-    /// `openWebLink` direto (sem confirmação).
+    /// `openWebLink` directly (no confirmation).
     OpenLink(String),
 }
 
@@ -394,14 +394,14 @@ fn java_trim(s: &str) -> &str {
     s.trim_matches(|c: char| c <= ' ')
 }
 
-/// `java.net.URI`: devolve o esquema se `s` é um URI válido; `Err` com o motivo, como o `URISyntaxException`.
+/// `java.net.URI`: returns the scheme if `s` is a valid URI; `Err` with the reason, like `URISyntaxException`.
 pub fn uri_scheme(s: &str) -> Result<String, String> {
     let colon = s.find(':').filter(|i| {
         let head = &s[..*i];
         head.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) && head.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
     });
     let Some(colon) = colon else {
-        // Sem esquema: a URI relativa também é válida, mas o chat exige o protocolo.
+        // No scheme: the relative URI is also valid, but the chat requires the protocol.
         return Err("Missing protocol".to_string());
     };
     let rest = &s[colon + 1..];
@@ -446,10 +446,10 @@ fn common_prefix(strs: &[String]) -> String {
 /// `GuiChat`.
 pub struct ChatScreen {
     pub input: TextField,
-    /// `defaultInputFieldText` (o `/` do atalho de comando).
+    /// `defaultInputFieldText` (the `/` of the command shortcut).
     #[allow(dead_code)]
     pub default_text: String,
-    /// Texto a aplicar quando houver `UiBatch` (o `initGui` do Java mede a fonte).
+    /// Text to apply once there is a `UiBatch` (Java's `initGui` measures the font).
     init_text: Option<String>,
     history_buffer: String,
     /// `sentHistoryCursor`.
@@ -461,7 +461,7 @@ pub struct ChatScreen {
 }
 
 impl ChatScreen {
-    /// `initGui`. `sent` é o tamanho do histórico enviado.
+    /// `initGui`. `sent` is the size of the sent history.
     pub fn new(default_text: &str, sent: usize) -> Self {
         let mut input = TextField::new(4, 0, 0, 12);
         input.max_len = 100;
@@ -487,7 +487,7 @@ impl ChatScreen {
         }
     }
 
-    /// Posição e largura do campo (`new GuiTextField(0, font, 4, height - 12, width - 4, 12)`).
+    /// Field position and width (`new GuiTextField(0, font, 4, height - 12, width - 4, 12)`).
     pub fn layout(&mut self, w: i32, h: i32) {
         self.input.x = 4;
         self.input.y = h - 12;
@@ -500,7 +500,7 @@ impl ChatScreen {
         &self.input.text
     }
 
-    /// `setText(text, true)` / `setText(text, false)` (substitui ou escreve no cursor).
+    /// `setText(text, true)` / `setText(text, false)` (replaces or writes at the cursor).
     pub fn set_text(&mut self, ui: &mut UiBatch, text: &str, replace: bool) {
         self.ready(ui);
         if replace {
@@ -576,7 +576,7 @@ impl ChatScreen {
             self.found_names.clear();
             self.autocomplete_index = 0;
             let upto: String = self.input.text.chars().take(self.input.cursor()).collect();
-            // sendAutocompleteRequest: só com pelo menos um caractere antes do cursor.
+            // sendAutocompleteRequest: only with at least one character before the cursor.
             if !upto.is_empty() {
                 fx.push(ChatEffect::TabComplete(upto));
                 self.waiting = true;
@@ -619,7 +619,7 @@ impl ChatScreen {
         }
     }
 
-    /// `handleMouseInput` da roda: ±1 (×7 sem Shift) linhas.
+    /// Wheel `handleMouseInput`: ±1 (×7 without Shift) lines.
     pub fn wheel(&self, chat: &mut NewChat, cfg: &ChatCfg, up: bool, shift: bool) {
         let mut i = if up { 1 } else { -1 };
         if !shift {
@@ -628,7 +628,7 @@ impl ChatScreen {
         chat.scroll(i, cfg, true);
     }
 
-    /// `GuiScreen.handleComponentClick`. `None` = não tratou (o clique segue para o campo de texto).
+    /// `GuiScreen.handleComponentClick`. `None` = not handled (the click continues to the text field).
     pub fn handle_component_click(&mut self, ui: &mut UiBatch, span: Option<&Span>, cfg: &ChatCfg, shift: bool) -> Option<Vec<ChatEffect>> {
         let span = span?;
         if shift {
@@ -659,7 +659,7 @@ impl ChatScreen {
         Some(fx)
     }
 
-    /// `mouseClicked`: o clique no texto do chat, senão o campo. `mx`/`my` em pixels de GUI.
+    /// `mouseClicked`: the click on the chat text, otherwise the field. `mx`/`my` in GUI pixels.
     #[allow(clippy::too_many_arguments)]
     pub fn mouse_clicked(&mut self, ui: &mut UiBatch, span: Option<&Span>, cfg: &ChatCfg, button: i32, shift: bool, mx: i32, my: i32) -> Vec<ChatEffect> {
         self.ready(ui);
@@ -674,7 +674,7 @@ impl ChatScreen {
         Vec::new()
     }
 
-    /// `drawScreen` sem a dica: fundo do campo e o campo.
+    /// `drawScreen` without the tooltip: field background and the field.
     pub fn draw(&mut self, ui: &mut UiBatch, w: i32, h: i32) {
         self.ready(ui);
         self.layout(w, h);
@@ -683,19 +683,19 @@ impl ChatScreen {
     }
 }
 
-// ---------------------------------------------------------------- dicas (handleComponentHover)
+// ---------------------------------------------------------------- tooltips (handleComponentHover)
 
-/// O que a dica precisa saber do jogo.
+/// What the tooltip needs to know about the game.
 pub struct HoverCtx<'a> {
-    /// `advancedItemTooltips` (o `show_entity` só aparece com ela).
+    /// `advancedItemTooltips` (`show_entity` only appears with it).
     pub advanced_tooltips: bool,
     pub lang: &'a Lang,
-    /// `GameSettings.getKeyDisplayString(keyBindInventory)`, para a descrição de `openInventory`.
+    /// `GameSettings.getKeyDisplayString(keyBindInventory)`, for the `openInventory` description.
     pub inventory_key: String,
 }
 
-/// `Item.getByNameOrId`: `ResourceLocation` (`minecraft:nome` ou `nome`, sem distinguir maiúsculas)
-/// e, se não achar, o número.
+/// `Item.getByNameOrId`: `ResourceLocation` (`minecraft:name` or `name`, case-insensitive)
+/// and, if not found, the number.
 pub fn item_by_name_or_id(name: &str) -> Option<i16> {
     let (domain, path) = match name.split_once(':') {
         Some((d, p)) => (if d.is_empty() { "minecraft" } else { d }, p),
@@ -723,7 +723,7 @@ fn nbt_number(n: &Nbt) -> Option<i64> {
     }
 }
 
-/// `ItemStack.loadItemStackFromNBT`: `None` se o item não existe.
+/// `ItemStack.loadItemStackFromNBT`: `None` if the item does not exist.
 pub fn item_from_nbt(nbt: &Nbt) -> Option<Slot> {
     let id = match nbt.get("id") {
         Some(Nbt::String(s)) => item_by_name_or_id(s)?,
@@ -738,19 +738,19 @@ pub fn item_from_nbt(nbt: &Nbt) -> Option<Slot> {
     Some(Slot { id, count, damage, nbt: tag, raw_nbt: Vec::new() })
 }
 
-/// `EntityList.getIDFromString` (90 se não existe).
+/// `EntityList.getIDFromString` (90 if it does not exist).
 fn entity_id(name: &str) -> i32 {
     crate::gen_chat_tables::ENTITY_IDS.iter().find(|(n, _)| *n == name).map_or(90, |(_, i)| *i as i32)
 }
 
-/// `StatList.getOneShotStat` + `GuiScreen.handleComponentHover` para `show_achievement`.
+/// `StatList.getOneShotStat` + `GuiScreen.handleComponentHover` for `show_achievement`.
 fn achievement_lines(id: &str, ctx: &HoverCtx) -> Option<Vec<String>> {
     use crate::gen_chat_tables::{ACHIEVEMENTS, GENERAL_STATS};
     let achievement = ACHIEVEMENTS.iter().find(|(n, _)| *n == id);
     if achievement.is_none() && !GENERAL_STATS.contains(&id) {
         return None;
     }
-    // Achievement.getStatName: verde, ou roxo escuro nas especiais; o statName é um ChatComponentTranslation.
+    // Achievement.getStatName: green, or dark purple for the special ones; the statName is a ChatComponentTranslation.
     let mut name = Component { kind: Kind::Translate { key: id.to_string(), args: Vec::new() }, style: Style::default(), siblings: Vec::new() };
     if let Some((_, special)) = achievement {
         name.style.color = Some(if *special { '5' } else { 'a' });
@@ -763,7 +763,7 @@ fn achievement_lines(id: &str, ctx: &HoverCtx) -> Option<Vec<String>> {
         let desc_key = format!("{id}.desc");
         let mut desc = crate::lang::raw(&desc_key).unwrap_or(desc_key);
         if id == "achievement.openInventory" {
-            // IStatStringFormat do Minecraft: String.format(texto, nome da tecla do inventário).
+            // Minecraft's IStatStringFormat: String.format(text, inventory key name).
             desc = crate::lang::format_java(&desc, &[ctx.inventory_key.as_str()]);
         }
         lines.push(desc);
@@ -771,7 +771,7 @@ fn achievement_lines(id: &str, ctx: &HoverCtx) -> Option<Vec<String>> {
     Some(lines)
 }
 
-/// `GuiScreen.handleComponentHover`: as linhas da dica, ou `None` se não há o que mostrar.
+/// `GuiScreen.handleComponentHover`: the tooltip lines, or `None` if there is nothing to show.
 pub fn hover_lines(ui: &mut UiBatch, ev: &HoverEvent, ctx: &HoverCtx) -> Option<Vec<String>> {
     let invalid = |what: &str| Some(vec![format!("§cInvalid {what}!")]);
     match ev.action {
@@ -802,7 +802,7 @@ pub fn hover_lines(ui: &mut UiBatch, ev: &HoverEvent, ctx: &HoverCtx) -> Option<
         HoverAction::ShowText => Some(ev.value.formatted_text().split('\n').map(str::to_string).collect()),
         HoverAction::ShowAchievement => match achievement_lines(&ev.value.unformatted_text(), ctx) {
             Some(mut lines) => {
-                // O Java quebra só a descrição (3º item) em 150 px.
+                // Java wraps only the description (3rd item) at 150 px.
                 if lines.len() > 2 {
                     let desc = lines.split_off(2).remove(0);
                     lines.extend(gui::wrap(ui, &desc, 150));
@@ -819,7 +819,7 @@ mod tests {
     use super::*;
     use mc_render::ui::{Font, UiBatch};
 
-    /// Fonte de testes: toda célula com 6 de largura e espaço com 4 (`Font::fixed_width`).
+    /// Test font: every cell 6 wide and space 4 (`Font::fixed_width`).
     fn ui() -> UiBatch {
         UiBatch::new(Font::fixed_width(6))
     }
@@ -845,15 +845,15 @@ mod tests {
     #[test]
     fn long_text_breaks_at_the_last_space() {
         let mut u = ui();
-        // 6 px por letra, 4 por espaço. "aaaa bbbb" em 40 px: o corte cai dentro de "bbbb" e volta ao
-        // último espaço; o espaço fica no começo da linha seguinte (keepSpace = false no GuiNewChat).
+        // 6 px per letter, 4 per space. "aaaa bbbb" at 40 px: the cut falls inside "bbbb" and goes back to the
+        // last space; the space stays at the start of the next line (keepSpace = false in GuiNewChat).
         let lines = plain_lines(&mut u, &comp("\"aaaa bbbb\""), 40);
         assert_eq!(lines, ["aaaa", " bbbb"]);
-        // Quando o corte cai exatamente num espaço o `lastIndexOf(" ")` recua mais uma palavra
-        // (comportamento do Java): "aaaa bbbb cccc" em 55 px.
+        // When the cut falls exactly on a space, `lastIndexOf(" ")` backs up one more word
+        // (Java behavior): "aaaa bbbb cccc" at 55 px.
         let lines = plain_lines(&mut u, &comp("\"aaaa bbbb cccc\""), 55);
         assert_eq!(lines, ["aaaa", " bbbb", " cccc"]);
-        // Palavra maior que a linha é cortada onde cabe.
+        // A word longer than the line is cut where it fits.
         let lines = plain_lines(&mut u, &comp("\"abcdefghij\""), 30);
         assert_eq!(lines, ["abcde", "fghij"]);
     }
@@ -864,7 +864,7 @@ mod tests {
         let l = split_text(&mut u, &comp(r#"{"text":"aaaa bbbb","color":"green"}"#), 40, false, false, true);
         assert_eq!(l.len(), 2);
         assert_eq!(l[0].spans[0].text, "§aaaaa");
-        // O trecho que sobrou ganha a cor de novo (código do estilo + getFormatFromString).
+        // The remaining part gets the color again (style code + getFormatFromString).
         assert_eq!(l[1].spans[0].text, "§a§a bbbb");
         assert_eq!(l[1].plain(), " bbbb");
     }
@@ -930,15 +930,15 @@ mod tests {
         for i in 0..40 {
             chat.print(&mut u, &cfg, true, &Component::text(format!("{i}")), 0);
         }
-        // Aberto: height_focused = 1 -> 180 px / 9 = 20 linhas visíveis.
+        // Open: height_focused = 1 -> 180 px / 9 = 20 visible lines.
         assert_eq!(cfg.line_count(true), 20);
         chat.scroll(7, &cfg, true);
         assert_eq!(chat.scroll_pos, 7);
-        // Uma linha nova com o chat aberto e rolado empurra a posição junto (a leitura não se mexe).
+        // A new line with the chat open and scrolled pushes the position along (the reading does not move).
         chat.print(&mut u, &cfg, true, &Component::text("nova"), 0);
         assert_eq!(chat.scroll_pos, 8);
         assert!(chat.is_scrolled);
-        // O teto é o total menos as linhas visíveis.
+        // The ceiling is the total minus the visible lines.
         chat.scroll(100, &cfg, true);
         assert_eq!(chat.scroll_pos, 41 - 20);
         chat.scroll(-100, &cfg, true);
@@ -953,19 +953,19 @@ mod tests {
         let mut chat = NewChat::default();
         let j = r#"{"text":"ab","extra":[{"text":"cd","clickEvent":{"action":"run_command","value":"/x"}}]}"#;
         chat.print(&mut u, &cfg, true, &comp(j), 0);
-        // Escala da GUI 2: linha 0 em y (de baixo) entre 28*2 e 37*2; texto começa em x = 2 (+3 do deslocamento).
+        // GUI scale 2: line 0 at y (from the bottom) between 28*2 and 37*2; text starts at x = 2 (+3 from the offset).
         let raw = |gx: i32, gy: i32| (gx * 2, gy * 2);
         let at = |u: &mut UiBatch, chat: &NewChat, gx: i32, gy: i32| {
             let (rx, ry) = raw(gx, gy);
             chat.component_at(u, &cfg, true, rx, ry, 2)
         };
-        // x = 3 + 6 -> logo depois do "a": ainda no primeiro trecho.
+        // x = 3 + 6 -> right after the "a": still in the first span.
         let first = at(&mut u, &chat, 3 + 5, 28).unwrap();
         assert!(first.style.click.is_none());
-        // x = 3 + 14: no segundo trecho (12 px de "ab" já passaram).
+        // x = 3 + 14: in the second span (12 px of "ab" have already passed).
         let second = at(&mut u, &chat, 3 + 14, 28).unwrap();
         assert_eq!(second.style.click.unwrap().value, "/x");
-        // Fora do texto (além do último trecho), longe da linha, e com o chat fechado: nada.
+        // Outside the text (past the last span), far from the line, and with the chat closed: nothing.
         assert!(at(&mut u, &chat, 3 + 40, 28).is_none());
         assert!(at(&mut u, &chat, 3 + 5, 100).is_none());
         assert!(chat.component_at(&mut u, &cfg, false, 16, 56, 2).is_none());
@@ -1001,7 +1001,7 @@ mod tests {
         s.set_text(&mut u, "  oi  ", true);
         let fx = s.key(&mut u, &mut chat, &cfg, 0, KeyCode::Enter, None, false, false);
         assert_eq!(fx, [ChatEffect::Send("oi".into(), true), ChatEffect::Close]);
-        // Linha vazia: só fecha.
+        // Empty line: just closes.
         let mut s = ChatScreen::new("", 0);
         s.set_text(&mut u, "   ", true);
         assert_eq!(s.key(&mut u, &mut chat, &cfg, 0, KeyCode::Enter, None, false, false), [ChatEffect::Close]);
@@ -1039,10 +1039,10 @@ mod tests {
         s.set_text(&mut u, "oi Lo", true);
         let fx = s.key(&mut u, &mut chat, &cfg, 0, KeyCode::Tab, None, false, false);
         assert_eq!(fx, [ChatEffect::TabComplete("oi Lo".into())]);
-        // Resposta com dois nomes de prefixo comum "Loha": o campo ganha "Loha".
+        // Reply with two names with common prefix "Loha": the field becomes "Loha".
         s.on_autocomplete_response(&mut u, &mut chat, &cfg, 0, &["Lohan".to_string(), "Lohana".to_string()]);
         assert_eq!(s.text(), "oi Lohan");
-        // Segundo Tab: cicla pelos nomes e lista as opções no chat (linha de id 1).
+        // Second Tab: cycles through the names and lists the options in chat (line with id 1).
         let fx = s.key(&mut u, &mut chat, &cfg, 1, KeyCode::Tab, None, false, false);
         assert_eq!(fx, [ChatEffect::TabComplete("oi Lohan".into())]);
     }
@@ -1057,7 +1057,7 @@ mod tests {
         s.key(&mut u, &mut chat, &cfg, 0, KeyCode::Tab, None, false, false);
         s.on_autocomplete_response(&mut u, &mut chat, &cfg, 0, &["Lohan".to_string()]);
         assert_eq!(s.text(), "/tp Lohan");
-        // Sem pedido pendente a resposta é ignorada.
+        // Without a pending request the reply is ignored.
         let mut s2 = ChatScreen::new("", 0);
         s2.set_text(&mut u, "abc", true);
         s2.on_autocomplete_response(&mut u, &mut chat, &cfg, 0, &["abcd".to_string()]);
@@ -1071,11 +1071,11 @@ mod tests {
         let mut chat = NewChat::default();
         let mut s = ChatScreen::new("", 0);
         s.set_text(&mut u, "/msg ", true);
-        // Uma palavra vazia depois do espaço: o pedido sai com o texto até o cursor.
+        // An empty word after the space: the request goes out with the text up to the cursor.
         let fx = s.key(&mut u, &mut chat, &cfg, 0, KeyCode::Tab, None, false, false);
         assert_eq!(fx, [ChatEffect::TabComplete("/msg ".into())]);
         s.on_autocomplete_response(&mut u, &mut chat, &cfg, 0, &["Ana".to_string(), "Bia".to_string()]);
-        // Sem prefixo comum: entra no ciclo, escreve o primeiro e lista as opções no chat.
+        // No common prefix: enters the cycle, writes the first one and lists the options in chat.
         assert_eq!(s.text(), "/msg Ana");
         assert_eq!(chat.drawn[0].line.plain(), "Ana, Bia");
         assert_eq!(chat.drawn[0].id, 1);
@@ -1083,7 +1083,7 @@ mod tests {
         assert_eq!(s.text(), "/msg Bia");
         s.key(&mut u, &mut chat, &cfg, 2, KeyCode::Tab, None, false, false);
         assert_eq!(s.text(), "/msg Ana");
-        // A lista de opções foi trocada, não duplicada.
+        // The options list was replaced, not duplicated.
         assert_eq!(chat.drawn.iter().filter(|d| d.id == 1).count(), 1);
     }
 
@@ -1104,32 +1104,32 @@ mod tests {
         let mk = |action: &str, value: &str| {
             comp(&format!(r#"{{"text":"x","insertion":"INS","clickEvent":{{"action":"{action}","value":"{value}"}}}}"#)).spans().remove(0)
         };
-        // open_url com confirmação.
+        // open_url with confirmation.
         let mut s = ChatScreen::new("", 0);
         let fx = s.handle_component_click(&mut u, Some(&mk("open_url", "https://example.com/a")), &cfg, false).unwrap();
         assert_eq!(fx, [ChatEffect::ConfirmLink("https://example.com/a".into())]);
-        // Sem a confirmação abre direto.
+        // Without the confirmation it opens directly.
         let no_prompt = ChatCfg { links_prompt: false, ..cfg };
         let fx = s.handle_component_click(&mut u, Some(&mk("open_url", "HTTP://example.com")), &no_prompt, false).unwrap();
         assert_eq!(fx, [ChatEffect::OpenLink("HTTP://example.com".into())]);
-        // chatLinks desligado: o clique não é tratado.
+        // chatLinks off: the click is not handled.
         let no_links = ChatCfg { links: false, ..cfg };
         assert!(s.handle_component_click(&mut u, Some(&mk("open_url", "https://example.com")), &no_links, false).is_none());
-        // Protocolo que não é http/https, sem protocolo e URL malformada: tratado (true), sem efeito.
+        // Protocol that is not http/https, no protocol and malformed URL: handled (true), no effect.
         for bad in ["ftp://example.com", "example.com", "http://exa mple.com", "javascript:alert(1)"] {
             assert_eq!(s.handle_component_click(&mut u, Some(&mk("open_url", bad)), &cfg, false), Some(vec![]), "{bad}");
         }
-        // run_command manda sem entrar no histórico.
+        // run_command sends without entering the history.
         let fx = s.handle_component_click(&mut u, Some(&mk("run_command", "/home casa")), &cfg, false).unwrap();
         assert_eq!(fx, [ChatEffect::Send("/home casa".into(), false)]);
-        // suggest_command troca o texto do campo.
+        // suggest_command replaces the field's text.
         s.set_text(&mut u, "antes", true);
         s.handle_component_click(&mut u, Some(&mk("suggest_command", "/tp ")), &cfg, false).unwrap();
         assert_eq!(s.text(), "/tp ");
-        // Shift + clique escreve a insertion e deixa o clique seguir.
+        // Shift + click writes the insertion and lets the click continue.
         assert!(s.handle_component_click(&mut u, Some(&mk("run_command", "/x")), &cfg, true).is_none());
         assert_eq!(s.text(), "/tp INS");
-        // Sem trecho ou sem evento: não trata.
+        // No span or no event: does not handle.
         assert!(s.handle_component_click(&mut u, None, &cfg, false).is_none());
         assert!(s.handle_component_click(&mut u, Some(&comp("\"x\"").spans().remove(0)), &cfg, false).is_none());
     }
@@ -1167,11 +1167,11 @@ mod tests {
         };
         let lines = hover_lines(&mut u, &ev(r#"{id:"minecraft:diamond_sword",Count:1b,Damage:0s,tag:{display:{Name:"Excalibur",Lore:["lenda"]}}}"#), &ctx).unwrap();
         assert_eq!(lines, ["§oExcalibur", "§5§olenda"]);
-        // Item que não existe, id numérico inexistente e texto que não é NBT: "Invalid Item!".
+        // Item that does not exist, nonexistent numeric id and text that is not NBT: "Invalid Item!".
         for bad in [r#"{id:"minecraft:nao_existe",Count:1b}"#, "{id:9999s,Count:1b}", "isso nao e nbt"] {
             assert_eq!(hover_lines(&mut u, &ev(bad), &ctx).unwrap(), ["§cInvalid Item!"], "{bad}");
         }
-        // Número no lugar do nome: Item.getByNameOrId aceita "276".
+        // Number in place of the name: Item.getByNameOrId accepts "276".
         assert!(item_by_name_or_id("276").is_some());
         assert_eq!(item_by_name_or_id("minecraft:stone"), Some(1));
         assert_eq!(item_by_name_or_id("stone"), Some(1));
@@ -1204,10 +1204,10 @@ mod tests {
         let lines = hover_lines(&mut u, &ev("achievement.mineWood"), &ctx).unwrap();
         assert_eq!(lines[0], format!("§a{}§r", crate::lang::tr("achievement.mineWood")));
         assert_eq!(lines[1], format!("§o{}§r", crate::lang::tr("stats.tooltip.type.achievement")));
-        // Conquista especial: roxo escuro.
+        // Special achievement: dark purple.
         let lines = hover_lines(&mut u, &ev("achievement.flyPig"), &ctx).unwrap();
         assert!(lines[0].starts_with("§5"));
-        // Estatística geral: sem cor e sem descrição.
+        // General statistic: no color and no description.
         let lines = hover_lines(&mut u, &ev("stat.leaveGame"), &ctx).unwrap();
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[1], format!("§o{}§r", crate::lang::tr("stats.tooltip.type.statistic")));

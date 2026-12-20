@@ -1,5 +1,5 @@
-//! Efeitos de poção ativos do jogador (S1D/S1E) e o painel do inventário
-//! (`InventoryEffectRenderer`). Tabela de poções gerada de `Potion.java` (`gen_hud.rs`).
+//! Player's active potion effects (S1D/S1E) and the inventory panel
+//! (`InventoryEffectRenderer`). Potion table generated from `Potion.java` (`gen_hud.rs`).
 
 use crate::gen_hud::POTIONS;
 
@@ -18,21 +18,21 @@ pub struct Effect {
     pub amplifier: i8,
     pub duration: i32,
     pub show_particles: bool,
-    /// `S1D.func_149429_c()` (duração 32767): mostra `**:**`.
+    /// `S1D.func_149429_c()` (duration 32767): shows `**:**`.
     pub duration_max: bool,
 }
 
-/// Dados de `Potion.potionTypes[id]`.
+/// `Potion.potionTypes[id]` data.
 pub fn potion(id: u8) -> Option<&'static (u8, &'static str, bool, u32, &'static str, i32)> {
     POTIONS.iter().find(|p| p.0 == id)
 }
 
-/// `Potion.getStatusIconIndex` (−1 sem ícone, como poções instantâneas).
+/// `Potion.getStatusIconIndex` (−1 without an icon, like instant potions).
 pub fn icon_index(id: u8) -> i32 {
     potion(id).map_or(-1, |p| p.5)
 }
 
-/// Pacote 0x1D: id da entidade (varint), efeito, amplificador, duração (varint), esconder partículas.
+/// Packet 0x1D: entity id (varint), effect, amplifier, duration (varint), hide particles.
 pub fn parse_add(body: &[u8]) -> mc_protocol::Result<(i32, Effect)> {
     let mut r = mc_protocol::Reader::new(body);
     let entity = r.varint()?;
@@ -43,20 +43,20 @@ pub fn parse_add(body: &[u8]) -> mc_protocol::Result<(i32, Effect)> {
     Ok((entity, Effect { id, amplifier, duration, show_particles: !hide, duration_max: duration == 32767 }))
 }
 
-/// Pacote 0x1E: id da entidade (varint), efeito.
+/// Packet 0x1E: entity id (varint), effect.
 pub fn parse_remove(body: &[u8]) -> mc_protocol::Result<(i32, u8)> {
     let mut r = mc_protocol::Reader::new(body);
     Ok((r.varint()?, r.u8()?))
 }
 
-/// `activePotionsMap` do jogador local.
+/// The local player's `activePotionsMap`.
 #[derive(Default, Debug, Clone)]
 pub struct Effects {
     list: Vec<Effect>,
 }
 
 impl Effects {
-    /// `EntityLivingBase.addPotionEffect` + `PotionEffect.combine` (só quando o efeito já existe).
+    /// `EntityLivingBase.addPotionEffect` + `PotionEffect.combine` (only when the effect already exists).
     pub fn add(&mut self, e: Effect) {
         if let Some(cur) = self.list.iter_mut().find(|c| c.id == e.id) {
             if e.amplifier > cur.amplifier {
@@ -97,14 +97,14 @@ impl Effects {
         self.list.iter()
     }
 
-    /// Na ordem do `activePotionsMap` (HashMap de ids pequenos: a dos ids).
+    /// In `activePotionsMap` order (a HashMap of small ids: id order).
     pub fn sorted(&self) -> Vec<&Effect> {
         let mut l: Vec<&Effect> = self.list.iter().collect();
         l.sort_by_key(|e| e.id);
         l
     }
 
-    /// `updatePotionEffects` no cliente: a duração desce até 0 e o servidor manda remover.
+    /// `updatePotionEffects` on the client: the duration goes down to 0 and the server sends the removal.
     pub fn tick(&mut self) {
         for e in &mut self.list {
             if e.duration > 0 {
@@ -135,19 +135,19 @@ pub fn duration_string(e: &Effect) -> String {
     }
 }
 
-/// Uma linha do painel do `drawActivePotionEffects`.
+/// A row of the `drawActivePotionEffects` panel.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PanelRow {
     pub x: i32,
     pub y: i32,
-    /// Ícone 18x18 em `inventory.png` (u, v), se a poção tem ícone.
+    /// 18x18 icon in `inventory.png` (u, v), if the potion has an icon.
     pub icon: Option<(i32, i32)>,
     pub name_key: &'static str,
     pub level_key: Option<&'static str>,
     pub duration: String,
 }
 
-/// `InventoryEffectRenderer.guiLeft` quando há efeitos (160 + (largura - xSize - 200) / 2).
+/// `InventoryEffectRenderer.guiLeft` when there are effects (160 + (width - xSize - 200) / 2).
 pub fn gui_left(effects: &Effects, screen_w: i32, x_size: i32) -> i32 {
     if effects.is_empty() {
         (screen_w - x_size) / 2
@@ -156,14 +156,14 @@ pub fn gui_left(effects: &Effects, screen_w: i32, x_size: i32) -> i32 {
     }
 }
 
-/// Posição das linhas do painel (`drawActivePotionEffects`): à esquerda do inventário.
+/// Position of the panel rows (`drawActivePotionEffects`): to the left of the inventory.
 pub fn panel(effects: &Effects, gui_left: i32, gui_top: i32) -> Vec<PanelRow> {
     let i = gui_left - 124;
     let mut j = gui_top;
     let n = effects.list.len() as i32;
     let step = if n > 5 { 132 / (n - 1) } else { 33 };
     let mut rows = Vec::new();
-    // activePotionsMap é um HashMap<Integer, _>: com ids pequenos a ordem é a dos ids.
+    // activePotionsMap is a HashMap<Integer, _>: with small ids the order is the id order.
     let mut list: Vec<&Effect> = effects.list.iter().collect();
     list.sort_by_key(|e| e.id);
     for e in list {
@@ -191,7 +191,7 @@ mod tests {
 
     #[test]
     fn parse_s1d_e_s1e() {
-        // entidade 5, velocidade (1), amplificador 1, duração 1200 (varint 0xB0 0x09), partículas escondidas.
+        // entity 5, speed (1), amplifier 1, duration 1200 (varint 0xB0 0x09), particles hidden.
         let (e, fxs) = parse_add(&[5, 1, 1, 0xB0, 0x09, 1]).unwrap();
         assert_eq!(e, 5);
         assert_eq!(fxs, Effect { id: 1, amplifier: 1, duration: 1200, show_particles: false, duration_max: false });
@@ -216,11 +216,11 @@ mod tests {
     fn combine_e_tick() {
         let mut e = Effects::default();
         e.add(fx(1, 0, 100));
-        e.add(fx(1, 0, 50)); // menor, não troca
+        e.add(fx(1, 0, 50)); // lower, does not replace
         assert_eq!(e.get(1).unwrap().duration, 100);
         e.add(fx(1, 0, 300));
         assert_eq!(e.get(1).unwrap().duration, 300);
-        e.add(fx(1, 1, 20)); // amplificador maior vence
+        e.add(fx(1, 1, 20)); // higher amplifier wins
         assert_eq!((e.get(1).unwrap().amplifier, e.get(1).unwrap().duration), (1, 20));
         e.tick();
         assert_eq!(e.get(1).unwrap().duration, 19);
@@ -253,11 +253,11 @@ mod tests {
         assert_eq!((rows[0].x, rows[0].y), (left - 124, 40));
         assert_eq!(rows[1].y, 40 + 33);
         assert_eq!(rows[0].icon, Some((0, 198)));
-        // Regeneração: ícone 7 -> (7*18, 198), nível II.
+        // Regeneration: icon 7 -> (7*18, 198), level II.
         assert_eq!(rows[1].icon, Some((126, 198)));
         assert_eq!(rows[1].level_key, Some("enchantment.level.2"));
         assert_eq!(rows[0].duration, "0:30");
-        // Mais de 5 efeitos: espaçamento 132 / (n - 1).
+        // More than 5 effects: spacing 132 / (n - 1).
         for id in [2, 3, 4, 8] {
             e.add(fx(id, 0, 100));
         }

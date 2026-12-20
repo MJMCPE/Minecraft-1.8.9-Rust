@@ -1,6 +1,6 @@
-//! Telas sem slots: `GuiEditSign` (placa) e `GuiScreenBook` (livro), mais o botão do `GuiSleepMP`
-//! (a cama é um chat com um botão; o chat em si fica no `hud`). Em construção: morte está no `menu.rs`,
-//! e os desenhos 3D dentro da GUI (livro do encantamento, jogador, cavalo) ainda são ganchos vazios.
+//! Screens without slots: `GuiEditSign` (sign) and `GuiScreenBook` (book), plus the `GuiSleepMP` button
+//! (the bed is a chat with a button; the chat itself stays in the `hud`). Under construction: death is in `menu.rs`,
+//! and the 3D drawings inside the GUI (enchanting book, player, horse) are still empty hooks.
 
 use std::collections::HashMap;
 
@@ -17,7 +17,7 @@ use crate::lang::{tr, trf, Lang};
 /// Id do item `writable_book` (livro e pena) e `written_book` (livro escrito).
 pub const WRITABLE_BOOK: i16 = 386;
 pub const WRITTEN_BOOK: i16 = 387;
-/// Id do bloco `standing_sign`.
+/// Block id of `standing_sign`.
 const STANDING_SIGN: u16 = 63;
 
 pub enum Special {
@@ -25,18 +25,18 @@ pub enum Special {
     Book(Box<BookGui>),
 }
 
-/// O que uma tela especial pediu ao fechar/agir.
+/// What a special screen asked for on close/action.
 #[derive(Default)]
 struct Outcome {
     close: bool,
-    /// `MC|BEdit` ou `MC|BSign` com o livro inteiro (e onde guardá-lo no inventário).
+    /// `MC|BEdit` or `MC|BSign` with the whole book (and where to store it in the inventory).
     send_book: Option<(&'static str, Slot)>,
-    /// Mensagem de chat (`ClickEvent.RUN_COMMAND`).
+    /// Chat message (`ClickEvent.RUN_COMMAND`).
     chat: Option<String>,
     sound: bool,
 }
 
-/// `GuiScreen.updateScreen` desde a última chamada (cada 50 ms), usando o relógio de `inv.ui`.
+/// `GuiScreen.updateScreen` since the last call (every 50 ms), using the `inv.ui` clock.
 fn ticks(inv: &mut Inventory) -> u32 {
     let now = now_ms();
     if inv.ui.last_ms == 0 {
@@ -56,7 +56,7 @@ fn ticks(inv: &mut Inventory) -> u32 {
 }
 
 fn dims(w: f32, h: f32) -> (i32, i32) {
-    // `ScaledResolution`: o tamanho em pixels de GUI é arredondado para cima.
+    // `ScaledResolution`: the size in GUI pixels is rounded up.
     (w.ceil() as i32, h.ceil() as i32)
 }
 
@@ -68,49 +68,49 @@ fn mouse(inv: &Inventory) -> (i32, i32) {
 // GuiEditSign
 // ---------------------------------------------------------------------------------------------
 
-/// Escala do `TileEntitySignRenderer` (0,6666667) e da GUI (93,75 px por bloco).
+/// Scale of `TileEntitySignRenderer` (0.6666667) and of the GUI (93.75 px per block).
 const SIGN_SCALE: f32 = 0.6666667;
 const GUI_BLOCK: f32 = 93.75;
 
 pub struct SignGui {
     pub pos: (i32, i32, i32),
-    /// O bloco em `pos` é `standing_sign` (tem poste); qualquer outro desenha como placa de parede.
+    /// The block at `pos` is `standing_sign` (has a post); any other draws as a wall sign.
     pub standing: bool,
-    /// As quatro linhas (texto com códigos `§` das que ainda não foram editadas).
+    /// The four lines (text with `§` codes of those not yet edited).
     pub lines: [String; 4],
     edit_line: usize,
     counter: u32,
 }
 
-/// Retângulos em pixels de GUI de uma placa desenhada pelo `GuiEditSign`.
+/// GUI-pixel rectangles of a sign drawn by `GuiEditSign`.
 #[derive(Debug, PartialEq)]
 struct SignLayout {
-    /// x do centro (`width / 2`).
+    /// center x (`width / 2`).
     cx: f32,
     board: [f32; 4],
     stick: Option<[f32; 4]>,
-    /// Origem do texto (depois do `translate`) e a escala do `scale(k, -k, k)` composta com a da GUI.
+    /// Text origin (after the `translate`) and the `scale(k, -k, k)` scale composed with the GUI's.
     text_origin: (f32, f32),
     text_scale: f32,
 }
 
 impl SignLayout {
-    /// A cadeia de matrizes do `drawScreen` e do `renderTileEntityAt` reduzida à GUI ortográfica:
-    /// as rotações em Y se cancelam, `scale(-93,75)` com o `scale(s, -s, -s)` do modelo e o `rotate(180)`
-    /// deixam x e y crescendo para a direita e para baixo, 16 unidades do modelo = 1 bloco.
+    /// The `drawScreen` and `renderTileEntityAt` matrix chain reduced to the orthographic GUI:
+    /// the Y rotations cancel out, `scale(-93.75)` with the model's `scale(s, -s, -s)` and the `rotate(180)`
+    /// leave x and y growing to the right and down, 16 model units = 1 block.
     fn new(width: i32, standing: bool) -> Self {
         let cx = (width / 2) as f32;
-        // Pixels de tela por unidade do modelo: 93,75 * 0,0625 * 0,6666667.
+        // Screen pixels per model unit: 93.75 * 0.0625 * 0.6666667.
         let unit = GUI_BLOCK * (0.0625 * SIGN_SCALE);
-        // y do ponto (0,0) do modelo: -93,75 * (frame_y) com
+        // y of the model's (0,0) point: -93.75 * (frame_y) with
         // frame_y = -1,0625 (GuiEditSign) + (-0,75 + 0,75 * s) (renderTileEntityAt) [- 0,3125 na parede].
         let frame_y = -1.0625 + (-0.75 + 0.75 * SIGN_SCALE) - if standing { 0.0 } else { 0.3125 };
         let oy = -GUI_BLOCK * frame_y;
         let rect = |x0: f32, y0: f32, x1: f32, y1: f32| [cx + unit * x0, oy + unit * y0, unit * (x1 - x0), unit * (y1 - y0)];
-        // ModelSign: tábua addBox(-12,-14,-1, 24,12,2) e poste addBox(-1,-2,-1, 2,14,2).
+        // ModelSign: board addBox(-12,-14,-1, 24,12,2) and post addBox(-1,-2,-1, 2,14,2).
         let board = rect(-12.0, -14.0, 12.0, -2.0);
         let stick = standing.then(|| rect(-1.0, -2.0, 1.0, 12.0));
-        // translate(0, 0,5 * s, 0,07 * s) e scale(0,015625 * s, ...) no mesmo referencial.
+        // translate(0, 0.5 * s, 0.07 * s) and scale(0.015625 * s, ...) in the same frame of reference.
         let text_y = -GUI_BLOCK * (frame_y + 0.5 * SIGN_SCALE);
         Self { cx, board, stick, text_origin: (cx, text_y), text_scale: GUI_BLOCK * (0.015625 * SIGN_SCALE) }
     }
@@ -121,7 +121,7 @@ impl SignGui {
         Self { pos, standing, lines, edit_line: 0, counter: 0 }
     }
 
-    /// `GuiEditSign.keyTyped`. Devolve true quando pediu para concluir (Esc).
+    /// `GuiEditSign.keyTyped`. Returns true when it asked to finish (Esc).
     fn key<M: Metrics>(&mut self, m: &mut M, code: KeyCode, text: Option<&str>) -> bool {
         if code == KeyCode::ArrowUp {
             self.edit_line = (self.edit_line + 3) & 3;
@@ -129,7 +129,7 @@ impl SignGui {
         if matches!(code, KeyCode::ArrowDown | KeyCode::Enter | KeyCode::NumpadEnter) {
             self.edit_line = (self.edit_line + 1) & 3;
         }
-        // `getUnformattedText()`: a linha sem cores; ela vira texto simples depois de qualquer tecla.
+        // `getUnformattedText()`: the line without colors; it becomes plain text after any key.
         let mut line = ft::strip_formatting(&self.lines[self.edit_line]);
         if code == KeyCode::Backspace && !line.is_empty() {
             line.pop();
@@ -148,7 +148,7 @@ impl SignGui {
         code == KeyCode::Escape
     }
 
-    /// As linhas que vão no C12: texto sem formatação (o servidor também descarta os códigos).
+    /// The lines that go in C12: text without formatting (the server also discards the codes).
     fn plain_lines(&self) -> [String; 4] {
         self.lines.clone().map(|l| ft::strip_formatting(&l))
     }
@@ -162,13 +162,13 @@ impl SignGui {
         gui::default_background(ui, w, h, true);
         gui::centered(ui, &tr("sign.edit"), w / 2, 40, 0xFFFFFF);
         let l = SignLayout::new(w, self.standing);
-        // Face da frente da tábua (UV 2,2 de 24x12) e do poste (UV 2,16 de 2x14) da textura 64x32.
+        // Front face of the board (UV 2,2 of 24x12) and of the post (UV 2,16 of 2x14) of the 64x32 texture.
         let [x, y, bw, bh] = l.board;
         ui.sprite(x, y, bw, bh, (SIGN.0 + 2) as f32, (SIGN.1 + 2) as f32, 24.0, 12.0, 0xFFFFFF);
         if let Some([x, y, sw, sh]) = l.stick {
             ui.sprite(x, y, sw, sh, (SIGN.0 + 2) as f32, (SIGN.1 + 16) as f32, 2.0, 14.0, 0xFFFFFF);
         }
-        // O texto: `updateCounter / 6 % 2 == 0` mostra o cursor na linha editada.
+        // The text: `updateCounter / 6 % 2 == 0` shows the cursor on the edited line.
         let k = l.text_scale;
         ui.transform = Some([k, 0.0, 0.0, k, l.text_origin.0, l.text_origin.1]);
         for (j, line) in self.lines.iter().enumerate() {
@@ -191,7 +191,7 @@ impl SignGui {
 pub struct BookGui {
     book: Slot,
     author: String,
-    /// Casa do livro em `Inventory::player` (a mão), onde o resultado volta a ficar.
+    /// Book slot in `Inventory::player` (the hand), where the result ends up again.
     slot_index: usize,
     unsigned: bool,
     modified: bool,
@@ -201,7 +201,7 @@ pub struct BookGui {
     curr: i32,
     pages: Option<Vec<String>>,
     title: String,
-    /// `field_175386_A`: as linhas da página escrita e a página a que se referem (`field_175387_B`).
+    /// `field_175386_A`: the lines of the written page and the page they refer to (`field_175387_B`).
     lines: Option<Vec<Vec<Piece>>>,
     lines_page: i32,
 }
@@ -209,7 +209,7 @@ pub struct BookGui {
 const BOOK_W: i32 = 192;
 const BOOK_H: i32 = 192;
 
-/// `ItemWritableBook.isNBTValid` + título e autor de `ItemEditableBook.validBookTagContents`.
+/// `ItemWritableBook.isNBTValid` + title and author from `ItemEditableBook.validBookTagContents`.
 fn valid_written_tag(tag: Option<&Nbt>) -> bool {
     let Some(tag) = tag else { return false };
     if !matches!(tag.get("pages"), Some(Nbt::List(_))) {
@@ -224,7 +224,7 @@ fn valid_written_tag(tag: Option<&Nbt>) -> bool {
 }
 
 fn tag_pages(tag: &Nbt) -> Vec<String> {
-    // `getTagList("pages", 8)`: lista de outro tipo vira lista vazia.
+    // `getTagList("pages", 8)`: a list of another type becomes an empty list.
     match tag.get("pages") {
         Some(Nbt::List(v)) if v.iter().all(|p| matches!(p, Nbt::String(_))) => v.iter().filter_map(|p| p.as_str().map(str::to_string)).collect(),
         _ => Vec::new(),
@@ -293,7 +293,7 @@ impl BookGui {
         self.title.trim_matches(|c: char| c <= ' ')
     }
 
-    /// Os botões de texto na ordem de `buttonList`, só os visíveis (`updateButtons`).
+    /// The text buttons in `buttonList` order, only the visible ones (`updateButtons`).
     fn text_button(&self, id: i32, w: i32) -> Option<Button> {
         let y = 4 + BOOK_H;
         if !self.unsigned {
@@ -311,7 +311,7 @@ impl BookGui {
         }
     }
 
-    /// Ordem de `buttonList`: [assinar, concluído, finalizar, cancelar] (ou só concluído), próxima, anterior.
+    /// `buttonList` order: [sign, done, finalize, cancel] (or just done), next, previous.
     fn button_ids(&self) -> &'static [i32] {
         if self.unsigned {
             &[3, 0, 5, 4, 1, 2]
@@ -329,7 +329,7 @@ impl BookGui {
         }
     }
 
-    /// `GuiScreenBook.sendBookToServer`: devolve o canal e o livro como vai na rede.
+    /// `GuiScreenBook.sendBookToServer`: returns the channel and the book as it goes on the network.
     fn send_book(&mut self, sign: bool) -> Option<(&'static str, Slot)> {
         if !(self.unsigned && self.modified) {
             return None;
@@ -359,7 +359,7 @@ impl BookGui {
         Some((channel, self.book.clone()))
     }
 
-    /// `actionPerformed` do botão `id`.
+    /// `actionPerformed` of button `id`.
     fn action<M: Metrics>(&mut self, _m: &mut M, id: i32) -> Outcome {
         let mut o = Outcome { sound: true, ..Default::default() };
         match id {
@@ -393,7 +393,7 @@ impl BookGui {
         o
     }
 
-    /// `GuiScreenBook.mouseClicked` (já em pixels de GUI) e o laço de botões de `GuiScreen.mouseClicked`.
+    /// `GuiScreenBook.mouseClicked` (already in GUI pixels) and the button loop of `GuiScreen.mouseClicked`.
     fn click<M: Metrics>(&mut self, m: &mut M, mx: i32, my: i32, button: u8, shift: bool, w: i32) -> Outcome {
         if button != 0 {
             return Outcome::default();
@@ -403,7 +403,7 @@ impl BookGui {
                 return o;
             }
         }
-        // `GuiScreen.mouseClicked`: percorre todos os botões na ordem, com a visibilidade do momento.
+        // `GuiScreen.mouseClicked`: walks all the buttons in order, with the visibility of the moment.
         let mut result = Outcome::default();
         for &id in self.button_ids() {
             let pressed = match id {
@@ -426,14 +426,14 @@ impl BookGui {
         result
     }
 
-    /// O clique do pedaço de texto sob o mouse (`func_175385_b`), só na página escrita.
+    /// The click on the text piece under the mouse (`func_175385_b`), only on the written page.
     fn click_event_at<M: Metrics>(&self, m: &mut M, mx: i32, my: i32, w: i32) -> Option<ft::Click> {
         let lines = self.lines.as_ref()?;
         let left = (w - BOOK_W) / 2;
         ft::piece_at(m, lines, mx - left - 36, my - 2 - 16 - 16)?.click.clone()
     }
 
-    /// `GuiScreenBook.handleComponentClick`: `None` quando não tratou (o clique segue para os botões).
+    /// `GuiScreenBook.handleComponentClick`: `None` when it did not handle it (the click goes on to the buttons).
     fn component_click(&mut self, c: &ft::Click, shift: bool) -> Option<Outcome> {
         if c.action == "change_page" {
             let page = c.value.parse::<i32>().ok()? - 1;
@@ -443,19 +443,19 @@ impl BookGui {
             }
             return None;
         }
-        // `GuiScreen.handleComponentClick`: com shift só insere o texto de inserção (sem campo aqui).
+        // `GuiScreen.handleComponentClick`: with shift only inserts the insertion text (no field here).
         if shift {
             return None;
         }
         match c.action.as_str() {
-            // Executa como mensagem de chat sem guardar no histórico e fecha o livro.
+            // Runs as a chat message without storing it in the history and closes the book.
             "run_command" => Some(Outcome { close: true, chat: Some(c.value.clone()), ..Default::default() }),
-            // `setText` da GuiScreen não faz nada; `open_url` abriria o GuiConfirmOpenLink (pendente).
+            // `GuiScreen`'s `setText` does nothing; `open_url` would open GuiConfirmOpenLink (pending).
             _ => Some(Outcome::default()),
         }
     }
 
-    /// `keyTyped`: `super.keyTyped` (Esc fecha sem enviar) e depois a digitação no livro ou no título.
+    /// `keyTyped`: `super.keyTyped` (Esc closes without sending) and then typing into the book or the title.
     fn key<M: Metrics>(&mut self, m: &mut M, ev: &KeyEvent) -> Outcome {
         if ev.code == KeyCode::Escape {
             return Outcome { close: true, ..Default::default() };
@@ -490,7 +490,7 @@ impl BookGui {
         } else if enter {
             self.page_insert(m, "\n");
         } else if ev.ctrl {
-            // Ctrl+V (`pageInsertIntoCurrent(getClipboardString())`) ainda não tem área de transferência.
+            // Ctrl+V (`pageInsertIntoCurrent(getClipboardString())`) does not have a clipboard yet.
         } else {
             for c in ev.text.unwrap_or("").chars() {
                 if ft::is_allowed_char(c) {
@@ -571,10 +571,10 @@ impl BookGui {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Ligação com o Inventory
+// Link with the Inventory
 // ---------------------------------------------------------------------------------------------
 
-/// `onGuiClosed` ao fechar por qualquer caminho: a placa manda o C12 e guarda o texto.
+/// `onGuiClosed` on closing by any path: the sign sends the C12 and stores the text.
 pub fn on_close(inv: &mut Inventory) {
     if let Some(sp) = inv.special.take() {
         finish(inv, sp);
@@ -588,7 +588,7 @@ fn finish(inv: &mut Inventory, sp: Special) {
     }
 }
 
-/// Aplica o resultado de uma ação: pacotes, o livro de volta na mão, chat, som e fechamento.
+/// Applies the result of an action: packets, the book back in hand, chat, sound and closing.
 fn apply(inv: &mut Inventory, sp: Special, o: Outcome, book_slot: Option<usize>) {
     if o.sound {
         inv.sounds.push("gui.button.press");
@@ -617,7 +617,7 @@ pub fn click(inv: &mut Inventory, ui: &mut UiBatch, button: u8, shift: bool, w: 
     let (o, slot) = match &mut sp {
         Special::Sign(s) => {
             let hit = button == 0 && s.done_button(wi, hi).pressed(mx, my);
-            // `actionPerformed(doneBtn)`: fecha (e o onGuiClosed manda o C12).
+            // `actionPerformed(doneBtn)`: closes (and onGuiClosed sends the C12).
             (Outcome { close: hit, sound: hit, ..Default::default() }, None)
         }
         Special::Book(b) => {
@@ -660,14 +660,14 @@ pub fn draw(inv: &mut Inventory, ui: &mut UiBatch, w: f32, h: f32, _icons: &Hash
     }
 }
 
-/// O livro do `GuiEnchantment.drawGuiContainerBackgroundLayer`: marca o ponto da GUI (depois do fundo, antes
-/// das opções); o jogo monta o modelo com `inv.ui.book` (`Game::gui_models`).
+/// The book of `GuiEnchantment.drawGuiContainerBackgroundLayer`: marks the GUI point (after the background, before
+/// the options); the game builds the model with `inv.ui.book` (`Game::gui_models`).
 pub fn draw_enchant_book(_inv: &Inventory, ui: &mut UiBatch, l: i32, t: i32, partial: f32) {
     let at = ui.indices.len() as u32;
     ui.gui3d = Some(mc_render::ui::Gui3d::Book { at, l, t, partial });
 }
-/// `GuiInventory.drawEntityOnScreen(x, y, scale, look.0 - mouseX, look.1 - mouseY, entidade)`: marca o ponto
-/// da GUI onde o modelo entra; o jogo monta a geometria (`Game::gui_models`).
+/// `GuiInventory.drawEntityOnScreen(x, y, scale, look.0 - mouseX, look.1 - mouseY, entity)`: marks the point
+/// of the GUI where the model goes in; the game builds the geometry (`Game::gui_models`).
 pub fn draw_entity_in_gui(inv: &Inventory, ui: &mut UiBatch, x: i32, y: i32, scale: i32, look: (i32, i32), entity: i32) {
     let (mx, my) = (inv.mouse.0.floor(), inv.mouse.1.floor());
     let at = ui.indices.len() as u32;
@@ -681,14 +681,14 @@ impl Inventory {
         self.special = Some(Special::Sign(SignGui::new(pos, block_id == STANDING_SIGN, lines)));
     }
 
-    /// `GuiScreenBook`: `editable` é o livro e pena (abre ao clicar com ele na mão), senão o livro escrito
-    /// (`MC|BOpen`). `slot_index` é a casa da mão em `player`.
+    /// `GuiScreenBook`: `editable` is the book and quill (opens when clicking with it in hand), otherwise the written book
+    /// (`MC|BOpen`). `slot_index` is the hand slot in `player`.
     pub fn open_book(&mut self, book: Slot, editable: bool, author: String, slot_index: usize) {
         self.begin_special();
         self.special = Some(Special::Book(Box::new(BookGui::new(book, editable, author, slot_index))));
     }
 
-    /// `displayGuiScreen(nova)`: a tela anterior fecha antes (o que ela precisar mandar vai junto).
+    /// `displayGuiScreen(new)`: the previous screen closes first (whatever it needs to send goes along).
     fn begin_special(&mut self) {
         if let Some(p) = self.close() {
             self.out.push(p);
@@ -700,7 +700,7 @@ impl Inventory {
         self.ms = MouseState { ignore_mouse_up: true, ..Default::default() };
     }
 
-    /// Texto atual da placa que está sendo editada (a tile entity muda enquanto se digita).
+    /// Current text of the sign being edited (the tile entity changes while typing).
     pub fn editing_sign(&self) -> Option<((i32, i32, i32), &[String; 4])> {
         match &self.special {
             Some(Special::Sign(s)) => Some((s.pos, &s.lines)),
@@ -713,18 +713,18 @@ impl Inventory {
 // GuiSleepMP
 // ---------------------------------------------------------------------------------------------
 
-/// O botão `multiplayer.stopSleeping` que o `GuiSleepMP` põe sobre o chat.
+/// The `multiplayer.stopSleeping` button that `GuiSleepMP` puts over the chat.
 pub fn sleep_button(w: f32, h: f32) -> Button {
     let (w, h) = dims(w, h);
     Button::new(1, w / 2 - 100, h - 40, tr("multiplayer.stopSleeping"))
 }
 
 // ---------------------------------------------------------------------------------------------
-// Ganchos de teste visual
+// Visual test hooks
 // ---------------------------------------------------------------------------------------------
 
-/// `MINE_RS_TELA_ESPECIAL=placa|placa_parede|livro|livro_edit|livro_assinar` no mundo de teste.
-/// Devolve true para `cama` (o jogo marca o jogador como dormindo e deixa o laço normal abrir a tela).
+/// `MINE_RS_TELA_ESPECIAL=placa|placa_parede|livro|livro_edit|livro_assinar` in the test world.
+/// Returns true for `cama` (the game marks the player as sleeping and lets the normal loop open the screen).
 pub fn test_hook(inv: &mut Inventory, name: &str, player: &str, hand_slot: usize) -> bool {
     let text = |s: &str| Nbt::String(s.to_string());
     let book = |id: i16, tag: Vec<(&str, Nbt)>| Slot {

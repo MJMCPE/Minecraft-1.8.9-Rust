@@ -1,4 +1,4 @@
-//! HUD do jogo (porte de GuiIngame, GuiNewChat, GuiChat e do placar lateral).
+//! Game HUD (port of GuiIngame, GuiNewChat, GuiChat and the sidebar scoreboard).
 
 use std::collections::{HashMap, HashSet};
 
@@ -13,15 +13,15 @@ use crate::potion::{self, Effects};
 pub use crate::chat_gui::ChatCfg;
 use crate::chat_gui::{ChatEffect, ChatScreen, HoverCtx, NewChat};
 
-/// Posição do mouse como o chat precisa (`Mouse.getX/getY` e as coordenadas de GUI).
+/// Mouse position as the chat needs it (`Mouse.getX/getY` and the GUI coordinates).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ChatMouse {
-    /// Pixels da janela com a origem embaixo à esquerda (LWJGL).
+    /// Window pixels with the origin at the bottom left (LWJGL).
     pub raw_x: i32,
     pub raw_y: i32,
-    /// Fator de escala da GUI.
+    /// GUI scale factor.
     pub factor: i32,
-    /// Pixels de GUI (origem em cima à esquerda).
+    /// GUI pixels (origin at the top left).
     pub gx: i32,
     pub gy: i32,
 }
@@ -32,38 +32,38 @@ pub struct Team {
     pub suffix: String,
     /// `Team.EnumVisible`: 0 always, 1 never, 2 hideForOtherTeams, 3 hideForOwnTeam.
     pub visibility: u8,
-    /// `getChatFormat().getColorIndex()` quando é uma das 16 cores (RESET por padrão).
+    /// `getChatFormat().getColorIndex()` when it is one of the 16 colors (RESET by default).
     pub color: Option<u8>,
 }
 
 #[derive(Default)]
 pub struct Scoreboard {
     pub objectives: HashMap<String, String>,
-    /// Pontos por objetivo: jogador -> pontos.
+    /// Points per objective: player -> points.
     pub scores: HashMap<String, HashMap<String, i32>>,
     pub teams: HashMap<String, Team>,
     pub player_team: HashMap<String, String>,
     pub sidebar: Option<String>,
-    /// Espaço 0 (lista do tab).
+    /// Slot 0 (tab list).
     pub list: Option<String>,
-    /// Espaço 2 (abaixo do nome, `RenderPlayer.renderOffsetLivingLabel`).
+    /// Slot 2 (below the name, `RenderPlayer.renderOffsetLivingLabel`).
     pub below_name: Option<String>,
-    /// Objetivos com tipo de exibição `hearts`.
+    /// Objectives with display type `hearts`.
     pub hearts: HashSet<String>,
-    /// Espaços 3..18: placar lateral de quem está num time da cor 0..15.
+    /// Slots 3..18: sidebar scoreboard for those on a team of color 0..15.
     pub team_sidebar: [Option<String>; 16],
-    /// O próprio nome (`thePlayer.getName()`), para o placar lateral por cor do time.
+    /// The player's own name (`thePlayer.getName()`), for the sidebar scoreboard by team color.
     pub me: String,
 }
 
 impl Scoreboard {
-    /// `GuiIngame.renderGameOverlay`: o espaço 3 + cor do time do jogador, senão o 1.
+    /// `GuiIngame.renderGameOverlay`: slot 3 + the player's team color, otherwise 1.
     pub fn sidebar_objective(&self) -> Option<&String> {
         let color = self.player_team.get(&self.me).and_then(|t| self.teams.get(t)).and_then(|t| t.color);
         color.and_then(|c| self.team_sidebar[c as usize].as_ref()).or(self.sidebar.as_ref())
     }
 
-    /// Nome com prefixo e sufixo do time (`ScorePlayerTeam.formatPlayerName`).
+    /// Name with the team's prefix and suffix (`ScorePlayerTeam.formatPlayerName`).
     pub fn format_name(&self, player: &str) -> String {
         match self.player_team.get(player).and_then(|t| self.teams.get(t)) {
             Some(t) => format!("{}{}{}", t.prefix, player, t.suffix),
@@ -80,18 +80,18 @@ pub struct Title {
     pub timer: i32,
 }
 
-/// Estado mostrado pelo HUD.
+/// State shown by the HUD.
 pub struct Hud {
     pub ticks: u64,
     /// `GuiNewChat`.
     pub chat: NewChat,
-    /// `GuiChat` aberta (`mc.currentScreen instanceof GuiChat`).
+    /// `GuiChat` open (`mc.currentScreen instanceof GuiChat`).
     pub chat_screen: Option<ChatScreen>,
-    /// Espelho de `chat_screen.is_some()` para quem só quer saber se o chat está aberto.
+    /// Mirror of `chat_screen.is_some()` for those who only want to know whether the chat is open.
     pub chat_open: bool,
     pub chat_mouse: ChatMouse,
     pub title: Title,
-    /// `titleFadeIn`, `titleDisplayTime` e `titleFadeOut` (lidos a cada quadro).
+    /// `titleFadeIn`, `titleDisplayTime` and `titleFadeOut` (read every frame).
     pub title_times: (i32, i32, i32),
     pub action_bar: Option<(String, u64)>,
     pub scoreboard: Scoreboard,
@@ -100,15 +100,15 @@ pub struct Hud {
     pub show_tab: bool,
     pub tab: crate::tab_list::TabList,
     pub show_debug: bool,
-    /// `highlightingItemStack`, o nome dele (`getDisplayName`, itálico se é nome próprio) e
-    /// `remainingHighlightTicks`; `heldItemTooltips` liga o desenho.
+    /// `highlightingItemStack`, its name (`getDisplayName`, italic if it is a custom name) and
+    /// `remainingHighlightTicks`; `heldItemTooltips` turns the drawing on.
     highlighting: Option<mc_protocol::nbt::Slot>,
     highlight_name: String,
     remaining_highlight_ticks: i32,
     pub held_item_tooltips: bool,
-    /// `GuiAchievement` e as conquistas já recebidas nesta conexão.
+    /// `GuiAchievement` and the achievements already received on this connection.
     pub achievements: crate::achievement_toast::Achievements,
-    /// `showLagometer` (F3 com Alt) e os tempos de quadro que ele desenha.
+    /// `showLagometer` (F3 with Alt) and the frame times it draws.
     pub lagometer: bool,
     pub frames: crate::debug_overlay::FrameTimer,
     pub health: f32,
@@ -116,16 +116,16 @@ pub struct Hud {
     pub xp_bar: f32,
     pub xp_level: i32,
     pub selected: u8,
-    /// 0 sobrevivência, 1 criativo, 2 aventura, 3 espectador.
+    /// 0 survival, 1 creative, 2 adventure, 3 spectator.
     pub gamemode: u8,
-    /// Opções do chat (options.txt): visibilidade, opacidade, escala, largura e alturas (0..1).
+    /// Chat options (options.txt): visibility, opacity, scale, width and heights (0..1).
     pub chat_cfg: ChatCfg,
     pub food_saturation: f32,
     pub hardcore: bool,
-    /// `generic.maxHealth` do jogador (0x20) e `getTotalArmorValue` (calculado do inventário).
+    /// The player's `generic.maxHealth` (0x20) and `getTotalArmorValue` (computed from the inventory).
     pub max_health: f32,
     pub armor: i32,
-    /// `hurtResistantTime` do jogador local (liga o pisca-pisca dos corações).
+    /// Local player's `hurtResistantTime` (turns on the hearts' blinking).
     pub hurt_resistant_time: i32,
     pub effects: Effects,
     pub track: Track,
@@ -133,19 +133,19 @@ pub struct Hud {
     pub boss: BossStatus,
     pub portal: Portal,
     pub horse_jump: HorseJump,
-    /// Entidade em que o jogador está montado.
+    /// Entity the player is mounted on.
     pub riding: Option<i32>,
-    /// Entradas de cada quadro, preenchidas pelo `game.rs`.
+    /// Inputs of each frame, filled in by `game.rs`.
     pub env: Env,
-    /// Brilho do vinheta (`prevVignetteBrightness`).
+    /// Vignette brightness (`prevVignetteBrightness`).
     pub vignette: f32,
-    /// Ganchos do `--test-world`: forçam entradas que o servidor/mundo daria.
+    /// `--test-world` hooks: force inputs the server/world would give.
     pub force: Force,
-    /// OptiFine do jogador (vinheta).
+    /// The player's OptiFine (vignette).
     pub vis: crate::visuals::Visuals,
 }
 
-/// Entradas forçadas pelo `MINE_RS_TEST_HUD` (só no mundo de teste).
+/// Inputs forced by `MINE_RS_TEST_HUD` (test world only).
 #[derive(Clone, Debug, Default)]
 pub struct Force {
     pub water: bool,
@@ -153,12 +153,12 @@ pub struct Force {
     pub horse: bool,
 }
 
-/// O que o HUD lê do jogo a cada quadro.
+/// What the HUD reads from the game on each frame.
 #[derive(Clone, Debug, Default)]
 pub struct Env {
-    /// 0 primeira pessoa.
+    /// 0 first person.
     pub third_person: u8,
-    /// Capacete do jogador é uma abóbora (`Blocks.pumpkin`).
+    /// The player's helmet is a pumpkin (`Blocks.pumpkin`).
     pub helmet_pumpkin: bool,
     /// `isInsideOfMaterial(Material.water)` nos olhos.
     pub eyes_in_water: bool,
@@ -166,13 +166,13 @@ pub struct Env {
     pub brightness: f32,
     /// `Minecraft.isFancyGraphicsEnabled()`.
     pub fancy: bool,
-    /// Aviso da borda do mundo para a vinheta (0 longe dela).
+    /// World border warning for the vignette (0 far from it).
     pub border_warn: f32,
-    /// `isRidingHorse()` (montado num cavalo selado).
+    /// `isRidingHorse()` (mounted on a saddled horse).
     pub riding_horse: bool,
     pub yaw: f32,
     pub pitch: f32,
-    /// Hora do relógio do sistema em ms (pisca-pisca dos corações).
+    /// System clock time in ms (hearts' blinking).
     pub now_ms: u64,
     pub spectator: bool,
 }
@@ -237,7 +237,7 @@ impl Hud {
         self.chat.print(ui, &self.chat_cfg, open, comp, self.ticks as i32);
     }
 
-    /// `displayGuiScreen(new GuiChat(prefix))`: abre o chat com o texto inicial.
+    /// `displayGuiScreen(new GuiChat(prefix))`: opens the chat with the initial text.
     pub fn open_chat(&mut self, prefix: &str) {
         self.chat_screen = Some(ChatScreen::new(prefix, self.chat.sent.len()));
         self.chat_open = true;
@@ -250,27 +250,27 @@ impl Hud {
         self.chat.reset_scroll();
     }
 
-    /// `GuiChat.sendChatMessage(msg, addToHistory)`: guarda no histórico; o envio fica com o jogo.
+    /// `GuiChat.sendChatMessage(msg, addToHistory)`: stores in the history; sending is left to the game.
     pub fn remember_sent(&mut self, msg: &str, add_to_history: bool) {
         if add_to_history {
             self.chat.add_sent(msg);
         }
     }
 
-    /// Tecla com o chat aberto (`GuiChat.keyTyped`).
+    /// Key with the chat open (`GuiChat.keyTyped`).
     pub fn chat_key(&mut self, ui: &mut UiBatch, code: winit::keyboard::KeyCode, text: Option<&str>, ctrl: bool, shift: bool) -> Vec<ChatEffect> {
         let Some(screen) = &mut self.chat_screen else { return Vec::new() };
         screen.key(ui, &mut self.chat, &self.chat_cfg, self.ticks as i32, code, text, ctrl, shift)
     }
 
-    /// Roda do mouse com o chat aberto.
+    /// Mouse wheel with the chat open.
     pub fn chat_wheel(&mut self, up: bool, shift: bool) {
         if let Some(screen) = &self.chat_screen {
             screen.wheel(&mut self.chat, &self.chat_cfg, up, shift);
         }
     }
 
-    /// Clique com o chat aberto (`GuiChat.mouseClicked`).
+    /// Click with the chat open (`GuiChat.mouseClicked`).
     pub fn chat_click(&mut self, ui: &mut UiBatch, button: i32, shift: bool) -> Vec<ChatEffect> {
         let m = self.chat_mouse;
         let span = self.chat.component_at(ui, &self.chat_cfg, true, m.raw_x, m.raw_y, m.factor);
@@ -278,14 +278,14 @@ impl Hud {
         screen.mouse_clicked(ui, span.as_ref(), &self.chat_cfg, button, shift, m.gx, m.gy)
     }
 
-    /// Resposta do servidor ao Tab (S3A).
+    /// Server reply to Tab (S3A).
     pub fn chat_tab_response(&mut self, ui: &mut UiBatch, names: &[String]) {
         if let Some(screen) = &mut self.chat_screen {
             screen.on_autocomplete_response(ui, &mut self.chat, &self.chat_cfg, self.ticks as i32, names);
         }
     }
 
-    /// Dica do trecho sob o mouse (`GuiChat.drawScreen` -> `handleComponentHover`).
+    /// Tooltip of the span under the mouse (`GuiChat.drawScreen` -> `handleComponentHover`).
     pub fn draw_chat_hover(&mut self, ui: &mut UiBatch, w: i32, h: i32, ctx: &HoverCtx) {
         if !self.chat_open {
             return;
@@ -299,7 +299,7 @@ impl Hud {
         }
     }
 
-    /// `GuiIngame.displayTitle`: só um dos casos vale por chamada (título, subtítulo ou os tempos).
+    /// `GuiIngame.displayTitle`: only one of the cases applies per call (title, subtitle or the times).
     pub fn display_title(&mut self, title: Option<String>, subtitle: Option<String>, fade_in: i32, stay: i32, fade_out: i32) {
         let t = &mut self.title;
         if title.is_none() && subtitle.is_none() && fade_in < 0 && stay < 0 && fade_out < 0 {
@@ -331,7 +331,7 @@ impl Hud {
         self.gamemode == 0 || self.gamemode == 2
     }
 
-    /// `EntityPlayerSP.setPlayerSPHealth` + `FoodStats`: vida chegando do servidor (0x06).
+    /// `EntityPlayerSP.setPlayerSPHealth` + `FoodStats`: health arriving from the server (0x06).
     pub fn set_health(&mut self, health: f32, food: i32, saturation: f32, valid_before: bool) {
         if valid_before {
             let f = self.health - health;
@@ -348,7 +348,7 @@ impl Hud {
         self.food_saturation = saturation;
     }
 
-    /// Pacotes de entidade que o HUD acompanha (absorção, ar, vida da montaria, chefes, dano).
+    /// Entity packets the HUD follows (absorption, air, mount health, bosses, damage).
     pub fn entity_packet(&mut self, p: &EntityPacket, own: Option<i32>) {
         self.track.packet(p, own);
         if let EntityPacket::Status { id, status: 2 } = p {
@@ -363,7 +363,7 @@ impl Hud {
         }
     }
 
-    /// Novo `EntityPlayerSP` (entrada no mundo ou respawn): efeitos, montaria e entidades rastreadas somem.
+    /// New `EntityPlayerSP` (joining the world or respawn): effects, mount and tracked entities vanish.
     pub fn on_respawn(&mut self) {
         self.effects.clear();
         self.track = Track::new();
@@ -374,8 +374,8 @@ impl Hud {
         self.hurt_resistant_time = 0;
     }
 
-    /// `MINE_RS_TEST_HUD=chave=valor,chave...` (mundo de teste): simula o que o servidor mandaria.
-    /// Chaves: gm, health, max, absorb, food, sat, air, armor, poison, wither, regen, hunger, hardcore,
+    /// `MINE_RS_TEST_HUD=key=value,key...` (test world): simulates what the server would send.
+    /// Keys: gm, health, max, absorb, food, sat, air, armor, poison, wither, regen, hunger, hardcore,
     /// hurt, water, pumpkin, portal, horse, mount=vida/max, boss=wither|dragon:vida/max, eff=id:amp:dur;...
     pub fn apply_test(&mut self, spec: &str) {
         for kv in spec.split(',').filter(|s| !s.is_empty()) {
@@ -433,7 +433,7 @@ impl Hud {
         }
     }
 
-    /// Um tick do cliente (`GuiIngame.updateTick` + partes de `EntityLivingBase.onUpdate`).
+    /// One client tick (`GuiIngame.updateTick` + parts of `EntityLivingBase.onUpdate`).
     pub fn tick(&mut self, in_portal: bool, held: Option<(mc_protocol::nbt::Slot, String)>) -> bool {
         self.ticks += 1;
         if self.title.timer > 0 {
@@ -472,9 +472,9 @@ impl Hud {
         self.riding.and_then(|id| self.track.mount(id))
     }
 
-    /// Desenha tudo na área de GUI `w` x `h`.
+    /// Draws everything in the GUI area `w` x `h`.
     pub fn draw(&mut self, ui: &mut UiBatch, w: f32, h: f32, partial: f32, debug: &DebugInfo) {
-        // ScaledResolution: largura e altura são inteiras (teto).
+        // ScaledResolution: width and height are integers (ceiling).
         let (w, h) = (w.ceil(), h.ceil());
         let cx = (w / 2.0).floor();
         let (wi, hi) = (w as i32, h as i32);
@@ -497,7 +497,7 @@ impl Hud {
         } else if self.survival_like() {
             self.draw_exp(ui, wi, hi);
         }
-        // O seletor do espectador (`GuiSpectator.renderSelectedItem`) não foi portado.
+        // The spectator selector (`GuiSpectator.renderSelectedItem`) was not ported.
         if self.held_item_tooltips && self.gamemode != 3 {
             self.draw_selected_item(ui, wi, hi);
         }
@@ -505,7 +505,7 @@ impl Hud {
         self.draw_action_bar(ui, cx, h, partial);
         self.draw_title(ui, cx, h, partial);
         self.draw_chat(ui, h);
-        // GuiIngame.renderGameOverlay: updatePlayerList(false) com a tecla solta.
+        // GuiIngame.renderGameOverlay: updatePlayerList(false) with the key released.
         self.tab.update(self.show_tab);
         if self.show_tab {
             self.draw_tab(ui, wi);
@@ -521,15 +521,15 @@ impl Hud {
         }
     }
 
-    /// Vinheta, abóbora, portal e água (`GuiIngame.renderGameOverlay` / `ItemRenderer.renderOverlays`).
+    /// Vignette, pumpkin, portal and water (`GuiIngame.renderGameOverlay` / `ItemRenderer.renderOverlays`).
     fn draw_overlays(&mut self, ui: &mut UiBatch, w: f32, h: f32, partial: f32) {
         self.env.eyes_in_water |= self.force.water;
         self.env.helmet_pumpkin |= self.force.pumpkin;
         self.env.riding_horse |= self.force.horse;
         let env = self.env.clone();
-        // OptiFine: o ofVignette decide; sem ele, os gráficos detalhados. Perto da borda do mundo a cor é (0, f, f).
+        // OptiFine: ofVignette decides; without it, fancy graphics. Near the world border the color is (0, f, f).
         if self.vis.vignette.unwrap_or(env.fancy) {
-            // renderVignette: 1 - brilho, suavizado a cada quadro.
+            // renderVignette: 1 - brightness, smoothed every frame.
             let target = (1.0 - env.brightness).clamp(0.0, 1.0);
             self.vignette += (target - self.vignette) * 0.01;
             let v = self.vignette;
@@ -547,7 +547,7 @@ impl Hud {
             }
         }
         if env.third_person == 0 && env.eyes_in_water && !env.spectator {
-            // renderWaterOverlayTexture: cor = brilho, alfa 0.5; tex repete 4x e desliza com a direção.
+            // renderWaterOverlayTexture: color = brightness, alpha 0.5; the texture repeats 4x and slides with the direction.
             let f = (env.brightness.clamp(0.0, 1.0) * 255.0) as u32;
             let color = (128 << 24) | (f << 16) | (f << 8) | f;
             let (ox, oy) = (-env.yaw / 64.0, env.pitch / 64.0);
@@ -563,8 +563,8 @@ impl Hud {
 
     /// `renderBossHealth`.
     fn draw_boss(&mut self, ui: &mut UiBatch, w: i32) {
-        // BossStatus.setBossStatus é chamado quando o render do chefe roda: aqui, a cada quadro para
-        // os chefes rastreados (o último vence).
+        // BossStatus.setBossStatus is called when the boss renderer runs: here, every frame for
+        // the tracked bosses (the last one wins).
         let mut ids: Vec<i32> = self.track.bosses.keys().copied().collect();
         ids.sort_unstable();
         for id in ids {
@@ -589,11 +589,11 @@ impl Hud {
         }
     }
 
-    /// Barra de experiência e nível (`renderExpBar`).
+    /// Experience bar and level (`renderExpBar`).
     fn draw_exp(&mut self, ui: &mut UiBatch, w: i32, h: i32) {
         let x = (w / 2 - 91) as f32;
         let (y, fill) = crate::hud_stats::exp_bar(h, self.xp_bar);
-        // xpBarCap() > 0 sempre vale para níveis normais (7 + 2*nível).
+        // xpBarCap() > 0 always holds for normal levels (7 + 2*level).
         if crate::hud_stats::xp_bar_cap(self.xp_level) > 0 {
             ui.gui(ICONS, x, y as f32, 0.0, 64.0, 182.0, 5.0);
             if fill > 0 {
@@ -612,7 +612,7 @@ impl Hud {
         }
     }
 
-    /// Entradas de `renderPlayerStats` a partir do estado atual.
+    /// `renderPlayerStats` inputs from the current state.
     pub fn stats(&self, blink: bool, last_health: i32) -> Stats {
         Stats {
             health: self.health,
@@ -646,7 +646,7 @@ impl Hud {
         }
     }
 
-    /// `Scoreboard.getSortedScores` sem os "#", no máximo os 15 últimos: (jogador, pontos) em ordem crescente.
+    /// `Scoreboard.getSortedScores` without the "#" ones, at most the last 15: (player, points) in ascending order.
     fn sidebar_scores(&self) -> Option<(String, Vec<(String, i32)>)> {
         let sb = &self.scoreboard;
         let obj = sb.sidebar_objective()?;
@@ -656,7 +656,7 @@ impl Hud {
             .get(obj)
             .map(|m| m.iter().filter(|(p, _)| !p.starts_with('#')).map(|(p, v)| (p.clone(), *v)).collect())
             .unwrap_or_default();
-        // Score.scoreComparator: pontos crescentes; empate pelo nome ao contrário, sem diferenciar maiúsculas.
+        // Score.scoreComparator: ascending points; ties by name in reverse, case-insensitive.
         scores.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.to_lowercase().cmp(&a.0.to_lowercase())));
         if scores.len() > 15 {
             scores.drain(..scores.len() - 15);
@@ -699,7 +699,7 @@ impl Hud {
         }
         let name = self.highlight_name.clone();
         let x = (w - ui.text_width(&name) as i32) / 2;
-        // shouldDrawHUD: só sobrevivência e aventura têm a barra de vida em cima.
+        // shouldDrawHUD: only survival and adventure have the health bar on top.
         let y = h - 59 + if self.survival_like() { 0 } else { 14 };
         let alpha = (self.remaining_highlight_ticks as f32 * 256.0 / 10.0) as u32;
         let alpha = alpha.min(255);
@@ -729,8 +729,8 @@ impl Hud {
     }
 
     fn draw_title(&mut self, ui: &mut UiBatch, cx: f32, h: f32, partial: f32) {
-        // GuiIngame.renderGameOverlay: o alfa sai do titlesTimer com os tempos atuais (divisão por zero como o
-        // Java: o `as` do Rust satura igual ao `(int)` de float).
+        // GuiIngame.renderGameOverlay: the alpha comes from titlesTimer with the current times (division by zero like
+        // Java: Rust's `as` saturates the same as float `(int)`).
         let t = &self.title;
         if t.timer <= 0 {
             return;
@@ -769,7 +769,7 @@ impl Hud {
 
 }
 
-/// Mensagem para o terminal (sem cores).
+/// Message for the terminal (no colors).
 pub fn plain(s: &str) -> String {
     strip_codes(s)
 }

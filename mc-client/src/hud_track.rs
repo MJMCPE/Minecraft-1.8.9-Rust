@@ -1,6 +1,6 @@
-//! Dados de entidades que só o HUD lê: absorção e ar do jogador, vida e vida máxima da
-//! montaria e dos chefes (`BossStatus`). Alimentado pelos mesmos pacotes de entidade que o
-//! `entities.rs` recebe (0x0F, 0x1C, 0x13) e pelo 0x20.
+//! Entity data only the HUD reads: the player's absorption and air, health and max health of the
+//! mount and bosses (`BossStatus`). Fed by the same entity packets as the
+//! `entities.rs` receives (0x0F, 0x1C, 0x13) and through 0x20.
 
 use std::collections::HashMap;
 
@@ -8,12 +8,12 @@ use mc_protocol::Reader;
 
 use crate::entity_net::{EntityPacket, MetaValue, Metadata};
 
-/// Tipos de mob (id do 0x0F) que chamam `BossStatus.setBossStatus` ao serem desenhados.
+/// Mob types (0x0F id) that call `BossStatus.setBossStatus` when drawn.
 pub const ENDER_DRAGON: u8 = 63;
 pub const WITHER: u8 = 64;
 
-/// Vida máxima padrão dos chefes (`applyEntityAttributes` de `EntityDragon` e `EntityWither`);
-/// as demais entidades usam o valor do 0x20, ou 20 (`SharedMonsterAttributes.maxHealth`).
+/// Default maximum health of bosses (`applyEntityAttributes` of `EntityDragon` and `EntityWither`);
+/// the other entities use the 0x20 value, or 20 (`SharedMonsterAttributes.maxHealth`).
 pub fn default_max_health(kind: u8) -> f32 {
     match kind {
         ENDER_DRAGON => 200.0,
@@ -24,26 +24,26 @@ pub fn default_max_health(kind: u8) -> f32 {
 
 #[derive(Default, Debug)]
 pub struct Track {
-    /// Metadado 17 do jogador local (`getAbsorptionAmount`).
+    /// Local player's metadata 17 (`getAbsorptionAmount`).
     pub absorption: f32,
-    /// Metadado 1 (ar restante, 300 = cheio).
+    /// Metadata 1 (remaining air, 300 = full).
     pub air: i32,
-    /// Metadado 0 do jogador local (bit 1: em chamas, `getFlag(0)`).
+    /// Local player's metadata 0 (bit 1: on fire, `getFlag(0)`).
     pub flags: i8,
-    /// Metadado 18 do jogador local (`EntityPlayer.getScore`, mostrado na tela de morte).
+    /// Local player's metadata 18 (`EntityPlayer.getScore`, shown on the death screen).
     pub score: i32,
     pub health: HashMap<i32, f32>,
     pub max_health: HashMap<i32, f32>,
-    /// Entidades que são chefes e o tipo delas.
+    /// Entities that are bosses and their type.
     pub bosses: HashMap<i32, u8>,
-    /// Nome personalizado (metadado 2) de chefes.
+    /// Custom name (metadata 2) of bosses.
     pub names: HashMap<i32, String>,
-    /// Tipo de cada mob (0x0F) e as flags do cavalo (metadado 16, bit 4 = selado).
+    /// Type of each mob (0x0F) and the horse flags (metadata 16, bit 4 = saddled).
     pub kinds: HashMap<i32, u8>,
     pub horse_flags: HashMap<i32, i32>,
 }
 
-/// Tipo do cavalo no 0x0F.
+/// Horse type in the 0x0F.
 pub const HORSE: u8 = 100;
 
 impl Track {
@@ -98,8 +98,8 @@ impl Track {
         }
     }
 
-    /// `EntityPlayerSP.isRidingHorse`: montado num cavalo selado.
-    /// A entidade é um cavalo (`EntityHorse`).
+    /// `EntityPlayerSP.isRidingHorse`: mounted on a saddled horse.
+    /// The entity is a horse (`EntityHorse`).
     pub fn is_horse(&self, id: i32) -> bool {
         self.kinds.get(&id) == Some(&HORSE)
     }
@@ -108,14 +108,14 @@ impl Track {
         self.kinds.get(&id) == Some(&HORSE) && self.horse_flags.get(&id).is_some_and(|f| f & 4 != 0)
     }
 
-    /// Vida atual e máxima de uma montaria (`EntityLivingBase`).
+    /// Current and maximum health of a mount (`EntityLivingBase`).
     pub fn mount(&self, id: i32) -> Option<crate::hud_stats::MountHealth> {
         let health = *self.health.get(&id)?;
         Some(crate::hud_stats::MountHealth { health, max_health: self.max_health.get(&id).copied().unwrap_or(20.0) })
     }
 }
 
-/// 0x20 Entity Properties: devolve (entidade, valor final de `generic.maxHealth`) se o pacote o traz.
+/// 0x20 Entity Properties: returns (entity, final value of `generic.maxHealth`) if the packet carries it.
 pub fn parse_max_health(body: &[u8]) -> mc_protocol::Result<Option<(i32, f32)>> {
     let mut r = Reader::new(body);
     let entity = r.varint()?;
@@ -126,7 +126,7 @@ pub fn parse_max_health(body: &[u8]) -> mc_protocol::Result<Option<(i32, f32)>> 
         let base = r.f64()?;
         let mut mods = Vec::new();
         for _ in 0..r.varint()?.clamp(0, 1024) {
-            r.bytes(16)?; // UUID do modificador
+            r.bytes(16)?; // Modifier UUID
             mods.push((r.f64()?, r.u8()?));
         }
         if key == "generic.maxHealth" {
@@ -136,8 +136,8 @@ pub fn parse_max_health(body: &[u8]) -> mc_protocol::Result<Option<(i32, f32)>> 
     Ok(out)
 }
 
-/// 0x20: (entidade, valor final de `generic.attackDamage`) se o pacote o traz. O `handleEntityProperties` troca a base
-/// e os modificadores do atributo no cliente; o valor é o do `RangedAttribute` (0 a 2048).
+/// 0x20: (entity, final value of `generic.attackDamage`) if the packet carries it. `handleEntityProperties` replaces the base
+/// and the attribute's modifiers on the client; the value is that of the `RangedAttribute` (0 to 2048).
 pub fn parse_attack_damage(body: &[u8]) -> mc_protocol::Result<Option<(i32, f64)>> {
     let mut r = Reader::new(body);
     let entity = r.varint()?;
@@ -158,7 +158,7 @@ pub fn parse_attack_damage(body: &[u8]) -> mc_protocol::Result<Option<(i32, f64)
     Ok(out)
 }
 
-/// 0x20 do próprio jogador: (entidade, base, modificadores) de `generic.movementSpeed`, se o pacote o traz.
+/// 0x20 of the player itself: (entity, base, modifiers) of `generic.movementSpeed`, if the packet carries it.
 #[allow(clippy::type_complexity)]
 pub fn parse_speed(body: &[u8]) -> mc_protocol::Result<Option<(i32, f64, Vec<(u128, f64, u8)>)>> {
     let mut r = Reader::new(body);
@@ -180,7 +180,7 @@ pub fn parse_speed(body: &[u8]) -> mc_protocol::Result<Option<(i32, f64, Vec<(u1
     Ok(out)
 }
 
-/// `ModifiableAttributeInstance.computeValue`: operação 0 soma na base, 1 soma `base * x`, 2 multiplica por `1 + x`.
+/// `ModifiableAttributeInstance.computeValue`: operation 0 adds to the base, 1 adds `base * x`, 2 multiplies by `1 + x`.
 pub fn compute_attribute(base: f64, mods: &[(f64, u8)], min: f64, max: f64) -> f64 {
     let mut d0 = base;
     for (a, op) in mods {
@@ -227,13 +227,13 @@ mod tests {
     fn parse_0x20_vida_maxima() {
         let b = s20(7, &[("generic.movementSpeed", 0.1, &[]), ("generic.maxHealth", 20.0, &[(4.0, 0)])]);
         assert_eq!(parse_max_health(&b).unwrap(), Some((7, 24.0)));
-        // Impulso de vida (op 1: +50% da base).
+        // Health boost (op 1: +50% of the base).
         let b = s20(7, &[("generic.maxHealth", 20.0, &[(0.5, 1)])]);
         assert_eq!(parse_max_health(&b).unwrap(), Some((7, 30.0)));
-        // Sem vida máxima no pacote.
+        // No maximum health in the packet.
         assert_eq!(parse_max_health(&s20(7, &[("generic.movementSpeed", 0.1, &[])])).unwrap(), None);
         assert!(parse_max_health(&[7, 0, 0]).is_err());
-        // generic.attackDamage: base zerada pelo servidor (o cliente deixa de frear no golpe) e com modificador.
+        // generic.attackDamage: base zeroed by the server (the client stops slowing down on the hit) and with a modifier.
         assert_eq!(parse_attack_damage(&s20(7, &[("generic.movementSpeed", 0.1, &[]), ("generic.attackDamage", 0.0, &[])])).unwrap(), Some((7, 0.0)));
         assert_eq!(parse_attack_damage(&s20(7, &[("generic.attackDamage", 1.0, &[(4.0, 0)])])).unwrap(), Some((7, 5.0)));
         assert_eq!(parse_attack_damage(&s20(7, &[("generic.attackDamage", 1.0, &[(-3.0, 0)])])).unwrap(), Some((7, 0.0)));
@@ -245,7 +245,7 @@ mod tests {
         let mut t = Track::new();
         t.packet(&EntityPacket::Metadata { id: 5, meta: vec![(17, MetaValue::Float(4.0)), (1, MetaValue::Short(120)), (6, MetaValue::Float(18.5))] }, Some(5));
         assert_eq!((t.absorption, t.air, t.health[&5]), (4.0, 120, 18.5));
-        // Metadado 17 de outra entidade não vira absorção do jogador.
+        // Another entity's metadata 17 does not become the player's absorption.
         t.packet(&EntityPacket::Metadata { id: 6, meta: vec![(17, MetaValue::Float(9.0))] }, Some(5));
         assert_eq!(t.absorption, 4.0);
         t.packet(

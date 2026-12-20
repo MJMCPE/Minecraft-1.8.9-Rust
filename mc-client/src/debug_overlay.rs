@@ -1,28 +1,28 @@
-//! Tela F3 (porte de `GuiOverlayDebug`, `Minecraft.debug` e `FrameTimer`).
+//! F3 screen (port of `GuiOverlayDebug`, `Minecraft.debug` and `FrameTimer`).
 //!
-//! Os textos são os literais do Java (a tela não é traduzida). Onde o Java mostra a JVM e o OpenGL,
-//! aqui vão os equivalentes do processo e do wgpu: memória do `/proc` (no Windows, da API do sistema),
-//! adaptador e driver.
+//! The texts are Java's literals (the screen is not translated). Where Java shows the JVM and OpenGL,
+//! here go the equivalents of the process and wgpu: memory from `/proc` (on Windows, from the system API),
+//! adapter and driver.
 
 use mc_render::ui::UiBatch;
 
 use crate::gen_debug::{NAMES, PROPS};
 
-/// Tudo que a tela lê do jogo num quadro.
+/// Everything the screen reads from the game in a frame.
 #[derive(Clone, Debug, Default)]
 pub struct DebugInfo {
     pub fps: u32,
-    /// `RenderChunk.renderChunksUpdated` do último segundo.
+    /// `RenderChunk.renderChunksUpdated` of the last second.
     pub chunk_updates: u32,
     pub max_fps: i32,
     pub vsync: bool,
     pub fancy: bool,
     pub clouds: i32,
     pub vbo: bool,
-    /// Seções desenhadas com malha e o total do `ViewFrustum` ((2d+1)² x 16).
+    /// Sections drawn with a mesh and the `ViewFrustum` total ((2d+1)² x 16).
     pub sections_drawn: usize,
     pub render_distance: i32,
-    /// Seções esperando malha (`queueChunkUpdates`) e trabalhadores livres (`queueFreeRenderBuilders`).
+    /// Sections waiting for a mesh (`queueChunkUpdates`) and free workers (`queueFreeRenderBuilders`).
     pub pending_compile: usize,
     pub free_builders: usize,
     pub entities_rendered: usize,
@@ -32,7 +32,7 @@ pub struct DebugInfo {
     pub pos: [f64; 3],
     pub yaw: f32,
     pub pitch: f32,
-    /// `isBlockLoaded` nos pés; então bioma, luz (céu, bloco), dificuldade e tempo do mundo.
+    /// `isBlockLoaded` at the feet; then biome, light (sky, block), difficulty and world time.
     pub loaded: bool,
     pub biome: String,
     pub sky: u8,
@@ -40,12 +40,12 @@ pub struct DebugInfo {
     pub has_sky: bool,
     pub difficulty: u8,
     pub world_time: i64,
-    /// Bloco mirado, o estado (`id << 4 | meta`) e a variante do `getActualState`.
+    /// Targeted block, the state (`id << 4 | meta`) and the `getActualState` variant.
     pub looking_at: Option<((i32, i32, i32), u16, String)>,
     pub reduced: bool,
     pub display: (u32, u32),
-    /// Como `GL_VENDOR`, `GL_RENDERER` e `GL_VERSION`.
-    /// Fabricante, GPU, backend/driver/modo de apresentação e (Android) a linha da tela.
+    /// Like `GL_VENDOR`, `GL_RENDERER` and `GL_VERSION`.
+    /// Vendor, GPU, backend/driver/presentation mode and (Android) the screen line.
     pub gl: [String; 4],
 }
 
@@ -61,7 +61,7 @@ fn wrap180(a: f32) -> f32 {
     a
 }
 
-/// `DifficultyInstance.calculateAdditionalDifficulty` (o cliente não recebe o `inhabitedTime`: 0).
+/// `DifficultyInstance.calculateAdditionalDifficulty` (the client does not receive `inhabitedTime`: 0).
 pub fn additional_difficulty(difficulty: u8, world_time: i64, inhabited: i64, moon: f32) -> f32 {
     if difficulty == 0 {
         return 0.0;
@@ -113,7 +113,7 @@ pub fn left(d: &DebugInfo) -> Vec<String> {
     let mut l = vec![
         "Minecraft 1.8.9 (1.8.9/vanilla)".to_string(),
         debug_line(d),
-        // RenderGlobal.getDebugInfoRenders com o ChunkRenderDispatcher.getDebugInfo (sem fila de envio: pU 0).
+        // RenderGlobal.getDebugInfoRenders with ChunkRenderDispatcher.getDebugInfo (no upload queue: pU 0).
         format!("C: {}/{} (s) D: {}, pC: {:03}, pU: {}, aB: {}", d.sections_drawn, side * side * 16, d.render_distance, d.pending_compile, 0, d.free_builders),
         format!("E: {}/{}, B: 0, I: {}", d.entities_rendered, d.entities_total, d.entities_total - d.entities_rendered.min(d.entities_total)),
         format!("P: {}. T: All: {}", d.particles, d.entities_total),
@@ -148,7 +148,7 @@ pub fn left(d: &DebugInfo) -> Vec<String> {
     l
 }
 
-/// Memória do processo e total da máquina em bytes (`VmRSS`, `VmHWM`, `MemTotal`).
+/// Process memory and machine total in bytes (`VmRSS`, `VmHWM`, `MemTotal`).
 #[cfg(not(windows))]
 pub fn memory() -> (u64, u64, u64) {
     let field = |text: &str, key: &str| -> u64 {
@@ -159,14 +159,14 @@ pub fn memory() -> (u64, u64, u64) {
     (field(&status, "VmRSS:"), field(&status, "VmHWM:"), field(&info, "MemTotal:").max(1))
 }
 
-/// No Windows não há `/proc` (a leitura dava 0 MB): o conjunto de trabalho é o `VmRSS`, o pico dele o
-/// `VmHWM`, e a memória física o `MemTotal`.
+/// On Windows there is no `/proc` (the read gave 0 MB): the working set is the `VmRSS`, its peak is
+/// `VmHWM`, and physical memory is `MemTotal`.
 #[cfg(windows)]
 pub fn memory() -> (u64, u64, u64) {
     win::memory()
 }
 
-/// `OpenGlHelper.getCpu`: "Nx nome" com os espaços juntados.
+/// `OpenGlHelper.getCpu`: "Nx name" with the spaces collapsed.
 fn cpu() -> String {
     let n = std::thread::available_parallelism().map_or(1, |n| n.get());
     let name = cpu_name().unwrap_or_else(|| "<unknown>".to_string());
@@ -179,7 +179,7 @@ fn cpu_name() -> Option<String> {
     t.lines().find(|l| l.starts_with("model name")).and_then(|l| l.split_once(':')).map(|(_, v)| v.trim().to_string())
 }
 
-/// O nome que o Windows mostra (o mesmo do `/proc/cpuinfo`), do registro.
+/// The name Windows shows (the same as `/proc/cpuinfo`), from the registry.
 #[cfg(windows)]
 fn cpu_name() -> Option<String> {
     win::cpu_name()
@@ -244,7 +244,7 @@ mod win {
     }
 
     pub fn cpu_name() -> Option<String> {
-        // HKEY_LOCAL_MACHINE é ((LONG) 0x80000002) estendido para o tamanho de um ponteiro.
+        // HKEY_LOCAL_MACHINE is ((LONG) 0x80000002) extended to the size of a pointer.
         const HKEY_LOCAL_MACHINE: isize = 0x8000_0002u32 as i32 as isize;
         const RRF_RT_REG_SZ: u32 = 0x2;
         let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
@@ -261,8 +261,8 @@ mod win {
     }
 }
 
-/// Propriedades do estado mirado: as de `getStateFromMeta` com os valores do `getActualState`
-/// que a variante do modelo carrega; booleanos em verde ou vermelho.
+/// Properties of the targeted state: those of `getStateFromMeta` with the values from `getActualState`
+/// that the model variant carries; booleans in green or red.
 pub fn block_lines(state: u16, variant: &str) -> Vec<String> {
     let actual: Vec<(&str, &str)> = variant.split(',').filter_map(|kv| kv.split_once('=')).collect();
     let mut out = vec![NAMES[(state >> 4) as usize & 255].to_string()];
@@ -284,7 +284,7 @@ pub fn right(d: &DebugInfo) -> Vec<String> {
     let (used, peak, total) = memory();
     let mut l = vec![
         format!("Rust: mine-rs {} {}bit", env!("CARGO_PKG_VERSION"), usize::BITS),
-        // `% 2d` do Java: espaço na frente do número positivo.
+        // Java's `% 2d`: a space in front of a positive number.
         format!("Mem:  {}% {:03}/{:03}MB", used * 100 / total, mb(used), mb(total)),
         format!("Allocated:  {}% {:03}MB", peak * 100 / total, mb(peak)),
         String::new(),
@@ -330,7 +330,7 @@ pub fn draw(ui: &mut UiBatch, w: i32, d: &DebugInfo) {
     }
 }
 
-/// `FrameTimer`: duração dos últimos 240 quadros em nanossegundos.
+/// `FrameTimer`: duration of the last 240 frames in nanoseconds.
 pub struct FrameTimer {
     frames: [u64; 240],
     last_index: usize,
@@ -419,9 +419,9 @@ mod tests {
 
     #[test]
     fn dificuldade_local_como_o_java() {
-        // Normal, dia 0, lua cheia: 2 * (0,75 + 0 + min(0,25, 0)) = 1,5.
+        // Normal, day 0, full moon: 2 * (0.75 + 0 + min(0.25, 0)) = 1.5.
         assert_eq!(additional_difficulty(2, 0, 0, 1.0), 1.5);
-        // Difícil depois de 63 dias: 3 * (1,0 + 0,25) = 3,75.
+        // Hard after 63 days: 3 * (1.0 + 0.25) = 3.75.
         assert_eq!(additional_difficulty(3, 72000 + 1_440_000, 0, 1.0), 3.75);
         assert_eq!(additional_difficulty(0, 999_999, 0, 1.0), 0.0);
         assert_eq!(moon_factor(24000 * 4), 0.0);
@@ -429,10 +429,10 @@ mod tests {
 
     #[test]
     fn propriedades_do_bloco_com_estado_atual() {
-        // Escada de carvalho (53) meta 0: virada para leste; a variante traz a forma calculada.
+        // Oak stairs (53) meta 0: facing east; the variant carries the computed shape.
         let l = block_lines(53 << 4, "facing=east,half=bottom,shape=outer_right");
         assert_eq!(l, ["minecraft:oak_stairs", "facing: east", "half: bottom", "shape: outer_right"]);
-        // Cerca (85): conexões booleanas em verde e vermelho.
+        // Fence (85): boolean connections in green and red.
         let l = block_lines(85 << 4, "east=true,north=false,south=false,west=false");
         assert!(l.contains(&"east: §atrue".to_string()) && l.contains(&"north: §cfalse".to_string()), "{l:?}");
     }

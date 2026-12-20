@@ -1,6 +1,6 @@
-//! Modelo dos containers da 1.8.9 (`net.minecraft.inventory.Container*`, `Slot*`): layout, validade e limite
-//! de cada slot, `mergeItemStack`, `transferStackInSlot` e `slotClick` (modos 0 a 6) como no original.
-//! Os números do layout e as tabelas de item vêm de `gen_containers.rs` e `gen_container_items.rs`.
+//! 1.8.9 container model (`net.minecraft.inventory.Container*`, `Slot*`): layout, validity and limit
+//! of each slot, `mergeItemStack`, `transferStackInSlot` and `slotClick` (modes 0 to 6) as in the original.
+//! The layout numbers and item tables come from `gen_containers.rs` and `gen_container_items.rs`.
 
 use mc_protocol::nbt::Slot;
 
@@ -8,7 +8,7 @@ use crate::gen_container_items::{FUEL, ITEM_INFO, SMELTABLE};
 use crate::gen_containers as g;
 use crate::gen_containers::Kind;
 
-// ---------------------------------------------------------------- itens
+// ---------------------------------------------------------------- items
 
 fn info(id: i16) -> Option<&'static (u16, u8, u16, bool, u8, bool)> {
     ITEM_INFO.binary_search_by_key(&(id as u16), |t| t.0).ok().map(|i| &ITEM_INFO[i])
@@ -23,8 +23,8 @@ pub fn has_subtypes(id: i16) -> bool {
     info(id).is_some_and(|i| i.3)
 }
 
-/// `ItemStack.getMetadata` (só os itens com subtipos usam o dano).
-/// `ItemStack.getMetadata` (Forge: `Item.getMetadata(stack)` = o dano, com ou sem subtipos).
+/// `ItemStack.getMetadata` (only items with subtypes use the damage).
+/// `ItemStack.getMetadata` (Forge: `Item.getMetadata(stack)` = the damage, with or without subtypes).
 pub fn metadata(s: &Slot) -> i16 {
     s.damage
 }
@@ -35,14 +35,14 @@ pub fn is_stackable(s: &Slot) -> bool {
     max_stack(s) > 1 && (!damageable || s.damage <= 0)
 }
 
-/// `Block.getBlockFromName`: nome de registro (domínio "minecraft" se faltar) ou id numérico.
+/// `Block.getBlockFromName`: registry name ("minecraft" domain if missing) or numeric id.
 pub fn block_from_name(name: &str) -> Option<u16> {
     let n = name.trim().to_lowercase();
     let full = if n.contains(':') { n.clone() } else { format!("minecraft:{n}") };
     crate::gen_block_names::BLOCK_NAMES.iter().find(|(_, b)| *b == full).map(|(id, _)| *id).or_else(|| n.parse::<u16>().ok().filter(|id| crate::gen_block_names::BLOCK_NAMES.iter().any(|(i, _)| i == id)))
 }
 
-/// `ItemStack.canDestroy` / `canPlaceOn`: a lista `CanDestroy` ou `CanPlaceOn` do NBT tem o bloco.
+/// `ItemStack.canDestroy` / `canPlaceOn`: the NBT `CanDestroy` or `CanPlaceOn` list contains the block.
 pub fn tag_allows(s: &Slot, key: &str, block: u16) -> bool {
     use mc_protocol::nbt::Nbt;
     match s.nbt.as_ref().and_then(|n| n.get(key)) {
@@ -51,12 +51,12 @@ pub fn tag_allows(s: &Slot, key: &str, block: u16) -> bool {
     }
 }
 
-/// `Item.getMaxDamage` (0 = sem durabilidade).
+/// `Item.getMaxDamage` (0 = no durability).
 pub fn max_damage(id: i16) -> i32 {
     info(id).map_or(0, |i| i.2 as i32)
 }
 
-/// `ItemStack.isItemStackDamageable`: tem durabilidade e não é `Unbreakable`.
+/// `ItemStack.isItemStackDamageable`: has durability and is not `Unbreakable`.
 pub fn is_damageable(s: &Slot) -> bool {
     use mc_protocol::nbt::Nbt;
     let unbreakable = matches!(s.nbt.as_ref().and_then(|n| n.get("Unbreakable")), Some(Nbt::Byte(b)) if *b != 0);
@@ -95,7 +95,7 @@ pub fn is_bucket(s: &Slot) -> bool {
     s.id == 325
 }
 
-/// Pedaço de `n` itens do mesmo tipo (`ItemStack.splitStack` devolve isto e tira de `s`).
+/// Piece of `n` items of the same type (`ItemStack.splitStack` returns this and takes from `s`).
 pub fn split(s: &mut Slot, n: u8) -> Slot {
     let mut out = s.clone();
     out.count = n;
@@ -108,7 +108,7 @@ pub fn split(s: &mut Slot, n: u8) -> Slot {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
     Plain,
-    /// Armadura do jogador (`ContainerPlayer`): tipo 0 capacete .. 3 botas.
+    /// Player armor (`ContainerPlayer`): type 0 helmet .. 3 boots.
     Armor(u8),
     Crafting,
     FurnaceFuel,
@@ -146,7 +146,7 @@ pub struct SlotDef {
     pub x: i32,
     pub y: i32,
     pub role: Role,
-    /// O slot pertence ao `InventoryPlayer` (Slot.inventory == inventoryplayer).
+    /// The slot belongs to the `InventoryPlayer` (Slot.inventory == inventoryplayer).
     pub player_inv: bool,
 }
 
@@ -163,7 +163,7 @@ fn convert(defs: &[g::Def], kind: WinKind) -> Vec<SlotDef> {
                 (_, Kind::BrewIngredient, _) => Role::BrewIngredient,
                 (_, Kind::Beacon, _) => Role::Beacon,
                 (_, Kind::MerchantResult, _) => Role::MerchantResult,
-                // Classes anônimas: ContainerPlayer (armadura), Enchantment, Repair, HorseInventory.
+                // Anonymous classes: ContainerPlayer (armor), Enchantment, Repair, HorseInventory.
                 (WinKind::Player, Kind::Plain, true) => Role::Armor(i as u8 - 5),
                 (WinKind::Enchant, Kind::Plain, true) => {
                     if i == 0 { Role::EnchantItem } else { Role::Lapis }
@@ -183,7 +183,7 @@ fn convert(defs: &[g::Def], kind: WinKind) -> Vec<SlotDef> {
         .collect()
 }
 
-/// `GuiContainerCreative.ContainerCreative`: 5x9 da grade (`field_147060_v`) e a hotbar do jogador.
+/// `GuiContainerCreative.ContainerCreative`: the grid's 5x9 (`field_147060_v`) and the player's hotbar.
 fn creative_defs() -> Vec<SlotDef> {
     let mut v = Vec::with_capacity(54);
     for i in 0..5 {
@@ -197,8 +197,8 @@ fn creative_defs() -> Vec<SlotDef> {
     v
 }
 
-/// Layout dos slots (ordem das janelas do protocolo) de cada tipo de janela.
-/// `Enchant`/`Anvil` têm só os slots do `Container`.
+/// Slot layout (protocol window order) of each window type.
+/// `Enchant`/`Anvil` only have the `Container` slots.
 pub fn defs_for(kind: WinKind) -> Vec<SlotDef> {
     if kind == WinKind::Creative {
         return creative_defs();
@@ -222,7 +222,7 @@ pub fn defs_for(kind: WinKind) -> Vec<SlotDef> {
     convert(d, kind)
 }
 
-/// Quantidade de slots da janela (sem o inventário do jogador) segundo o protocolo.
+/// Number of slots in the window (without the player inventory) according to the protocol.
 pub fn container_size(kind: WinKind) -> usize {
     match kind {
         WinKind::Player => 9,
@@ -230,7 +230,7 @@ pub fn container_size(kind: WinKind) -> usize {
     }
 }
 
-// ---------------------------------------------------------------- troca com aldeão
+// ---------------------------------------------------------------- villager trade
 
 /// `MerchantRecipe` (MC|TrList).
 #[derive(Clone, Debug, PartialEq)]
@@ -243,12 +243,12 @@ pub struct Trade {
     pub max_uses: i32,
 }
 
-/// `MerchantRecipeList.func_181078_a`: mesmo item e, se o pedido tem NBT, o NBT da oferta confere.
+/// `MerchantRecipeList.func_181078_a`: same item and, if the request has NBT, the offer's NBT matches.
 fn trade_item_matches(a: &Slot, b: &Slot) -> bool {
     item_equal(a, b) && (b.nbt.is_none() || a.raw_nbt == b.raw_nbt)
 }
 
-/// `MerchantRecipeList.canRecipeBeUsed`: devolve o índice da troca aplicável.
+/// `MerchantRecipeList.canRecipeBeUsed`: returns the index of the applicable trade.
 pub fn can_recipe_be_used(trades: &[Trade], a: &Slot, b: Option<&Slot>, index: usize) -> Option<usize> {
     if index > 0 && index < trades.len() {
         let t = &trades[index];
@@ -272,7 +272,7 @@ pub fn can_recipe_be_used(trades: &[Trade], a: &Slot, b: Option<&Slot>, index: u
 
 // ---------------------------------------------------------------- container
 
-/// Quem clica: modo criativo (clone, arrastar de 64) e nível de xp (bigorna).
+/// Who clicks: creative mode (clone, drag of 64) and xp level (anvil).
 #[derive(Clone, Copy, Default)]
 pub struct Env {
     pub creative: bool,
@@ -286,20 +286,20 @@ pub struct Drag {
     pub slots: Vec<usize>,
 }
 
-/// Estado do `Container` aberto, menos os itens (que ficam em `Vec<Option<Slot>>` à parte para o
-/// inventário do jogador continuar acessível como `inv.player`).
+/// State of the open `Container`, minus the items (which live in a separate `Vec<Option<Slot>>` so the
+/// player inventory stays accessible as `inv.player`).
 #[derive(Clone)]
 pub struct Container {
     pub kind: WinKind,
     pub defs: Vec<SlotDef>,
     pub drag: Drag,
-    /// `Container.updateProgressBar` (S31): fornalha, poções, encantamento, bigorna e farol.
+    /// `Container.updateProgressBar` (S31): furnace, potions, enchanting, anvil and beacon.
     pub props: [i32; 16],
     pub trades: Vec<Trade>,
     pub trade_index: usize,
-    /// Cavalo que aceita armadura (`EntityHorse.canWearArmor`).
+    /// Horse that accepts armor (`EntityHorse.canWearArmor`).
     pub horse_armor: bool,
-    /// Contador de transações (`Container.getNextTransactionID`).
+    /// Transaction counter (`Container.getNextTransactionID`).
     pub tx: u16,
 }
 
@@ -324,7 +324,7 @@ impl Container {
         self.defs[i].role
     }
 
-    /// Janela do jogador: slots da grade de criação (índices) para `SlotCrafting.onPickupFromSlot`.
+    /// Player window: crafting grid slots (indices) for `SlotCrafting.onPickupFromSlot`.
     fn grid(&self) -> std::ops::Range<usize> {
         match self.kind {
             WinKind::Player => 1..5,
@@ -371,7 +371,7 @@ impl Container {
         }
     }
 
-    /// `Container.canMergeSlot` (ContainerPlayer/Workbench/Repair; o criativo só na hotbar, y > 90).
+    /// `Container.canMergeSlot` (ContainerPlayer/Workbench/Repair; creative only on the hotbar, y > 90).
     fn can_merge(&self, i: usize) -> bool {
         if self.kind == WinKind::Creative {
             return self.defs[i].y > 90;
@@ -379,7 +379,7 @@ impl Container {
         !matches!(self.role(i), Role::Crafting)
     }
 
-    /// `Container.canDragIntoSlot` (ContainerCreative: só slots do jogador).
+    /// `Container.canDragIntoSlot` (ContainerCreative: only player slots).
     fn can_drag_into(&self, i: usize) -> bool {
         if self.kind == WinKind::Creative {
             let d = self.defs[i];
@@ -388,7 +388,7 @@ impl Container {
         true
     }
 
-    /// `Slot.decrStackSize` + `putStack(null)` quando esvazia: tira até `n` itens do slot.
+    /// `Slot.decrStackSize` + `putStack(null)` when it empties: takes up to `n` items from the slot.
     fn decr(&self, slots: &mut [Option<Slot>], i: usize, n: u8) -> Option<Slot> {
         let s = slots[i].as_mut()?;
         if s.count <= n {
@@ -402,8 +402,8 @@ impl Container {
     fn on_pickup(&mut self, slots: &mut [Option<Slot>], i: usize, _picked: &Slot) {
         match self.role(i) {
             Role::Crafting => {
-                // SlotCrafting.onPickupFromSlot: o que sobra (getRemainingItems) é calculado antes de gastar; volta
-                // ao slot que ficou vazio (com o slot ainda ocupado o Java põe no inventário).
+                // SlotCrafting.onPickupFromSlot: what is left over (getRemainingItems) is computed before consuming; it goes back
+                // to the slot that became empty (with the slot still occupied Java puts it in the inventory).
                 let width = if self.kind == WinKind::Player { 2 } else { 3 };
                 let g0 = self.grid().start;
                 let rest = crate::recipes::remaining(&slots[self.grid()], width);
@@ -422,7 +422,7 @@ impl Container {
                 self.craft_update(slots);
             }
             Role::AnvilOutput => {
-                // `materialCost` vem do servidor (updateRepairOutput); sem ele, esvazia como se fosse 0.
+                // `materialCost` comes from the server (updateRepairOutput); without it, it empties as if it were 0.
                 slots[0] = None;
                 slots[1] = None;
             }
@@ -457,7 +457,7 @@ impl Container {
         }
     }
 
-    /// `onCraftMatrixChanged`: o resultado (slot 0) pela receita da grade.
+    /// `onCraftMatrixChanged`: the result (slot 0) from the grid's recipe.
     pub fn craft_update(&self, slots: &mut [Option<Slot>]) {
         let g = self.grid();
         if g.is_empty() || slots.len() < g.end {
@@ -467,14 +467,14 @@ impl Container {
         slots[0] = crate::recipes::find(&slots[g], width);
     }
 
-    /// Mudou um slot da grade de criação (`InventoryCrafting.setInventorySlotContents`).
+    /// A crafting grid slot changed (`InventoryCrafting.setInventorySlotContents`).
     pub fn grid_changed(&self, slots: &mut [Option<Slot>], idx: usize) {
         if self.grid().contains(&idx) {
             self.craft_update(slots);
         }
     }
 
-    /// `InventoryMerchant.resetRecipeAndSlots`: recalcula o resultado (slot 2) depois de mudar a entrada.
+    /// `InventoryMerchant.resetRecipeAndSlots`: recomputes the result (slot 2) after the input changes.
     pub fn after_change(&mut self, slots: &mut [Option<Slot>]) {
         if self.kind == WinKind::Merchant && slots.len() > 2 && !self.trades.is_empty() {
             slots[2] = self.current_trade(slots).map(|i| self.trades[i].sell.clone());
@@ -526,9 +526,9 @@ impl Container {
         flag
     }
 
-    // --- transferStackInSlot de cada container
+    // --- transferStackInSlot of each container
 
-    /// `Container.transferStackInSlot`: devolve a cópia do que estava no slot (None = nada se moveu).
+    /// `Container.transferStackInSlot`: returns a copy of what was in the slot (None = nothing moved).
     pub fn transfer(&mut self, slots: &mut Vec<Option<Slot>>, i: usize) -> Option<Slot> {
         let mut stack = slots.get(i)?.clone()?;
         let original = stack.clone();
@@ -572,7 +572,7 @@ impl Container {
                     } else if (3..30).contains(&i) {
                         self.merge(slots, &mut stack, 30, 39, false)
                     } else {
-                        // `i >= 30 && i < 39 && !merge(...)`: fora dessa faixa o Java segue em frente como se desse certo.
+                        // `i >= 30 && i < 39 && !merge(...)`: outside that range Java carries on as if it had worked.
                         !((30..39).contains(&i)) || self.merge(slots, &mut stack, 3, 30, false)
                     }
                 } else {
@@ -641,7 +641,7 @@ impl Container {
                 if i == 2 {
                     self.merge(slots, &mut stack, 3, 39, true)
                 } else if i != 0 && i != 1 {
-                    // `i >= 3 && i < 39 && !merge(0, 2)` -> falha só nessa faixa.
+                    // `i >= 3 && i < 39 && !merge(0, 2)` -> fails only in that range.
                     !((3..39).contains(&i)) || self.merge(slots, &mut stack, 0, 2, false)
                 } else {
                     self.merge(slots, &mut stack, 3, 39, false)
@@ -686,7 +686,7 @@ impl Container {
                 }
             }
             WinKind::Creative => {
-                // ContainerCreative.transferStackInSlot: shift na hotbar apaga o slot e devolve null.
+                // ContainerCreative.transferStackInSlot: shift on the hotbar erases the slot and returns null.
                 if i + 9 >= n && i < n {
                     slots[i] = None;
                 }
@@ -701,7 +701,7 @@ impl Container {
         } else {
             slots[i] = Some(stack.clone());
         }
-        // Hopper, baú e cavalo não conferem `stackSize == original` nem chamam onPickupFromSlot.
+        // Hopper, chest and horse do not check `stackSize == original` nor call onPickupFromSlot.
         if !matches!(self.kind, WinKind::Hopper | WinKind::Chest { .. } | WinKind::Horse { .. }) {
             if stack.count == original.count {
                 return None;
@@ -742,7 +742,7 @@ impl Container {
         self.drag.slots.clear();
     }
 
-    /// `Container.slotClick(slot, button, mode)`; devolve o item que o Java manda no C0E.
+    /// `Container.slotClick(slot, button, mode)`; returns the item Java sends in the C0E.
     pub fn slot_click(&mut self, slots: &mut Vec<Option<Slot>>, cursor: &mut Option<Slot>, env: Env, slot: i32, button: i32, mode: i32) -> Option<Slot> {
         let before: Vec<Option<Slot>> = slots.get(self.grid()).map(<[_]>::to_vec).unwrap_or_default();
         let out = self.slot_click_inner(slots, cursor, env, slot, button, mode);
@@ -830,7 +830,7 @@ impl Container {
                 if i < slots.len() && self.can_take(slots, i, env) {
                     if let Some(moved) = self.transfer(slots, i) {
                         result = Some(moved.clone());
-                        // retrySlotClick: repete enquanto o slot ainda tem o mesmo item.
+                        // retrySlotClick: repeats while the slot still has the same item.
                         let mut guard = 0;
                         while slots[i].as_ref().is_some_and(|s| s.id == moved.id) && guard < 64 {
                             guard += 1;
@@ -991,7 +991,7 @@ impl Container {
         result
     }
 
-    /// Faixa dos 36 slots do jogador (principal + hotbar) da janela.
+    /// Range of the window's 36 player slots (main + hotbar).
     pub fn player_range(&self) -> std::ops::Range<usize> {
         match self.kind {
             WinKind::Player => 9..45,
@@ -1022,16 +1022,16 @@ fn do_trade(t: &Trade, a: &mut Option<Slot>, b: &mut Option<Slot>) -> bool {
     }
 }
 
-/// Tipo de armadura de `ItemArmor` (0 capacete .. 3 botas); abóbora e cabeça não contam (não são `ItemArmor`).
+/// `ItemArmor` armor type (0 helmet .. 3 boots); pumpkin and head do not count (they are not `ItemArmor`).
 pub fn armor_type(s: &Slot) -> Option<u8> {
     (298..=317).contains(&s.id).then(|| ((s.id - 298) % 4) as u8)
 }
 
-/// `InventoryPlayer.getFirstEmptyStack` sobre a faixa dada (hotbar primeiro, como o Java: 0..36 do mainInventory).
+/// `InventoryPlayer.getFirstEmptyStack` over the given range (hotbar first, like Java: 0..36 of mainInventory).
 fn first_empty(slots: &[Option<Slot>], range: std::ops::Range<usize>) -> i32 {
     let base = range.start;
     let len = range.len();
-    // mainInventory: 0..9 hotbar, 9..36 principal; na janela, principal vem antes da hotbar.
+    // mainInventory: 0..9 hotbar, 9..36 main; in the window, main comes before the hotbar.
     let order = (len - 9..len).chain(0..len - 9);
     for k in order {
         if slots[base + k].is_none() {
@@ -1041,7 +1041,7 @@ fn first_empty(slots: &[Option<Slot>], range: std::ops::Range<usize>) -> i32 {
     -1
 }
 
-/// `InventoryPlayer.addItemStackToInventory` (versão enxuta: junta nos iguais, depois no primeiro vazio).
+/// `InventoryPlayer.addItemStackToInventory` (lean version: merges into equal ones, then into the first empty).
 fn add_to_inventory(slots: &mut [Option<Slot>], range: std::ops::Range<usize>, mut s: Slot) {
     let base = range.start;
     let len = range.len();

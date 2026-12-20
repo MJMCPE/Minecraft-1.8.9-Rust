@@ -1,4 +1,4 @@
-//! Traduções do jogo (pt_BR.lang dos assets do Prism) e nomes padrão dos itens.
+//! Game translations (pt_BR.lang from Prism's assets) and default item names.
 
 use std::collections::HashMap;
 use std::sync::RwLock;
@@ -18,7 +18,7 @@ pub struct Lang {
 }
 
 impl Lang {
-    /// Carrega `minecraft/lang/<código>.lang` de toda a pilha de recursos (pacotes por cima).
+    /// Loads `minecraft/lang/<code>.lang` from the whole resource stack (packs on top).
     pub fn load(code: &str) -> Self {
         let mut lang = Lang { map: HashMap::new(), keys: ITEM_KEYS.iter().copied().collect() };
         for text in crate::res::all_text(&format!("assets/minecraft/lang/{code}.lang")) {
@@ -35,7 +35,7 @@ impl Lang {
         self.map.get(key).map(String::as_str)
     }
 
-    /// Junta outro idioma por cima (o Locale da 1.8 carrega en_US e depois o escolhido).
+    /// Merges another language on top (1.8's Locale loads en_US and then the chosen one).
     fn overlay(&mut self, text: &str) {
         for line in text.lines() {
             if line.starts_with('#') {
@@ -48,21 +48,21 @@ impl Lang {
     }
 }
 
-/// Idioma das telas (I18n.format). Trocado pela tela de idiomas.
+/// Screen language (I18n.format). Switched by the language screen.
 static CURRENT: RwLock<Option<Lang>> = RwLock::new(None);
 
-/// Texto do `.lang` de `code` em toda a pilha (`Locale.loadLocaleData`: um por pacote, em ordem).
+/// Text of the `.lang` for `code` across the stack (`Locale.loadLocaleData`: one per pack, in order).
 fn lang_text(code: &str) -> Option<String> {
     let all = crate::res::all_text(&format!("assets/minecraft/lang/{code}.lang"));
     (!all.is_empty()).then(|| all.join("\n"))
 }
 
-/// O en_US de toda a pilha (jar e pacotes), a base de todo idioma.
+/// The en_US of the whole stack (jar and packs), the base of every language.
 pub fn en_us_text() -> Option<String> {
     lang_text("en_US")
 }
 
-/// Liga o idioma `code`, com o en_US do jar por baixo.
+/// Turns on language `code`, with the jar's en_US underneath.
 pub fn install(code: &str, en_us: Option<&str>) {
     let mut l = Lang::default();
     if let Some(t) = en_us {
@@ -76,17 +76,17 @@ pub fn install(code: &str, en_us: Option<&str>) {
     }
 }
 
-/// `I18n.format(key)`: a chave crua quando não há tradução.
+/// `I18n.format(key)`: the raw key when there is no translation.
 pub fn tr(key: &str) -> String {
     trf(key, &[])
 }
 
-/// O padrão cru da chave, sem formatar (`LanguageMap.translateKey` quando existe).
+/// The key's raw pattern, unformatted (`LanguageMap.translateKey` when it exists).
 pub fn raw(key: &str) -> Option<String> {
     CURRENT.read().ok().and_then(|g| g.as_ref().and_then(|l| l.get(key).map(str::to_string)))
 }
 
-/// `I18n.format(key, args...)` com `%s`, `%d` e `%1$s`.
+/// `I18n.format(key, args...)` with `%s`, `%d` and `%1$s`.
 pub fn trf(key: &str, args: &[&str]) -> String {
     let pattern = CURRENT.read().ok().and_then(|g| g.as_ref().and_then(|l| l.get(key).map(str::to_string)));
     match pattern {
@@ -95,7 +95,7 @@ pub fn trf(key: &str, args: &[&str]) -> String {
     }
 }
 
-/// O subconjunto de `String.format` que os `.lang` usam.
+/// The subset of `String.format` that the `.lang` files use.
 pub fn format_java(p: &str, args: &[&str]) -> String {
     let mut out = String::new();
     let mut next = 0;
@@ -129,7 +129,7 @@ pub fn format_java(p: &str, args: &[&str]) -> String {
     out
 }
 
-/// Idiomas listados no `pack.mcmeta` dos assets que têm arquivo: (código, "Nome (Região)").
+/// Languages listed in the assets' `pack.mcmeta` that have a file: (code, "Name (Region)").
 pub fn available() -> Vec<(String, String)> {
     let Some(mut jar) = crate::res::jar() else { return Vec::new() };
     let Some(meta) = jar.default_bytes("pack.mcmeta") else { return Vec::new() };
@@ -145,14 +145,14 @@ pub fn available() -> Vec<(String, String)> {
                 .collect()
         })
         .unwrap_or_default();
-    // LanguageManager devolve um TreeSet ordenado pelo código.
+    // LanguageManager returns a TreeSet sorted by code.
     out.sort();
     out
 }
 
 impl Lang {
 
-    /// Nome padrão do item (como `ItemStack.getDisplayName` sem nome customizado).
+    /// Default item name (like `ItemStack.getDisplayName` without a custom name).
     pub fn item_name(&self, id: i16, damage: i16) -> Option<String> {
         let base = *self.keys.get(&(id as u16))?;
         let d = damage.max(0) as usize;

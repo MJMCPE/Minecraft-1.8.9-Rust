@@ -1,30 +1,30 @@
-//! Controles de toque: o APK Android joga sem teclado nem mouse.
+//! Touch controls: the Android APK is played without a keyboard or mouse.
 //!
-//! Na tela do jogo aparecem um analógico (canto esquerdo, onde o dedo encostar), botões de pular, agachar, correr,
-//! atacar e usar (canto direito) e uma fileira no alto (soltar, inventário, chat, câmera, pausa). Arrastar o dedo
-//! no resto da tela olha em volta; um toque rápido usa/coloca e segurar parado quebra/ataca, como no Pocket Edition.
-//! Tocar na hotbar escolhe o slot.
+//! On the game screen there is an analog stick (left corner, wherever the finger touches), jump, sneak, sprint,
+//! attack and use buttons (right corner) and a row at the top (drop, inventory, chat, camera, pause). Dragging a finger
+//! on the rest of the screen looks around; a quick tap uses/places and holding still breaks/attacks, as in Pocket Edition.
+//! Tapping on the hotbar picks the slot.
 //!
-//! Com uma tela aberta (menus, inventário, chat) o dedo vira o mouse: tocar clica. No inventário, segurar parado é o
-//! botão direito (pega metade da pilha) e arrastar é o arrasto do botão esquerdo. Um botão "Teclado" abre o teclado
-//! do Android e o "X" fecha o inventário ou o chat (o mesmo que o Esc ou o Voltar do Android).
+//! With a screen open (menus, inventory, chat) the finger becomes the mouse: tapping clicks. In the inventory, holding still is the
+//! right button (takes half the stack) and dragging is the left button drag. A "Keyboard" button opens the Android
+//! keyboard and the "X" closes the inventory or the chat (the same as Esc or Android's Back).
 //!
-//! Este módulo só decide: recebe os toques e devolve [`Saida`]s, que o `game.rs` aplica pelos mesmos caminhos do
-//! teclado e do mouse. Coordenadas da tela em pixels de GUI (o tamanho do `ScaledResolution`).
+//! This module only decides: it receives the touches and returns [`Saida`]s, which `game.rs` applies through the same paths as the
+//! keyboard and mouse. Screen coordinates in GUI pixels (the `ScaledResolution` size).
 //!
-//! No PC, `MINE_RS_TOUCH=1` liga os controles e o botão esquerdo do mouse faz o papel de um dedo (para testar).
+//! On PC, `MINE_RS_TOUCH=1` turns the controls on and the left mouse button plays the role of a finger (for testing).
 
 use std::time::{Duration, Instant};
 
 use mc_render::ui::UiBatch;
 
-/// Segurar parado por isso vira botão direito (inventário) ou ataque contínuo (mundo).
+/// Holding still therefore becomes the right button (inventory) or continuous attack (world).
 pub const SEGURAR: Duration = Duration::from_millis(350);
-/// Até essa distância (pixels de GUI) o dedo ainda conta como parado.
+/// Up to this distance (GUI pixels) the finger still counts as stationary.
 pub const PARADO: f32 = 6.0;
-/// Raio do analógico em pixels de GUI.
+/// Analog stick radius in GUI pixels.
 pub const RAIO: f32 = 26.0;
-/// Botões da direita e da fileira de cima.
+/// Buttons on the right and in the top row.
 const B: f32 = 30.0;
 const M: f32 = 4.0;
 const TOPO_W: f32 = 30.0;
@@ -42,9 +42,9 @@ pub enum Botao {
     Chat,
     Camera,
     Pausa,
-    /// Só com tela aberta: abre/fecha o teclado do Android.
+    /// Only with a screen open: opens/closes the Android keyboard.
     Teclado,
-    /// Só com inventário ou chat aberto: Esc.
+    /// Only with the inventory or chat open: Esc.
     Fechar,
 }
 
@@ -67,33 +67,33 @@ impl Botao {
     }
 }
 
-/// O que o jogo faz com os toques.
+/// What the game does with the touches.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Saida {
-    /// Girar a câmera; em "pixels de mouse" (o jogo aplica a sensibilidade das opções).
+    /// Turn the camera; in "mouse pixels" (the game applies the options' sensitivity).
     Olhar(f32, f32),
-    /// Botão do mouse no jogo, no código do LWJGL (-100 esquerdo, -99 direito), apertado ou solto.
+    /// In-game mouse button, in LWJGL's code (-100 left, -99 right), pressed or released.
     BotaoJogo(i32, bool),
-    /// Toque num botão de tecla (inventário, chat, soltar, câmera, pausa, fechar).
+    /// Tap on a key button (inventory, chat, drop, camera, pause, close).
     Tecla(Botao),
-    /// Abre ou fecha o teclado do Android.
+    /// Opens or closes the Android keyboard.
     Teclado,
     /// Slot da hotbar.
     Slot(u8),
-    /// O dedo como mouse da GUI: posição em pixels de GUI.
+    /// The finger as the GUI mouse: position in GUI pixels.
     Mouse(f32, f32),
-    /// Clique da GUI: 0 esquerdo, 1 direito; apertado ou solto.
+    /// GUI click: 0 left, 1 right; pressed or released.
     Clique(u8, bool),
 }
 
-/// Em que tela o toque está.
+/// Which screen the touch is on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Modo {
-    /// Jogando, sem tela aberta.
+    /// Playing, with no screen open.
     Jogo,
-    /// Menu, chat ou tela de carregamento: o dedo é o mouse.
+    /// Menu, chat or loading screen: the finger is the mouse.
     Menu { fechar: bool },
-    /// Inventário ou outro container: tocar é o esquerdo, segurar é o direito.
+    /// Inventory or another container: tapping is the left button, holding is the right.
     Inventario,
 }
 
@@ -114,7 +114,7 @@ impl Ret {
     }
 }
 
-/// Posição de cada controle numa tela de `w`x`h` pixels de GUI.
+/// Position of each control on a screen of `w`x`h` GUI pixels.
 pub fn layout(w: f32, h: f32, modo: Modo) -> Vec<(Botao, Ret)> {
     match modo {
         Modo::Jogo => {
@@ -148,42 +148,42 @@ pub fn layout(w: f32, h: f32, modo: Modo) -> Vec<(Botao, Ret)> {
     }
 }
 
-/// Área onde o dedo vira o analógico: o terço esquerdo da tela, abaixo da faixa de cima.
+/// Area where the finger becomes the analog stick: the left third of the screen, below the top strip.
 pub fn zona_analogico(w: f32, h: f32) -> Ret {
     Ret { x0: 0.0, y0: h * 0.3, x1: w * 0.38, y1: h }
 }
 
-/// Hotbar: 182x22 no meio de baixo, slots de 20 px (`GuiIngame.renderTooltip`).
+/// Hotbar: 182x22 at the bottom center, 20 px slots (`GuiIngame.renderTooltip`).
 pub fn hotbar(w: f32, h: f32) -> Ret {
     let cx = (w / 2.0).floor();
     Ret { x0: cx - 91.0, y0: h - 22.0, x1: cx + 91.0, y1: h }
 }
 
-/// Onde o analógico fica desenhado sem dedo.
+/// Where the analog stick is drawn with no finger.
 pub fn analogico_parado(w: f32, h: f32) -> (f32, f32) {
     let _ = w;
     (M + RAIO + 10.0, h - M - RAIO - 10.0)
 }
 
-/// Direções do analógico (as teclas de andar).
+/// Analog stick directions (the walk keys).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Direcoes {
     pub frente: bool,
     pub tras: bool,
     pub esquerda: bool,
     pub direita: bool,
-    /// Empurrado até a borda para a frente: corre (como o duplo W).
+    /// Pushed to the edge forward: sprints (like double W).
     pub correr: bool,
 }
 
-/// Direções para o analógico deslocado `(dx, dy)` pixels de GUI do centro (y para baixo).
+/// Directions for the analog stick displaced `(dx, dy)` GUI pixels from the center (y down).
 pub fn direcoes(dx: f32, dy: f32) -> Direcoes {
     let len = (dx * dx + dy * dy).sqrt();
     if len < RAIO * 0.3 {
         return Direcoes::default();
     }
     let (nx, ny) = (dx / len, dy / len);
-    // 0.38 ≈ sen(22,5°): oito direções iguais.
+    // 0.38 ≈ sin(22.5°): eight equal directions.
     let frente = ny < -0.38;
     Direcoes {
         frente,
@@ -200,9 +200,9 @@ enum Papel {
     Botao(Botao),
     Olhar { inicio: Instant, origem: (f32, f32), ultimo: (f32, f32), andou: bool, atacando: bool },
     Hotbar,
-    /// Dedo da GUI (o mouse). `apertado`: o clique esquerdo já foi mandado; `direito`: o segurar já virou direito.
+    /// GUI finger (the mouse). `apertado`: the left click was already sent; `direito`: the hold already became a right click.
     Gui { inicio: Instant, origem: (f32, f32), apertado: bool, direito: bool },
-    /// Dedo que não faz nada (segundo dedo numa tela, ou um que sobrou da troca de tela).
+    /// A finger that does nothing (a second finger on a screen, or one left over from a screen switch).
     Nada,
 }
 
@@ -213,9 +213,9 @@ struct Dedo {
 }
 
 pub struct Toque {
-    /// Controles ligados (Android, ou `MINE_RS_TOUCH=1` no PC).
+    /// Controls on (Android, or `MINE_RS_TOUCH=1` on PC).
     pub ativo: bool,
-    /// No PC, o mouse faz o papel do dedo.
+    /// On PC, the mouse plays the finger's role.
     pub emular_mouse: bool,
     dedos: Vec<Dedo>,
     saidas: Vec<Saida>,
@@ -223,13 +223,13 @@ pub struct Toque {
     pub pulando: bool,
     pub agachado: bool,
     pub correndo: bool,
-    /// Teclado do Android aberto (pedido por nós).
+    /// Android keyboard open (requested by us).
     pub teclado: bool,
-    /// Android: o último a mexer foi um mouse de verdade (USB/Bluetooth), não o dedo. O mouse é capturado como no
-    /// PC e os botões somem, a não ser com "Tela de toque" ligada em Controles.
+    /// Android: the last one to move was a real mouse (USB/Bluetooth), not the finger. The mouse is captured as on
+    /// PC and the buttons disappear, unless "Touch screen" is on in Controls.
     pub mouse: bool,
     modo: Option<Modo>,
-    /// Botão segurado agora (para desenhar apertado).
+    /// Button held right now (to draw pressed).
     segurados: Vec<Botao>,
 }
 
@@ -251,7 +251,7 @@ impl Toque {
         }
     }
 
-    /// Liga no Android; no PC só com `MINE_RS_TOUCH=1`.
+    /// On on Android; on PC only with `MINE_RS_TOUCH=1`.
     pub fn do_ambiente() -> Self {
         let pc = std::env::var("MINE_RS_TOUCH").is_ok_and(|v| v == "1");
         Toque::new(cfg!(target_os = "android") || pc, pc && !cfg!(target_os = "android"))
@@ -261,7 +261,7 @@ impl Toque {
         std::mem::take(&mut self.saidas)
     }
 
-    /// A tela mudou (abriu o inventário, voltou ao jogo...): solta tudo o que estava apertado.
+    /// The screen changed (opened the inventory, returned to the game...): releases everything that was pressed.
     pub fn trocar_modo(&mut self, modo: Modo) {
         if self.modo == Some(modo) {
             return;
@@ -284,7 +284,7 @@ impl Toque {
         self.pulando = false;
         self.segurados.clear();
         if modo != Modo::Jogo {
-            // Agachar fica ligado com o inventário aberto? No Java as teclas soltam (unPressAllKeys).
+            // Does sneaking stay on with the inventory open? In Java the keys are released (unPressAllKeys).
             self.agachado = false;
         }
     }
@@ -293,7 +293,7 @@ impl Toque {
         self.modo
     }
 
-    /// Um dedo encostou em `p` (pixels de GUI).
+    /// A finger touched `p` (GUI pixels).
     pub fn comecou(&mut self, id: u64, p: (f32, f32), tela: (f32, f32), agora: Instant) {
         self.dedos.retain(|d| d.id != id);
         let modo = self.modo.unwrap_or(Modo::Jogo);
@@ -322,7 +322,7 @@ impl Toque {
                     self.saidas.push(Saida::Mouse(p.0, p.1));
                     let apertado = matches!(modo, Modo::Menu { .. });
                     if apertado {
-                        // Menus: aperta já, para os sliders e listas acompanharem o dedo.
+                        // Menus: presses right away, so sliders and lists follow the finger.
                         self.saidas.push(Saida::Clique(0, true));
                     }
                     Papel::Gui { inicio: agora, origem: p, apertado, direito: false }
@@ -332,7 +332,7 @@ impl Toque {
         self.dedos.push(Dedo { id, papel });
     }
 
-    /// O dedo `id` andou até `p`.
+    /// Finger `id` moved to `p`.
     pub fn moveu(&mut self, id: u64, p: (f32, f32)) {
         let Some(d) = self.dedos.iter_mut().find(|d| d.id == id) else { return };
         match &mut d.papel {
@@ -347,14 +347,14 @@ impl Toque {
                 if !*andou && dist(*origem, p) > PARADO {
                     *andou = true;
                 }
-                // Pixels de GUI viram "pixels de mouse" de uma tela na escala 4 (celular comum): o mesmo arrasto
-                // gira o mesmo ângulo em qualquer resolução.
+                // GUI pixels become "mouse pixels" of a scale-4 screen (a common phone): the same drag
+                // turns the same angle at any resolution.
                 self.saidas.push(Saida::Olhar(dx * 4.0, dy * 4.0));
             }
             Papel::Gui { origem, apertado, direito, .. } => {
                 self.saidas.push(Saida::Mouse(p.0, p.1));
                 if !*apertado && !*direito && dist(*origem, p) > PARADO {
-                    // Inventário: arrastar é o arrasto do esquerdo, a partir de onde o dedo encostou.
+                    // Inventory: dragging is the left-button drag, from where the finger touched.
                     *apertado = true;
                     self.saidas.push(Saida::Mouse(origem.0, origem.1));
                     self.saidas.push(Saida::Clique(0, true));
@@ -365,7 +365,7 @@ impl Toque {
         }
     }
 
-    /// O dedo `id` saiu da tela (ou o sistema cancelou o toque).
+    /// Finger `id` left the screen (or the system cancelled the touch).
     pub fn terminou(&mut self, id: u64, agora: Instant) {
         let Some(i) = self.dedos.iter().position(|d| d.id == id) else { return };
         let d = self.dedos.remove(i);
@@ -376,7 +376,7 @@ impl Toque {
                 if atacando {
                     self.saidas.push(Saida::BotaoJogo(-100, false));
                 } else if !andou && agora.duration_since(inicio) < SEGURAR {
-                    // Toque rápido no mundo: usar/colocar.
+                    // Quick tap in the world: use/place.
                     self.saidas.push(Saida::BotaoJogo(-99, true));
                     self.saidas.push(Saida::BotaoJogo(-99, false));
                 }
@@ -393,7 +393,7 @@ impl Toque {
         }
     }
 
-    /// Chamado todo quadro: o dedo parado vira ataque contínuo (mundo) ou botão direito (inventário).
+    /// Called every frame: the stationary finger becomes continuous attack (world) or right button (inventory).
     pub fn tick(&mut self, agora: Instant) {
         for d in &mut self.dedos {
             match &mut d.papel {
@@ -439,9 +439,9 @@ impl Toque {
         }
     }
 
-    /// Desenha os controles da tela atual por cima de tudo.
-    /// `digitando`: texto do campo em foco. Com o teclado do celular aberto, ele cobre a parte de baixo da tela (o
-    /// campo do chat, os do menu): o texto aparece numa faixa no topo.
+    /// Draws the current screen's controls on top of everything.
+    /// `digitando`: text of the focused field. With the phone keyboard open, it covers the bottom of the screen (the
+    /// chat field, the menu ones): the text appears in a strip at the top.
     pub fn desenhar(&self, ui: &mut UiBatch, w: f32, h: f32, digitando: Option<&str>) {
         let Some(modo) = self.modo else { return };
         if let (true, Some(t)) = (self.teclado, digitando) {
@@ -449,7 +449,7 @@ impl Toque {
             let r = Ret::new((w - lw) / 2.0, M + TOPO_H + 3.0, lw, 14.0);
             caixa(ui, r, 0xD0_00_00_00);
             let t = format!("{t}_");
-            // Texto longo: mostra o fim (onde se digita).
+            // Long text: shows the end (where you type).
             let mut ini = 0;
             while ui.text_width(&t[ini..]) > lw - 6.0 && ini < t.len() {
                 ini += t[ini..].chars().next().map_or(1, char::len_utf8);
@@ -464,7 +464,7 @@ impl Toque {
             let fundo = if ligado { 0xA0_FF_FF_FF } else { 0x70_00_00_00 };
             caixa(ui, r, fundo);
             let texto = if ligado { 0xFF_FF_FF_A0 } else { 0xFF_FF_FF_FF };
-            // Rótulo largo (Agachar) encolhe para caber no botão.
+            // A wide label (Sneak) shrinks to fit in the button.
             let rot = b.rotulo();
             let tw = ui.text_width(rot);
             let k = ((r.x1 - r.x0 - 4.0) / tw).min(1.0);
@@ -503,7 +503,7 @@ fn dist(a: (f32, f32), b: (f32, f32)) -> f32 {
     ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt()
 }
 
-/// Caixa com borda clara de 1 px.
+/// Box with a light 1 px border.
 fn caixa(ui: &mut UiBatch, r: Ret, fundo: u32) {
     let (x0, y0, x1, y1) = (r.x0.round() as i32, r.y0.round() as i32, r.x1.round() as i32, r.y1.round() as i32);
     crate::gui::rect(ui, x0, y0, x1, y1, fundo);
@@ -651,7 +651,7 @@ mod tests {
             t.drenar(),
             vec![Saida::Mouse(300.0, 120.0), Saida::Clique(0, true), Saida::Mouse(310.0, 120.0), Saida::Clique(0, false)]
         );
-        // Segundo dedo não clica.
+        // A second finger does not click.
         t.comecou(1, (300.0, 120.0), TELA, agora);
         t.comecou(2, (100.0, 100.0), TELA, agora);
         assert_eq!(t.drenar(), vec![Saida::Mouse(300.0, 120.0), Saida::Clique(0, true)]);
@@ -666,7 +666,7 @@ mod tests {
         t.comecou(1, (300.0, 120.0), TELA, agora);
         t.terminou(1, agora + Duration::from_millis(80));
         assert_eq!(t.drenar(), vec![Saida::Mouse(300.0, 120.0), Saida::Clique(0, true), Saida::Clique(0, false)]);
-        // Segurar: direito, e soltar depois não clica de novo.
+        // Hold: right, and releasing afterward does not click again.
         t.comecou(1, (300.0, 120.0), TELA, agora);
         t.tick(agora + SEGURAR);
         t.terminou(1, agora + SEGURAR * 2);
@@ -674,7 +674,7 @@ mod tests {
             t.drenar(),
             vec![Saida::Mouse(300.0, 120.0), Saida::Mouse(300.0, 120.0), Saida::Clique(1, true), Saida::Clique(1, false)]
         );
-        // Arrastar: aperta o esquerdo onde encostou.
+        // Drag: presses the left button where it touched.
         t.comecou(1, (300.0, 120.0), TELA, agora);
         t.moveu(1, (320.0, 120.0));
         t.terminou(1, agora);
@@ -702,7 +702,7 @@ mod tests {
         t.trocar_modo(Modo::Inventario);
         assert_eq!(t.direcoes, Direcoes::default());
         assert_eq!(t.drenar(), vec![Saida::BotaoJogo(-100, false)]);
-        // O dedo que sobrou não faz nada quando sai.
+        // The leftover finger does nothing when it leaves.
         t.terminou(1, agora);
         t.terminou(2, agora);
         assert!(t.drenar().is_empty());
@@ -722,7 +722,7 @@ mod tests {
 
     #[test]
     fn controles_cabem_na_menor_tela() {
-        // Menor tela de GUI do jogo: 320x240. Nada se sobrepõe nem sai da tela, e os botões não cobrem a hotbar.
+        // Smallest GUI screen in the game: 320x240. Nothing overlaps or goes off screen, and the buttons do not cover the hotbar.
         for &(w, h) in &[(320.0, 240.0), (480.0, 270.0), (600.0, 270.0), (341.0, 256.0)] {
             let l = layout(w, h, Modo::Jogo);
             let hb = hotbar(w, h);
@@ -734,7 +734,7 @@ mod tests {
                     assert!(!sobrepoe, "{w}x{h}: botões sobrepostos");
                 }
             }
-            // A hotbar tem prioridade sobre a zona do analógico; o analógico parado não pode cobri-la.
+            // The hotbar has priority over the analog stick zone; the idle analog stick cannot cover it.
             let (ax, _) = analogico_parado(w, h);
             assert!(ax + RAIO <= hb.x0, "{w}x{h}: analógico em cima da hotbar");
         }

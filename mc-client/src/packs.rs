@@ -1,4 +1,4 @@
-//! Pacotes de recursos escolhidos: do `options.txt` para a pilha (`ResourcePackRepository`).
+//! Chosen resource packs: from `options.txt` to the stack (`ResourcePackRepository`).
 
 use std::path::PathBuf;
 
@@ -6,9 +6,9 @@ use mc_render::resources::{self, Entry};
 
 use crate::settings::Settings;
 
-/// Pacotes ativos, do menos para o mais prioritário. Como o construtor do `ResourcePackRepository`:
-/// um pacote achado mas incompatível (e não aceito) sai da lista do `options.txt`; nomes que não
-/// existem mais ficam lá.
+/// Active packs, from lowest to highest priority. Like the `ResourcePackRepository` constructor:
+/// a pack found but incompatible (and not accepted) leaves the `options.txt` list; names that no
+/// longer exist stay there.
 pub fn selected(settings: &mut Settings) -> Vec<Entry> {
     let all = resources::scan(&resources::resourcepacks_dir(), None);
     let chosen = resources::resolve_selected(&all, &settings.resource_packs, &settings.incompatible_resource_packs);
@@ -16,7 +16,7 @@ pub fn selected(settings: &mut Settings) -> Vec<Entry> {
     chosen
 }
 
-/// Caminhos da pilha acima do padrão: pacotes do jogador e, no topo, o do servidor.
+/// Stack paths above the default: player packs and, at the top, the server's.
 pub fn stack_paths(chosen: &[Entry], server: Option<&PathBuf>) -> Vec<PathBuf> {
     chosen.iter().map(|e| e.path.clone()).chain(server.cloned()).collect()
 }

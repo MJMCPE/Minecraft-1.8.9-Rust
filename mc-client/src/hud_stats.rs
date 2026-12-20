@@ -1,8 +1,8 @@
-//! Barras de status do HUD: porte de `GuiIngame.renderPlayerStats`, `renderHorseJumpBar`,
-//! `renderExpBar` e `renderBossHealth`. A função `layout` só calcula as posições e os recortes de
-//! `icons.png` (testável sem GPU); `Hud::draw` desenha o resultado.
+//! HUD status bars: port of `GuiIngame.renderPlayerStats`, `renderHorseJumpBar`,
+//! `renderExpBar` and `renderBossHealth`. The `layout` function only computes the positions and the cutouts of
+//! `icons.png` (testable without a GPU); `Hud::draw` draws the result.
 
-/// Gerador congruencial de `java.util.Random` (o HUD sorteia tremores com `rand.setSeed`).
+/// Linear congruential generator of `java.util.Random` (the HUD draws shakes with `rand.setSeed`).
 pub struct JavaRandom(i64);
 
 const MASK: i64 = (1 << 48) - 1;
@@ -31,7 +31,7 @@ impl JavaRandom {
     }
 }
 
-/// Recorte 9x9 de `icons.png` em (`x`, `y`) da tela.
+/// 9x9 cutout of `icons.png` at screen (`x`, `y`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Icon {
     pub x: i32,
@@ -40,14 +40,14 @@ pub struct Icon {
     pub v: i32,
 }
 
-/// Montaria que é `EntityLivingBase`: vida atual e máxima.
+/// Mount that is an `EntityLivingBase`: current and maximum health.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MountHealth {
     pub health: f32,
     pub max_health: f32,
 }
 
-/// Estado lido por `renderPlayerStats`.
+/// State read by `renderPlayerStats`.
 #[derive(Clone, Debug)]
 pub struct Stats {
     pub health: f32,
@@ -62,17 +62,17 @@ pub struct Stats {
     pub regeneration: bool,
     pub hunger: bool,
     pub hardcore: bool,
-    /// Olhos dentro d'água (`isInsideOfMaterial(Material.water)`) e o ar atual.
+    /// Eyes underwater (`isInsideOfMaterial(Material.water)`) and the current air.
     pub in_water: bool,
     pub air: i32,
-    /// `ridingEntity != null`; `Some` quando a montaria tem vida.
+    /// `ridingEntity != null`; `Some` when the mount has health.
     pub riding: bool,
     pub mount: Option<MountHealth>,
-    /// Contador de ticks do GuiIngame (`updateCounter`).
+    /// GuiIngame tick counter (`updateCounter`).
     pub update_counter: i32,
-    /// mod_vanillahud: a fome não aparece (e o ar desce para a linha dela, como o right_height do Forge).
+    /// mod_vanillahud: hunger does not show (and the air drops to its row, like Forge's right_height).
     pub hide_food: bool,
-    /// Coração piscando (`healthUpdateCounter`) e o valor guardado em `lastPlayerHealth`.
+    /// Blinking heart (`healthUpdateCounter`) and the value stored in `lastPlayerHealth`.
     pub blink: bool,
     pub last_health: i32,
 }
@@ -104,7 +104,7 @@ impl Default for Stats {
     }
 }
 
-/// Estado do pisca-pisca dos corações (`healthUpdateCounter`, `playerHealth`, `lastPlayerHealth`).
+/// State of the hearts' blinking (`healthUpdateCounter`, `playerHealth`, `lastPlayerHealth`).
 #[derive(Default, Debug)]
 pub struct HealthBlink {
     player_health: i32,
@@ -114,7 +114,7 @@ pub struct HealthBlink {
 }
 
 impl HealthBlink {
-    /// Passo do começo de `renderPlayerStats`. Devolve (piscando, `lastPlayerHealth`).
+    /// Step at the start of `renderPlayerStats`. Returns (blinking, `lastPlayerHealth`).
     pub fn step(&mut self, health: f32, hurt_resistant_time: i32, update_counter: i32, now_ms: u64) -> (bool, i32) {
         let h = health.ceil() as i32;
         let uc = update_counter as i64;
@@ -140,7 +140,7 @@ fn ceil_div2(a: f32) -> i32 {
     (a / 2.0).ceil() as i32
 }
 
-/// Todos os ícones 9x9 de `renderPlayerStats` na ordem em que o Java os desenha.
+/// All the 9x9 icons of `renderPlayerStats` in the order Java draws them.
 pub fn layout(s: &Stats, w: i32, h: i32) -> Vec<Icon> {
     let mut out = Vec::new();
     let mut put = |x: i32, y: i32, u: i32, v: i32| out.push(Icon { x, y, u, v });
@@ -173,7 +173,7 @@ pub fn layout(s: &Stats, w: i32, h: i32) -> Vec<Icon> {
         }
     }
 
-    // Vida (de trás para frente, como o Java).
+    // Health (back to front, like Java).
     for i in (0..ceil_div2(max + abs)).rev() {
         let mut tint = 16;
         if s.poison {
@@ -241,7 +241,7 @@ pub fn layout(s: &Stats, w: i32, h: i32) -> Vec<Icon> {
             }
         }
     } else if let Some(m) = s.mount.filter(|_| s.riding) {
-        // Vida da montaria no lugar da fome.
+        // Mount health in place of hunger.
         let hp = m.health.ceil() as i32;
         let mut n = ((m.max_health + 0.5) as i32) / 2;
         if n > 30 {
@@ -284,17 +284,17 @@ pub fn layout(s: &Stats, w: i32, h: i32) -> Vec<Icon> {
     out
 }
 
-/// `renderHorseJumpBar`: devolve (y, largura preenchida).
+/// `renderHorseJumpBar`: returns (y, filled width).
 pub fn jump_bar(h: i32, power: f32) -> (i32, i32) {
     (h - 32 + 3, (power * 183.0) as i32)
 }
 
-/// `renderExpBar`: (y, largura preenchida) quando `xpBarCap() > 0`.
+/// `renderExpBar`: (y, filled width) when `xpBarCap() > 0`.
 pub fn exp_bar(h: i32, experience: f32) -> (i32, i32) {
     (h - 32 + 3, (experience * 183.0) as i32)
 }
 
-/// `EntityPlayer.xpBarCap()`: pontos para subir de nível.
+/// `EntityPlayer.xpBarCap()`: points to level up.
 pub fn xp_bar_cap(level: i32) -> i32 {
     if level >= 30 {
         112 + (level - 30) * 9
@@ -305,7 +305,7 @@ pub fn xp_bar_cap(level: i32) -> i32 {
     }
 }
 
-/// Barra de chefe (`BossStatus`).
+/// Boss bar (`BossStatus`).
 #[derive(Default, Clone, Debug)]
 pub struct BossStatus {
     pub name: Option<String>,
@@ -315,7 +315,7 @@ pub struct BossStatus {
 }
 
 impl BossStatus {
-    /// `BossStatus.setBossStatus`, chamado pelo render do dragão e do wither.
+    /// `BossStatus.setBossStatus`, called by the dragon and wither renderer.
     pub fn set(&mut self, name: String, health: f32, max_health: f32, color_modifier: bool) {
         self.health_scale = health / max_health;
         self.status_bar_time = 100;
@@ -323,8 +323,8 @@ impl BossStatus {
         self.has_color_modifier = color_modifier;
     }
 
-    /// Posições de `renderBossHealth` (largura 182): (x, y, largura preenchida) se visível.
-    /// Gasta um tick, como o `--statusBarTime` do Java a cada quadro desenhado.
+    /// Positions of `renderBossHealth` (width 182): (x, y, filled width) if visible.
+    /// Spends one tick, like Java's `--statusBarTime` on every drawn frame.
     pub fn frame(&mut self, w: i32) -> Option<(i32, i32, i32)> {
         if self.name.is_some() && self.status_bar_time > 0 {
             self.status_bar_time -= 1;
@@ -336,7 +336,7 @@ impl BossStatus {
     }
 }
 
-/// Contagem do pulo do cavalo (`EntityPlayerSP.horseJumpPowerCounter` e `horseJumpPower`).
+/// Horse jump counter (`EntityPlayerSP.horseJumpPowerCounter` and `horseJumpPower`).
 #[derive(Default, Debug)]
 pub struct HorseJump {
     counter: i32,
@@ -345,8 +345,8 @@ pub struct HorseJump {
 }
 
 impl HorseJump {
-    /// Um tick de `onLivingUpdate`. `jump` = tecla de pulo agora. Devolve a potência (0..100)
-    /// do pacote C0B `RIDING_JUMP` quando o jogador solta a tecla.
+    /// One tick of `onLivingUpdate`. `jump` = jump key right now. Returns the power (0..100)
+    /// of the C0B `RIDING_JUMP` packet when the player releases the key.
     pub fn tick(&mut self, riding_horse: bool, jump: bool) -> Option<i32> {
         let flag = self.prev_jump;
         let mut send = None;
@@ -383,8 +383,8 @@ pub struct Portal {
 }
 
 impl Portal {
-    /// `in_portal`: o corpo toca um bloco de portal; `confusion_ticks`: duração restante de náusea (0 = sem).
-    /// Devolve true no primeiro tick dentro do portal (toca `portal.trigger`).
+    /// `in_portal`: the body touches a portal block; `confusion_ticks`: remaining nausea duration (0 = none).
+    /// Returns true on the first tick inside the portal (plays `portal.trigger`).
     pub fn tick(&mut self, in_portal: bool, confusion_ticks: i32) -> bool {
         self.prev = self.time;
         let mut trigger = false;
@@ -410,7 +410,7 @@ impl Portal {
         trigger
     }
 
-    /// Alfa de `renderPortal` (com a curva do jogo) para o quadro interpolado.
+    /// Alpha of `renderPortal` (with the game's curve) for the interpolated frame.
     pub fn alpha(&self, partial: f32) -> f32 {
         let mut a = self.prev + (self.time - self.prev) * partial;
         if a > 0.0 && a < 1.0 {
@@ -422,7 +422,7 @@ impl Portal {
     }
 }
 
-/// `WorldProvider.generateLightBrightnessTable` do Overworld (ambiente 0).
+/// Overworld's `WorldProvider.generateLightBrightnessTable` (ambient 0).
 pub fn light_brightness(level: i32) -> f32 {
     let f1 = 1.0 - level.clamp(0, 15) as f32 / 15.0;
     (1.0 - f1) / (f1 * 3.0 + 1.0)
@@ -443,7 +443,7 @@ pub fn celestial_angle(world_time: i64, partial: f32) -> f32 {
     f1 + (f - f1) / 3.0
 }
 
-/// `World.calculateSkylightSubtracted` sem chuva nem trovoada.
+/// `World.calculateSkylightSubtracted` without rain or thunderstorm.
 pub fn skylight_subtracted(world_time: i64) -> i32 {
     let f = celestial_angle(world_time, 1.0);
     let mut f1 = 1.0 - (((f * std::f32::consts::PI * 2.0) as f64).cos() * 2.0 + 0.5) as f32;
@@ -452,7 +452,7 @@ pub fn skylight_subtracted(world_time: i64) -> i32 {
     ((1.0 - f1) * 11.0) as i32
 }
 
-/// `Entity.getBrightness`: luz (0..15) -> brilho (0..1) usando bloco, céu e o escurecimento do dia.
+/// `Entity.getBrightness`: light (0..15) -> brightness (0..1) using block, sky and the daylight darkening.
 pub fn brightness_at(block: i32, sky: i32, world_time: i64) -> f32 {
     light_brightness(block.max(sky - skylight_subtracted(world_time)))
 }
@@ -480,12 +480,12 @@ mod tests {
     fn vida_cheia_posicoes() {
         let s = Stats::default();
         let l = layout(&s, 427, 240);
-        // 10 contêineres + 10 cheios + 10 de fome (2 camadas) = 40; sem armadura nem ar.
+        // 10 containers + 10 full + 10 hunger (2 layers) = 40; no armor or air.
         assert_eq!(l.len(), 10 + 10 + 20);
-        // Primeiro desenhado é o último coração (x = left + 9*8), contêiner u=16.
+        // The first one drawn is the last heart (x = left + 9*8), container u=16.
         assert_eq!(l[0], Icon { x: 427 / 2 - 91 + 72, y: 240 - 39, u: 16, v: 0 });
         assert_eq!(l[1], Icon { x: 427 / 2 - 91 + 72, y: 240 - 39, u: 16 + 36, v: 0 });
-        // Fome: x vai da direita para a esquerda.
+        // Hunger: x goes from right to left.
         assert_eq!(l[20], Icon { x: 427 / 2 + 91 - 9, y: 240 - 39, u: 16, v: 27 });
         assert_eq!(l[21], Icon { x: 427 / 2 + 91 - 9, y: 240 - 39, u: 16 + 36, v: 27 });
     }
@@ -494,7 +494,7 @@ mod tests {
     fn meio_coracao_e_hardcore() {
         let s = Stats { health: 5.0, hardcore: true, ..Stats::default() };
         let l = layout(&s, 400, 200);
-        // Coração 2 (índice 2): 2*2+1 == 5 -> meio coração (u = 16+45) na linha hardcore (v = 45).
+        // Heart 2 (index 2): 2*2+1 == 5 -> half heart (u = 16+45) on the hardcore row (v = 45).
         assert!(l.iter().any(|i| i.u == 16 + 45 && i.v == 45 && i.x == 400 / 2 - 91 + 16));
         assert!(l.iter().any(|i| i.u == 16 && i.v == 45));
     }
@@ -505,21 +505,21 @@ mod tests {
         assert!(p.iter().any(|i| i.u == 16 + 36 + 36 && i.v == 0));
         let w = layout(&Stats { wither: true, ..Stats::default() }, 400, 200);
         assert!(w.iter().any(|i| i.u == 16 + 72 + 36 && i.v == 0));
-        // Veneno vence o wither (else if do Java).
+        // Poison beats wither (Java's else if).
         let pw = layout(&Stats { poison: true, wither: true, ..Stats::default() }, 400, 200);
         assert!(pw.iter().all(|i| i.u != 16 + 72 + 36));
     }
 
     #[test]
     fn absorcao_empilha_uma_segunda_linha() {
-        // 20 + 4 de absorção = 12 corações -> 2 linhas, espaçamento max(10-(2-2),3) = 10.
+        // 20 + 4 absorption = 12 hearts -> 2 rows, spacing max(10-(2-2),3) = 10.
         let s = Stats { absorption: 4.0, ..Stats::default() };
         let l = layout(&s, 400, 200);
         let top = 200 - 39;
         assert!(l.iter().any(|i| i.y == top - 10 && i.u == 16));
-        // Absorção usa u = 16+144 (sem piscar).
+        // Absorption uses u = 16+144 (no blinking).
         assert_eq!(l.iter().filter(|i| i.u == 16 + 144).count(), 2);
-        // Absorção ímpar: o primeiro (o de trás) é meio coração dourado (+153).
+        // Odd absorption: the first one (the back one) is a golden half heart (+153).
         let s = Stats { absorption: 3.0, ..Stats::default() };
         let l = layout(&s, 400, 200);
         assert_eq!(l.iter().filter(|i| i.u == 16 + 153).count(), 1);
@@ -542,7 +542,7 @@ mod tests {
     fn armadura_sobe_com_duas_linhas_de_vida() {
         let s = Stats { armor: 20, absorption: 4.0, ..Stats::default() };
         let l = layout(&s, 400, 200);
-        // rows = 2 -> gap 10 -> armadura em top - 10 - 10.
+        // rows = 2 -> gap 10 -> armor at top - 10 - 10.
         assert!(l.iter().any(|i| i.v == 9 && i.u == 34 && i.y == 200 - 39 - 10 - 10));
     }
 
@@ -553,7 +553,7 @@ mod tests {
         let bubbles: Vec<_> = l.iter().filter(|i| i.v == 18).collect();
         assert_eq!(bubbles.len(), 10);
         assert!(bubbles.iter().all(|i| i.u == 16));
-        // Com 31 de ar: uma bolha cheia e uma "estourando" (u=25).
+        // With 31 air: one full bubble and one "bursting" (u=25).
         let s = Stats { in_water: true, air: 31, ..Stats::default() };
         let l = layout(&s, 400, 200);
         let b: Vec<_> = l.iter().filter(|i| i.v == 18).collect();
@@ -570,12 +570,12 @@ mod tests {
         let l = layout(&s, 400, 200);
         assert!(l.iter().any(|i| i.v == 27 && i.u == 16 + 13 * 9));
         assert!(l.iter().any(|i| i.v == 27 && i.u == 16 + 36 + 36));
-        // Montado: some a fome e aparece a vida da montaria (cavalo 30/30).
+        // Mounted: hunger disappears and the mount's health appears (horse 30/30).
         let s = Stats { riding: true, mount: Some(MountHealth { health: 15.0, max_health: 30.0 }), ..Stats::default() };
         let l = layout(&s, 400, 200);
         assert!(l.iter().all(|i| i.v != 27));
         let m: Vec<_> = l.iter().filter(|i| i.v == 9 && i.u >= 52).collect();
-        // 15 corações de container em 2 linhas (10 + 5), cheios os com 2i+1 < 15.
+        // 15 heart containers in 2 rows (10 + 5), those with 2i+1 < 15 full.
         assert_eq!(m.iter().filter(|i| i.u == 52).count(), 15);
         assert_eq!(m.iter().filter(|i| i.u == 52 + 36).count(), 7);
         assert_eq!(m.iter().filter(|i| i.u == 52 + 45).count(), 1);
@@ -597,23 +597,23 @@ mod tests {
         let l = layout(&s, 400, 200);
         let ys: std::collections::HashSet<i32> = hearts(&l).iter().filter(|i| i.u == 16 && i.y > 150).map(|i| i.y).collect();
         assert!(ys.contains(&(200 - 39)) || ys.contains(&(200 - 38)));
-        // Reprodutível: mesma semente, mesma saída.
+        // Reproducible: same seed, same output.
         assert_eq!(l, layout(&s, 400, 200));
     }
 
     #[test]
     fn pisca_ao_levar_dano() {
         let mut b = HealthBlink::default();
-        // Estável há mais de 1 s.
+        // Stable for more than 1 s.
         assert_eq!(b.step(20.0, 0, 100, 5000), (false, 20));
-        // Dano com hurtResistantTime > 0: marca 20 ticks de pisca-pisca.
+        // Damage with hurtResistantTime > 0: marks 20 ticks of blinking.
         let (blink, last) = b.step(16.0, 10, 101, 5050);
         assert!(!blink);
         assert_eq!(last, 20, "lastPlayerHealth continua com o valor antigo");
-        // Dois ticks depois: (counter - uc)/3 % 2 -> (121-103)/3 = 6 -> par, não pisca; mais tarde ímpar.
+        // Two ticks later: (counter - uc)/3 % 2 -> (121-103)/3 = 6 -> even, does not blink; later odd.
         assert!(!b.step(16.0, 8, 103, 5100).0);
         assert!(b.step(16.0, 8, 106, 5150).0, "(121-106)/3 = 5 é ímpar");
-        // Passado 1 s o valor guardado alcança a vida atual.
+        // After 1 s the stored value reaches the current health.
         assert_eq!(b.step(16.0, 0, 130, 7000), (false, 16));
     }
 
@@ -646,20 +646,20 @@ mod tests {
             j.tick(true, true);
         }
         assert!((j.power - 0.3).abs() < 1e-6, "{}", j.power);
-        // Solta a tecla: envia a potência *100 e entra em recarga (-10).
+        // Releases the key: sends the power *100 and enters cooldown (-10).
         assert_eq!(j.tick(true, false), Some(30));
         for _ in 0..10 {
             j.tick(true, false);
         }
         assert_eq!(j.power, 0.0);
-        // Depois de 10 ticks a potência cresce devagar até 1.0.
+        // After 10 ticks the power grows slowly up to 1.0.
         let mut j = HorseJump::default();
         j.tick(true, true);
         for _ in 0..30 {
             j.tick(true, true);
         }
         assert!(j.power > 0.8 && j.power < 1.0, "{}", j.power);
-        // Sem montaria a potência zera.
+        // Without a mount the power resets to zero.
         assert_eq!(j.tick(false, true), None);
         assert_eq!(j.power, 0.0);
     }
@@ -676,11 +676,11 @@ mod tests {
         assert_eq!(p.time, 1.0);
         p.tick(false, 0);
         assert!((p.time - 0.95).abs() < 1e-6);
-        // Náusea longa também enche; curta não.
+        // Long nausea also fills; short does not.
         let mut n = Portal::default();
         n.tick(false, 100);
         assert!((n.time - 0.006_666_667).abs() < 1e-7);
-        // Curva: alfa 1.0 fica 1.0; 0.5 vira 0.5^4*0.8+0.2.
+        // Curve: alpha 1.0 stays 1.0; 0.5 becomes 0.5^4*0.8+0.2.
         let p = Portal { time: 0.5, prev: 0.5 };
         assert!((p.alpha(0.0) - (0.0625 * 0.8 + 0.2)).abs() < 1e-6);
         assert_eq!(Portal { time: 1.0, prev: 1.0 }.alpha(0.5), 1.0);
@@ -690,7 +690,7 @@ mod tests {
     fn brilho_e_luz_do_dia() {
         assert!((light_brightness(15) - 1.0).abs() < 1e-6);
         assert_eq!(light_brightness(0), 0.0);
-        // Meio-dia: nada subtraído; meia-noite: 11 níveis.
+        // Noon: nothing subtracted; midnight: 11 levels.
         assert_eq!(skylight_subtracted(6000), 0);
         assert_eq!(skylight_subtracted(18000), 11);
         assert!(brightness_at(0, 15, 18000) < brightness_at(0, 15, 6000));

@@ -1,5 +1,5 @@
-//! Pacotes das telas de container que o `net.rs` não trata: S31 Window Property, S36 Sign Editor Open,
-//! S0A Use Bed, S3F plugin message (`MC|TrList`, `MC|BOpen`) e os pacotes que o cliente manda de volta
+//! Container screen packets that `net.rs` does not handle: S31 Window Property, S36 Sign Editor Open,
+//! S0A Use Bed, S3F plugin message (`MC|TrList`, `MC|BOpen`) and the packets the client sends back
 //! (C11 Enchant Item, C12 Update Sign, C10 Creative Inventory Action, C17 plugin messages).
 
 use mc_protocol::nbt::{Slot, WriteSlot};
@@ -11,13 +11,13 @@ use crate::containers::Trade;
 pub enum ContainerEvent {
     /// S31: `Container.updateProgressBar`.
     Property { window: u8, id: i16, value: i16 },
-    /// S36: abre o editor da placa em `pos`.
+    /// S36: opens the sign editor at `pos`.
     SignEditor { pos: (i32, i32, i32) },
-    /// S0A: o jogador `entity` deita na cama em `pos`.
+    /// S0A: the player `entity` lies down in the bed at `pos`.
     UseBed { entity: i32, pos: (i32, i32, i32) },
     /// `MC|TrList`.
     Trades { window: i32, trades: Vec<Trade> },
-    /// `MC|BOpen`: abre o livro escrito da mão.
+    /// `MC|BOpen`: opens the written book in hand.
     BookOpen,
 }
 
@@ -65,7 +65,7 @@ pub fn parse(id: i32, body: &[u8]) -> R<Option<ContainerEvent>> {
 
 // ------------------------------------------------------------ serverbound
 
-/// C17 Plugin Message (na 1.8 os dados não têm prefixo de tamanho).
+/// C17 Plugin Message (in 1.8 the data has no length prefix).
 pub fn custom_payload(channel: &str, data: &[u8]) -> Vec<u8> {
     let mut p = Vec::new();
     p.put_varint(0x17);
@@ -83,7 +83,7 @@ pub fn enchant_item(window: u8, button: u8) -> Vec<u8> {
     p
 }
 
-/// C10 Creative Inventory Action (`slot` -1 = soltar o item no mundo).
+/// C10 Creative Inventory Action (`slot` -1 = drop the item into the world).
 pub fn creative_slot(slot: i16, item: Option<&Slot>) -> Vec<u8> {
     let mut p = Vec::new();
     p.put_varint(0x10);
@@ -92,7 +92,7 @@ pub fn creative_slot(slot: i16, item: Option<&Slot>) -> Vec<u8> {
     p
 }
 
-/// C12 Update Sign: as quatro linhas viram componentes de texto em JSON.
+/// C12 Update Sign: the four lines become text components in JSON.
 pub fn update_sign(pos: (i32, i32, i32), lines: &[String; 4]) -> Vec<u8> {
     let mut p = Vec::new();
     p.put_varint(0x12);
@@ -104,12 +104,12 @@ pub fn update_sign(pos: (i32, i32, i32), lines: &[String; 4]) -> Vec<u8> {
     p
 }
 
-/// `MC|TrSel`: índice da troca escolhida.
+/// `MC|TrSel`: index of the chosen trade.
 pub fn trade_select(index: i32) -> Vec<u8> {
     custom_payload("MC|TrSel", &index.to_be_bytes())
 }
 
-/// `MC|Beacon`: efeitos primário e secundário.
+/// `MC|Beacon`: primary and secondary effects.
 pub fn beacon(primary: i32, secondary: i32) -> Vec<u8> {
     let mut d = Vec::new();
     d.extend_from_slice(&primary.to_be_bytes());
@@ -117,14 +117,14 @@ pub fn beacon(primary: i32, secondary: i32) -> Vec<u8> {
     custom_payload("MC|Beacon", &d)
 }
 
-/// `MC|ItemName`: texto do campo de nome da bigorna (string de PacketBuffer).
+/// `MC|ItemName`: text of the anvil's name field (PacketBuffer string).
 pub fn item_name(name: &str) -> Vec<u8> {
     let mut d = Vec::new();
     d.put_string(name);
     custom_payload("MC|ItemName", &d)
 }
 
-/// `MC|BEdit` / `MC|BSign`: o livro inteiro como slot.
+/// `MC|BEdit` / `MC|BSign`: the whole book as a slot.
 pub fn book(channel: &str, item: &Slot) -> Vec<u8> {
     let mut d = Vec::new();
     d.put_slot(Some(item));
@@ -171,14 +171,14 @@ mod tests {
         b.put_string("MC|TrList");
         b.extend_from_slice(&5i32.to_be_bytes());
         b.put_u8(2);
-        // troca 1: 24 esmeraldas? (388) -> pão (297), sem segundo item
+        // trade 1: 24 emeralds? (388) -> bread (297), no second item
         put_item(&mut b, 388, 1, 0);
         put_item(&mut b, 297, 4, 0);
         b.put_bool(false);
         b.put_bool(false);
         b.extend_from_slice(&0i32.to_be_bytes());
         b.extend_from_slice(&7i32.to_be_bytes());
-        // troca 2: com segundo item e esgotada
+        // trade 2: with a second item and sold out
         put_item(&mut b, 265, 1, 0);
         put_item(&mut b, 264, 1, 0);
         b.put_bool(true);

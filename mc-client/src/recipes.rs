@@ -1,15 +1,15 @@
-//! `CraftingManager.findMatchingRecipe` no cliente: o resultado da grade de criação aparece na hora (o
-//! `onCraftMatrixChanged` do `ContainerPlayer`/`ContainerWorkbench`). Receitas geradas do forgeBin.
+//! `CraftingManager.findMatchingRecipe` on the client: the crafting grid result shows up right away (the
+//! `onCraftMatrixChanged` of `ContainerPlayer`/`ContainerWorkbench`). Recipes generated from forgeBin.
 
 use mc_protocol::nbt::Slot;
 
 use crate::gen_recipes::RECIPES;
 
-/// Uma receita: cada ingrediente é a lista de (item, dano) aceitos (32767 = qualquer dano); vazia = célula vazia.
+/// A recipe: each ingredient is the list of accepted (item, damage) pairs (32767 = any damage); empty = empty cell.
 pub enum R {
     Shaped { w: usize, h: usize, mirrored: bool, items: &'static [&'static [(i16, i16)]], out: (i16, u8, i16) },
     Shapeless { items: &'static [&'static [(i16, i16)]], out: (i16, u8, i16) },
-    /// `RecipesArmorDyes`, `RecipeFireworks`, `RecipeRepairItem`...: pela classe.
+    /// `RecipesArmorDyes`, `RecipeFireworks`, `RecipeRepairItem`...: by class.
     Special(&'static str),
 }
 
@@ -17,15 +17,15 @@ fn accepts(alt: &[(i16, i16)], s: &Slot) -> bool {
     alt.iter().any(|&(id, m)| id == s.id && (m == 32767 || m == s.damage))
 }
 
-/// Uma receita comum casa com a grade.
+/// A plain recipe matches the grid.
 fn matches_regular(r: &R, grid: &[Option<Slot>], width: usize) -> bool {
     let height = grid.len() / width.max(1);
-    // InventoryCrafting.getStackInRowAndColumn: fora da grade é vazio.
+    // InventoryCrafting.getStackInRowAndColumn: outside the grid it is empty.
     let at = |x: i32, y: i32| (x >= 0 && y >= 0 && (x as usize) < width && (y as usize) < height).then(|| grid[x as usize + y as usize * width].as_ref()).flatten();
     match r {
         R::Shaped { w, h, mirrored, items, .. } => {
             let (w, h) = (*w as i32, *h as i32);
-            // ShapedRecipes.checkMatch (o espelhado primeiro).
+            // ShapedRecipes.checkMatch (the mirrored one first).
             let check = |i: i32, j: i32, mirror: bool| {
                 (0..3).all(|x| {
                     (0..3).all(|y| {
@@ -42,7 +42,7 @@ fn matches_regular(r: &R, grid: &[Option<Slot>], width: usize) -> bool {
             (0..=(3 - w)).any(|i| (0..=(3 - h)).any(|j| (*mirrored && check(i, j, true)) || check(i, j, false)))
         }
         R::Shapeless { items, .. } => {
-            // ShapelessRecipes.matches: cada item da grade gasta um ingrediente; no fim não sobra nenhum.
+            // ShapelessRecipes.matches: each grid item consumes one ingredient; at the end none is left over.
             let mut need: Vec<&[(i16, i16)]> = items.to_vec();
             let ok = grid.iter().flatten().all(|s| match need.iter().position(|a| accepts(a, s)) {
                 Some(p) => {
@@ -57,7 +57,7 @@ fn matches_regular(r: &R, grid: &[Option<Slot>], width: usize) -> bool {
     }
 }
 
-/// `findMatchingRecipe` numa grade `width` de largura, na ordem da lista (as especiais também).
+/// `findMatchingRecipe` on a grid `width` wide, in list order (the special ones too).
 pub fn find(grid: &[Option<Slot>], width: usize) -> Option<Slot> {
     if grid.iter().all(Option::is_none) {
         return None;
@@ -79,12 +79,12 @@ pub fn find(grid: &[Option<Slot>], width: usize) -> Option<Slot> {
     None
 }
 
-/// `Item.getContainerItem`: o que volta à grade (balde de água, lava e leite -> balde).
+/// `Item.getContainerItem`: what returns to the grid (water, lava and milk bucket -> bucket).
 pub fn container_item(id: i16) -> Option<i16> {
     crate::gen_recipes::CONTAINER_ITEMS.iter().find(|(i, _)| *i == id).map(|(_, c)| *c)
 }
 
-// ------------------------------------------------------------------------------------- receitas especiais
+// ------------------------------------------------------------------------------------- special recipes
 
 use std::collections::HashMap;
 
@@ -129,7 +129,7 @@ fn int(m: Option<&HashMap<String, Nbt>>, k: &str) -> Option<i32> {
     }
 }
 
-/// O item com este NBT (`setTagCompound`), com os bytes que vão de volta ao servidor.
+/// The item with this NBT (`setTagCompound`), with the bytes that go back to the server.
 fn with_tag(mut s: Slot, tag: HashMap<String, Nbt>) -> Slot {
     let n = Nbt::Compound(tag);
     s.raw_nbt = n.write_root();
@@ -143,7 +143,7 @@ fn one(s: &Slot) -> Slot {
     c
 }
 
-/// `TileEntityBanner.getPatterns`: padrões no `BlockEntityTag`.
+/// `TileEntityBanner.getPatterns`: patterns in the `BlockEntityTag`.
 fn banner_patterns(s: &Slot) -> usize {
     match compound(s).and_then(|m| sub(m, "BlockEntityTag")).and_then(|b| b.get("Patterns")) {
         Some(Nbt::List(l)) => l.len(),
@@ -151,16 +151,16 @@ fn banner_patterns(s: &Slot) -> usize {
     }
 }
 
-/// `TileEntityBanner.getBaseColor`: `Base` do `BlockEntityTag`, senão o dano.
+/// `TileEntityBanner.getBaseColor`: `Base` from the `BlockEntityTag`, otherwise the damage.
 fn banner_base(s: &Slot) -> i32 {
     int(compound(s).and_then(|m| sub(m, "BlockEntityTag")), "Base").unwrap_or(s.damage as i32)
 }
 
-/// Uma especial pela classe: o resultado (`None` = não casa) e o que sobra na grade.
+/// A special one by class: the result (`None` = no match) and what is left in the grid.
 fn special(name: &str, grid: &[Option<Slot>]) -> Option<Slot> {
     let items: Vec<&Slot> = grid.iter().flatten().collect();
     match name {
-        // RecipesArmorDyes: uma armadura de couro e corantes; a cor é a média com o brilho do mais claro.
+        // RecipesArmorDyes: a leather armor and dyes; the color is the average with the brightness of the lightest.
         "RecipesArmorDyes" => {
             let mut armor: Option<Slot> = None;
             let (mut i, mut j, mut acc) = (0i32, 0i32, [0i32; 3]);
@@ -207,7 +207,7 @@ fn special(name: &str, grid: &[Option<Slot>]) -> Option<Slot> {
             sub_mut(&mut tag, "display").insert("color".into(), Nbt::Int(color));
             Some(with_tag(armor, tag))
         }
-        // RecipeRepairItem: dois do mesmo item reparável, um de cada; soma as durabilidades com 5% a mais.
+        // RecipeRepairItem: two of the same repairable item, one of each; sums the durabilities with 5% extra.
         "RecipeRepairItem" => {
             if items.len() != 2 {
                 return None;
@@ -220,7 +220,7 @@ fn special(name: &str, grid: &[Option<Slot>]) -> Option<Slot> {
             let l = (max - a.damage as i32) + (max - b.damage as i32) + max * 5 / 100;
             Some(Slot { id: a.id, count: 1, damage: (max - l).max(0) as i16, nbt: None, raw_nbt: Vec::new() })
         }
-        // RecipeBookCloning: um livro escrito (geração < 2) e livros para escrever viram cópias (geração + 1).
+        // RecipeBookCloning: a written book (generation < 2) and books to write become copies (generation + 1).
         "RecipeBookCloning" => {
             let written: Vec<&&Slot> = items.iter().filter(|s| s.id == 387).collect();
             if written.len() != 1 || items.iter().any(|s| s.id != 387 && s.id != 386) {
@@ -236,7 +236,7 @@ fn special(name: &str, grid: &[Option<Slot>]) -> Option<Slot> {
             tag.insert("generation".into(), Nbt::Int(generation + 1));
             Some(with_tag(Slot { id: 387, count: n as u8, damage: 0, nbt: None, raw_nbt: Vec::new() }, tag))
         }
-        // RecipesMapCloning: um mapa preenchido e mapas vazios viram cópias (mesmo dano e nome).
+        // RecipesMapCloning: a filled map and empty maps become copies (same damage and name).
         "RecipesMapCloning" => {
             let filled: Vec<&&Slot> = items.iter().filter(|s| s.id == 358).collect();
             if filled.len() != 1 || items.iter().any(|s| s.id != 358 && s.id != 395) {
@@ -258,7 +258,7 @@ fn special(name: &str, grid: &[Option<Slot>]) -> Option<Slot> {
             }
         }
         "RecipeFireworks" => fireworks(&items),
-        // RecipeAddPattern: um estandarte (menos de 6 padrões) e o desenho do padrão com um corante.
+        // RecipeAddPattern: a banner (fewer than 6 patterns) and the pattern's design with a dye.
         "RecipeAddPattern" => {
             let banners: Vec<&&Slot> = items.iter().filter(|s| s.id == BANNER).collect();
             if banners.len() != 1 || banner_patterns(banners[0]) >= 6 {
@@ -281,7 +281,7 @@ fn special(name: &str, grid: &[Option<Slot>]) -> Option<Slot> {
             out = with_tag(out, tag);
             Some(out)
         }
-        // RecipeDuplicatePattern: um estandarte com padrões e um liso da mesma cor de base.
+        // RecipeDuplicatePattern: a banner with patterns and a plain one of the same base color.
         "RecipeDuplicatePattern" => {
             let (mut with, mut plain): (Option<&Slot>, Option<&Slot>) = (None, None);
             for s in &items {
@@ -313,7 +313,7 @@ fn special(name: &str, grid: &[Option<Slot>]) -> Option<Slot> {
     }
 }
 
-/// `RecipesBanners.RecipeAddPattern.func_179533_c`: o primeiro padrão cujo desenho a grade faz.
+/// `RecipesBanners.RecipeAddPattern.func_179533_c`: the first pattern whose design the grid makes.
 fn banner_pattern(grid: &[Option<Slot>]) -> Option<&'static str> {
     for (id, valid, stack, layers) in BANNER_PATTERNS {
         if !valid {
@@ -369,7 +369,7 @@ fn banner_pattern(grid: &[Option<Slot>]) -> Option<&'static str> {
     None
 }
 
-/// `RecipeFireworks.matches`: o foguete, a estrela ou o desbotado da estrela.
+/// `RecipeFireworks.matches`: the rocket, the star or the star's fade.
 fn fireworks(items: &[&Slot]) -> Option<Slot> {
     let (mut paper, mut gunpowder, mut dyes, mut charges, mut effects, mut shapes) = (0, 0, 0, 0, 0, 0);
     for s in items {
@@ -427,7 +427,7 @@ fn fireworks(items: &[&Slot]) -> Option<Slot> {
         let fade: Vec<i32> = items.iter().filter(|s| s.id == 351).map(|s| DYE_COLORS[(s.damage & 15) as usize]).collect();
         let charge = one(items.iter().find(|s| s.id == 402)?);
         let mut tag = compound(&charge)?.clone();
-        // getCompoundTag("Explosion") sem a chave devolve um composto solto: o resultado fica sem o desbotado.
+        // getCompoundTag("Explosion") without the key returns a loose compound: the result is left without the fade.
         if let Some(Nbt::Compound(ex)) = tag.get_mut("Explosion") {
             ex.insert("FadeColors".into(), Nbt::IntArray(fade));
         }
@@ -437,8 +437,8 @@ fn fireworks(items: &[&Slot]) -> Option<Slot> {
     }
 }
 
-/// `getRemainingItems` da receita que casou: o item de container; o livro escrito e o estandarte com padrões
-/// das receitas de cópia ficam na grade.
+/// `getRemainingItems` of the recipe that matched: the container item; the written book and the banner with patterns
+/// of the copy recipes stay in the grid.
 pub fn remaining(grid: &[Option<Slot>], width: usize) -> Vec<Option<Slot>> {
     let which = matched_special(grid, width);
     let mut out: Vec<Option<Slot>> = vec![None; grid.len()];
@@ -470,7 +470,7 @@ pub fn remaining(grid: &[Option<Slot>], width: usize) -> Vec<Option<Slot>> {
     out
 }
 
-/// A especial que decide a grade (a primeira da lista que casa antes de uma receita comum), se alguma.
+/// The special recipe that decides the grid (the first in the list that matches before a plain recipe), if any.
 fn matched_special(grid: &[Option<Slot>], width: usize) -> Option<&'static str> {
     for r in RECIPES {
         match r {
@@ -499,20 +499,20 @@ mod tests {
 
     #[test]
     fn tabuas_mesa_e_espada() {
-        // Tronco de bétula (17:2) em qualquer canto da grade 2x2 -> 4 tábuas de bétula (5:2).
+        // Birch log (17:2) in any corner of the 2x2 grid -> 4 birch planks (5:2).
         let r = find(&[None, None, None, s(17, 2)], 2).unwrap();
         assert_eq!((r.id, r.count, r.damage), (5, 4, 2));
-        // 4 tábuas de qualquer tipo -> mesa de trabalho.
+        // 4 planks of any kind -> crafting table.
         let r = find(&[s(5, 1), s(5, 0), s(5, 3), s(5, 2)], 2).unwrap();
         assert_eq!(r.id, 58);
-        // Espada de pedra na coluna da direita da mesa 3x3.
+        // Stone sword in the right column of the 3x3 table.
         let mut g = vec![None; 9];
         g[2] = s(4, 0);
         g[5] = s(4, 0);
         g[8] = s(280, 0);
         assert_eq!(find(&g, 3).unwrap().id, 272);
         assert!(find(&[s(3, 0), None, None, None], 2).is_none());
-        // Especiais: capacete de couro + corante vermelho (1); reparo de duas picaretas de ferro; foguete.
+        // Specials: leather helmet + red dye (1); repair of two iron pickaxes; rocket.
         let r = find(&[s(298, 0), s(351, 1), None, None], 2).unwrap();
         let color = match r.nbt.as_ref().and_then(|n| n.get("display")).and_then(|d| d.get("color")) { Some(mc_protocol::nbt::Nbt::Int(c)) => *c, _ => -1 };
         assert_eq!(color, 0x993333);

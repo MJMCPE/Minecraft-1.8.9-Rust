@@ -1,13 +1,13 @@
-//! Componentes de chat (`IChatComponent`, `ChatStyle`, `ClickEvent`, `HoverEvent`) lidos do JSON do
-//! servidor, como `IChatComponent.Serializer` da 1.8.9.
+//! Chat components (`IChatComponent`, `ChatStyle`, `ClickEvent`, `HoverEvent`) read from the server's
+//! JSON, like 1.8.9's `IChatComponent.Serializer`.
 //!
-//! O estilo é herdado do pai (cor, negrito etc., e também click/hover/insertion): o Java guarda um
-//! ponteiro `parentStyle` em cada `ChatStyle`; aqui o estilo de cada filho é resolvido contra o do pai
-//! ao percorrer a árvore (`Component::spans`, o `iterator()` do Java com `createDeepCopy`).
+//! The style is inherited from the parent (color, bold etc., and also click/hover/insertion): Java keeps a
+//! `parentStyle` pointer in each `ChatStyle`; here each child's style is resolved against the parent's
+//! while walking the tree (`Component::spans`, Java's `iterator()` with `createDeepCopy`).
 
 use serde_json::{Map, Value};
 
-/// `ClickEvent.Action` permitidas no chat (`shouldAllowInChat`); as outras o servidor não consegue enviar.
+/// `ClickEvent.Action`s allowed in chat (`shouldAllowInChat`); the server cannot send the others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClickAction {
     OpenUrl,
@@ -37,10 +37,10 @@ pub struct HoverEvent {
     pub value: Box<Component>,
 }
 
-/// `ChatStyle`: cada campo `None` herda do pai.
+/// `ChatStyle`: each `None` field inherits from the parent.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Style {
-    /// Código de `EnumChatFormatting` (`'0'..='f'`; o JSON aceita qualquer nome do enum).
+    /// `EnumChatFormatting` code (`'0'..='f'`; the JSON accepts any enum name).
     pub color: Option<char>,
     pub bold: Option<bool>,
     pub italic: Option<bool>,
@@ -52,7 +52,7 @@ pub struct Style {
     pub insertion: Option<String>,
 }
 
-/// `EnumChatFormatting.getValueByName` pelo nome do JSON (`EnumTypeAdapterFactory`: nome em minúsculas).
+/// `EnumChatFormatting.getValueByName` by the JSON name (`EnumTypeAdapterFactory`: lowercase name).
 fn formatting_by_name(name: &str) -> Option<char> {
     Some(match name {
         "black" => '0',
@@ -82,7 +82,7 @@ fn formatting_by_name(name: &str) -> Option<char> {
 }
 
 impl Style {
-    /// `ChatStyle.isEmpty` (o `insertion` não conta).
+    /// `ChatStyle.isEmpty` (`insertion` does not count).
     pub fn is_empty(&self) -> bool {
         self.bold.is_none()
             && self.italic.is_none()
@@ -94,7 +94,7 @@ impl Style {
             && self.hover.is_none()
     }
 
-    /// O estilo efetivo deste sobre o do pai (o que `getBold()`, `getColor()` etc. devolvem).
+    /// This style's effective value over the parent's (what `getBold()`, `getColor()` etc. return).
     pub fn resolve(&self, parent: &Style) -> Style {
         Style {
             color: self.color.or(parent.color),
@@ -109,8 +109,8 @@ impl Style {
         }
     }
 
-    /// `ChatStyle.getFormattingCode` de um estilo já resolvido: cor, negrito, itálico, sublinhado,
-    /// ofuscado e tachado, nessa ordem.
+    /// `ChatStyle.getFormattingCode` of an already resolved style: color, bold, italic, underline,
+    /// obfuscated and strikethrough, in that order.
     pub fn code(&self) -> String {
         let mut s = String::new();
         if let Some(c) = self.color {
@@ -149,7 +149,7 @@ impl Style {
                 "run_command" => Some(ClickAction::RunCommand),
                 "suggest_command" => Some(ClickAction::SuggestCommand),
                 "change_page" => Some(ClickAction::ChangePage),
-                // open_file e twitch_user_info existem, mas `shouldAllowInChat` é falso.
+                // open_file and twitch_user_info exist, but `shouldAllowInChat` is false.
                 _ => None,
             });
             let value = c.get("value").and_then(primitive_string);
@@ -174,7 +174,7 @@ impl Style {
     }
 }
 
-/// `JsonPrimitive.getAsString` (texto, número ou booleano).
+/// `JsonPrimitive.getAsString` (text, number or boolean).
 fn primitive_string(v: &Value) -> Option<String> {
     match v {
         Value::String(s) => Some(s.clone()),
@@ -184,7 +184,7 @@ fn primitive_string(v: &Value) -> Option<String> {
     }
 }
 
-/// `JsonElement.getAsBoolean`: booleano, ou o texto `true` (sem distinguir maiúsculas).
+/// `JsonElement.getAsBoolean`: boolean, or the text `true` (case-insensitive).
 fn as_bool(v: &Value) -> bool {
     match v {
         Value::Bool(b) => *b,
@@ -193,7 +193,7 @@ fn as_bool(v: &Value) -> bool {
     }
 }
 
-/// Argumento de `ChatComponentTranslation`: texto puro ou outro componente.
+/// `ChatComponentTranslation` argument: plain text or another component.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Arg {
     Str(String),
@@ -202,13 +202,13 @@ pub enum Arg {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
-    /// `ChatComponentText` (também `score`, com o valor do JSON, e `selector`, com o seletor cru).
+    /// `ChatComponentText` (also `score`, with the JSON value, and `selector`, with the raw selector).
     Text(String),
     /// `ChatComponentTranslation`.
     Translate { key: String, args: Vec<Arg> },
 }
 
-/// Trecho de texto com o estilo já resolvido (um item do `iterator()` do Java).
+/// Text span with the style already resolved (an item of Java's `iterator()`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Span {
     pub text: String,
@@ -222,14 +222,14 @@ pub struct Component {
     pub siblings: Vec<Component>,
 }
 
-/// Pedaço de um `ChatComponentTranslation` já separado pelo formato.
+/// Piece of a `ChatComponentTranslation` already split by the format.
 enum Piece {
     Lit(String),
     Arg(usize),
 }
 
-/// `ChatComponentTranslation.initializeFromFormat`: separa o padrão em texto e argumentos
-/// (`%s`, `%1$s` e `%%`). Formato não suportado devolve `None`.
+/// `ChatComponentTranslation.initializeFromFormat`: splits the pattern into text and arguments
+/// (`%s`, `%1$s` and `%%`). Unsupported format returns `None`.
 fn translation_pieces(pattern: &str, nargs: usize) -> Option<Vec<Piece>> {
     let chars: Vec<char> = pattern.chars().collect();
     let mut pieces = Vec::new();
@@ -294,10 +294,10 @@ impl Component {
         Component { kind: Kind::Text(s.into()), style: Style::default(), siblings: Vec::new() }
     }
 
-    /// `IChatComponent.Serializer.jsonToComponent`; JSON inválido vira o texto cru.
+    /// `IChatComponent.Serializer.jsonToComponent`; invalid JSON becomes the raw text.
     pub fn from_json(json: &str) -> Component {
         match serde_json::from_str::<Value>(json) {
-            // jsonToComponent("null") devolve null: o servidor manda assim as linhas vazias de placa.
+            // jsonToComponent("null") returns null: that is how the server sends empty sign lines.
             Ok(Value::Null) => Component::text(""),
             Ok(v) => Component::from_value(&v).unwrap_or_else(|_| Component::text(json)),
             Err(_) => Component::text(json),
@@ -309,7 +309,7 @@ impl Component {
         match v {
             Value::String(_) | Value::Number(_) | Value::Bool(_) => Ok(Component::text(primitive_string(v).unwrap_or_default())),
             Value::Array(items) => {
-                // O primeiro vira a base e os demais são irmãos dele (herdam o estilo do primeiro).
+                // The first becomes the base and the rest are its siblings (they inherit the first one's style).
                 let mut base: Option<Component> = None;
                 for item in items {
                     let c = Component::from_value(item)?;
@@ -330,7 +330,7 @@ impl Component {
                         let Value::Array(with) = w else { return Err("\"with\" não é uma lista".into()) };
                         for a in with {
                             let comp = Component::from_value(a)?;
-                            // Texto puro sem estilo e sem irmãos vira String (o estilo `insertion` se perde).
+                            // Plain text with no style and no siblings becomes a String (the `insertion` style is lost).
                             args.push(match comp {
                                 Component { kind: Kind::Text(t), style, siblings } if style.is_empty() && siblings.is_empty() => Arg::Str(t),
                                 other => Arg::Comp(other),
@@ -364,7 +364,7 @@ impl Component {
         }
     }
 
-    /// O `iterator()` do Java: os trechos de texto com o estilo resolvido, na ordem em que aparecem.
+    /// Java's `iterator()`: the text spans with the resolved style, in the order they appear.
     pub fn spans(&self) -> Vec<Span> {
         let mut out = Vec::new();
         self.collect(&Style::default(), &mut out);
@@ -389,7 +389,7 @@ impl Component {
                             }
                         }
                     }
-                    // Formato que o Java recusa (`ChatComponentTranslationFormatException`): mostra o padrão.
+                    // Format Java rejects (`ChatComponentTranslationFormatException`): shows the pattern.
                     None => out.push(Span { text: pattern, style: own.clone() }),
                 }
             }
@@ -404,13 +404,13 @@ impl Component {
         self.spans().into_iter().map(|s| s.text).collect()
     }
 
-    /// `getFormattedText`: código de estilo + texto + `§r` para cada trecho.
+    /// `getFormattedText`: style code + text + `§r` for each span.
     pub fn formatted_text(&self) -> String {
         self.spans().into_iter().map(|s| format!("{}{}§r", s.style.code(), s.text)).collect()
     }
 }
 
-/// Texto com códigos `§` (cores e estilos), sem trechos vazios nem `§r` sobrando no fim.
+/// Text with `§` codes (colors and styles), with no empty spans and no leftover `§r` at the end.
 pub fn legacy(c: &Component) -> String {
     let mut out: String = c
         .spans()
@@ -424,12 +424,12 @@ pub fn legacy(c: &Component) -> String {
     out
 }
 
-/// Texto com códigos `§` (cores e estilos).
+/// Text with `§` codes (colors and styles).
 pub fn to_legacy(json: &str) -> String {
     legacy(&Component::from_json(json))
 }
 
-/// Texto sem cores (para o terminal).
+/// Text without colors (for the terminal).
 pub fn to_plain(json: &str) -> String {
     mc_render::ui::strip_codes(&to_legacy(json))
 }
@@ -457,7 +457,7 @@ mod tests {
 
     #[test]
     fn style_is_inherited_from_the_parent() {
-        // O filho herda cor e negrito do pai e pode sobrescrever só o que declara.
+        // The child inherits the parent's color and bold and can override only what it declares.
         let c = comp(r#"{"text":"a","color":"red","bold":true,"extra":[{"text":"b"},{"text":"c","color":"blue","bold":false}]}"#);
         let spans = c.spans();
         assert_eq!(spans.iter().map(|s| s.text.as_str()).collect::<Vec<_>>(), ["a", "b", "c"]);
@@ -471,7 +471,7 @@ mod tests {
 
     #[test]
     fn array_elements_are_siblings_of_the_first() {
-        // [A, B]: B vira irmão de A e herda o estilo dele (diferente de listas "independentes").
+        // [A, B]: B becomes a sibling of A and inherits its style (unlike "independent" lists).
         let c = comp(r#"[{"text":"a","color":"green"},"b",{"text":"c","italic":true}]"#);
         let spans = c.spans();
         assert_eq!(spans.len(), 3);
@@ -484,7 +484,7 @@ mod tests {
     #[test]
     fn code_order_matches_chat_style() {
         let c = comp(r#"{"text":"x","color":"gold","bold":true,"italic":true,"underlined":true,"obfuscated":true,"strikethrough":true}"#);
-        // getFormattingCode: cor, negrito, itálico, sublinhado, ofuscado, tachado.
+        // getFormattingCode: color, bold, italic, underline, obfuscated, strikethrough.
         assert_eq!(c.formatted_text(), "§6§l§o§n§k§mx§r");
     }
 
@@ -514,8 +514,8 @@ mod tests {
         assert_eq!(c.spans()[0].style.click.as_ref().unwrap().action, ClickAction::SuggestCommand);
     }
 
-    /// Padrões mínimos das chaves que o teste formata. `install` ainda cobre com o `.lang`
-    /// do jar, se ele existir; sem o jar, esta base evita falhar um clone limpo.
+    /// Minimal patterns of the keys the test formats. `install` still covers them with the jar's
+    /// `.lang`, if it exists; without the jar, this base avoids failing a clean clone.
     fn install_test_lang() {
         crate::lang::install(
             "pt_BR",
@@ -532,7 +532,7 @@ mod tests {
         install_test_lang();
         let j = r#"{"translate":"chat.type.text","with":["Steve","oi"]}"#;
         assert_eq!(to_plain(j), "<Steve> oi");
-        // Chaves do .lang que antes estavam numa lista fixa, e chave desconhecida crua.
+        // .lang keys that used to be in a fixed list, and a raw unknown key.
         let j = r#"{"translate":"multiplayer.player.joined","with":["Steve"]}"#;
         assert_eq!(to_plain(j), crate::lang::trf("multiplayer.player.joined", &["Steve"]));
         assert!(to_plain(j).contains("Steve") && !to_plain(j).contains("%s"));
@@ -555,11 +555,11 @@ mod tests {
         assert_eq!(p("<%s> %s", 2), "<[0]> [1]");
         assert_eq!(p("%2$s depois de %1$s", 2), "[1] depois de [0]");
         assert_eq!(p("100%% %s", 1), "100% [0]");
-        // Argumento a mais no padrão que não foi enviado: some (`lvt_11_1_ < formatArgs.length`).
+        // Extra argument in the pattern that was not sent: disappears (`lvt_11_1_ < formatArgs.length`).
         assert_eq!(p("a %s b %s", 1), "a [0] b ");
-        // Só `%s` é suportado (`%d` lança ChatComponentTranslationFormatException).
+        // Only `%s` is supported (`%d` throws ChatComponentTranslationFormatException).
         assert!(translation_pieces("%d", 1).is_none());
-        // `%` seguido de espaço não é especificador.
+        // `%` followed by a space is not a specifier.
         assert_eq!(p("50% ok", 0), "50% ok");
     }
 
@@ -568,7 +568,7 @@ mod tests {
         install_test_lang();
         let j = r#"{"translate":"chat.type.text","color":"yellow","with":[{"text":"Steve","bold":true},"oi"]}"#;
         let spans = comp(j).spans();
-        // "<" + nome + "> " + "oi"
+        // "<" + name + "> " + "hi"
         assert_eq!(spans.iter().map(|s| s.text.as_str()).collect::<String>(), "<Steve> oi");
         let name = spans.iter().find(|s| s.text == "Steve").unwrap();
         assert_eq!(name.style.color, Some('e'));
@@ -579,7 +579,7 @@ mod tests {
 
     #[test]
     fn plain_translation_arg_drops_its_insertion() {
-        // Texto sem estilo e sem irmãos vira String; `insertion` não conta como estilo (isEmpty).
+        // Text with no style and no siblings becomes a String; `insertion` does not count as a style (isEmpty).
         let c = comp(r#"{"translate":"x","with":[{"text":"a","insertion":"i"}]}"#);
         match c.kind {
             Kind::Translate { args, .. } => assert_eq!(args, vec![Arg::Str("a".into())]),

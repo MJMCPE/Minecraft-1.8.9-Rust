@@ -1,5 +1,5 @@
-//! Desenho e widgets das telas de container (`GuiContainer` e subclasses): fundo de cada tela, slots,
-//! texto, barras de progresso, runas do encantamento, botões do farol e da troca, campo de nome da bigorna.
+//! Drawing and widgets of the container screens (`GuiContainer` and subclasses): each screen's background, slots,
+//! text, progress bars, enchanting runes, beacon and trade buttons, anvil name field.
 
 use std::collections::HashMap;
 
@@ -16,7 +16,7 @@ use crate::lang::Lang;
 
 const TEXT: u32 = 0x404040;
 
-/// Botão do farol (`GuiBeacon.Button`): confirmar, cancelar ou um efeito.
+/// Beacon button (`GuiBeacon.Button`): confirm, cancel or an effect.
 #[derive(Clone, Debug)]
 pub struct BeaconButton {
     pub id: i32,
@@ -24,9 +24,9 @@ pub struct BeaconButton {
     pub y: i32,
     pub enabled: bool,
     pub selected: bool,
-    /// Ícone 18x18 (origem no atlas).
+    /// 18x18 icon (origin in the atlas).
     pub icon: (u32, u32),
-    /// Texto da dica.
+    /// Tooltip text.
     pub tip: String,
 }
 
@@ -35,38 +35,38 @@ pub struct UiState {
     pub last_ms: u64,
     pub acc_ms: f64,
     pub partial: f32,
-    // bigorna
+    // anvil
     pub anvil_field: Option<TextField>,
     pub anvil_last0: Option<Slot>,
-    /// Nome padrão (traduzido) do item do slot 0, para `renameItem`.
+    /// Default (translated) name of the slot 0 item, for `renameItem`.
     pub anvil_default: String,
     pub anvil_init: bool,
-    // encantamento
+    // enchanting
     pub book: BookAnim,
-    // farol
+    // beacon
     pub beacon_buttons: Vec<BeaconButton>,
     pub beacon_not_drawn: bool,
-    // aldeão
+    // villager
     pub trade_selected: i32,
     pub trade_next: bool,
     pub trade_prev: bool,
     pub trade_press: Option<bool>,
-    // criativo
+    // creative
     pub creative: Option<crate::gui_creative::Creative>,
 }
 
-// ---------------------------------------------------------------- ganchos chamados pelo Inventory
+// ---------------------------------------------------------------- hooks called by the Inventory
 
 pub fn on_open(inv: &mut Inventory) {
     inv.ui.last_ms = now_ms();
-    // GuiInventory.initGui: no criativo abre o GuiContainerCreative.
+    // GuiInventory.initGui: in creative opens the GuiContainerCreative.
     if inv.own_screen && inv.env.creative {
         inv.ui.creative = Some(crate::gui_creative::Creative::new(inv));
     }
     if let Some(w) = &inv.open {
         match w.c.kind {
             WinKind::Anvil => {
-                // GuiRepair.initGui: campo em (guiLeft+62, guiTop+24), 103x12, sem fundo, branco, máximo 30.
+                // GuiRepair.initGui: field at (guiLeft+62, guiTop+24), 103x12, no background, white, maximum 30.
                 let mut f = TextField::new(0, 0, 103, 12);
                 f.background = false;
                 f.color = 0xFFFFFF;
@@ -82,7 +82,7 @@ pub fn on_open(inv: &mut Inventory) {
 
 pub fn on_property(_w: &mut Window, _id: i16, _value: i16) {}
 
-/// Itens que a tela desenha fora dos slots (prévia da troca, pagamento do farol, criativo).
+/// Items the screen draws outside the slots (trade preview, beacon payment, creative).
 pub fn extra_items(inv: &Inventory) -> Vec<Slot> {
     let mut v = Vec::new();
     let item = |id: i16| Slot { id, count: 1, damage: 0, nbt: None, raw_nbt: Vec::new() };
@@ -105,7 +105,7 @@ pub fn extra_items(inv: &Inventory) -> Vec<Slot> {
     v
 }
 
-// ---------------------------------------------------------------- entradas
+// ---------------------------------------------------------------- inputs
 
 fn gui_mouse(inv: &Inventory) -> (i32, i32) {
     (inv.mouse.0 as i32, inv.mouse.1 as i32)
@@ -115,7 +115,7 @@ fn in_rect(mx: i32, my: i32, x: i32, y: i32, w: i32, h: i32) -> bool {
     mx >= x && my >= y && mx < x + w && my < y + h
 }
 
-/// Botões e campos antes do clique de slot. Devolve true se o clique foi consumido.
+/// Buttons and fields before the slot click. Returns true if the click was consumed.
 pub fn click_widgets(inv: &mut Inventory, ui: &mut UiBatch, button: u8, w: f32, h: f32) -> bool {
     let (l, t, _, _) = inv.frame(w, h);
     let (mx, my) = gui_mouse(inv);
@@ -222,7 +222,7 @@ pub fn key_widgets(inv: &mut Inventory, ui: &mut UiBatch, ev: &KeyEvent) -> bool
             _ => false,
         };
         if consumed {
-            // GuiRepair.renameItem; o texto do campo vai para o servidor.
+            // GuiRepair.renameItem; the field text goes to the server.
             anvil_rename(inv, ui);
             return true;
         }
@@ -245,9 +245,9 @@ fn anvil_rename(inv: &mut Inventory, _ui: &mut UiBatch) {
     inv.out.push(crate::container_net::item_name(&name));
 }
 
-// ---------------------------------------------------------------- tique (20 Hz)
+// ---------------------------------------------------------------- tick (20 Hz)
 
-/// `GuiScreen.updateScreen` desde o último desenho (cada 50 ms).
+/// `GuiScreen.updateScreen` since the last draw (every 50 ms).
 fn advance(inv: &mut Inventory) -> f32 {
     let now = now_ms();
     if inv.ui.last_ms == 0 {
@@ -347,7 +347,7 @@ fn beacon_update(inv: &mut Inventory) {
             v.push(b);
         }
         if primary > 0 {
-            // O efeito primário também vira opção do secundário (nível II).
+            // The primary effect also becomes an option of the secondary (level II).
             if let Some((id, icon, name)) = BEACON_EFFECTS.iter().flat_map(|r| r.iter()).find(|e| e.0 as i32 == primary) {
                 let mut b = power(*id as i32, 167 + (n - 1) * 24 - width / 2, 47, *icon as u32, name, 3);
                 if 3 >= levels {
@@ -365,7 +365,7 @@ fn beacon_update(inv: &mut Inventory) {
     }
 }
 
-// ---------------------------------------------------------------- desenho
+// ---------------------------------------------------------------- drawing
 
 fn rarity_color_name(s: &Slot, lang: &Lang) -> String {
     match s.display_name() {
@@ -377,7 +377,7 @@ fn rarity_color_name(s: &Slot, lang: &Lang) -> String {
     }
 }
 
-/// Dica do item (`renderToolTip`): nome (itálico se tem nome próprio) e lore.
+/// Item tooltip (`renderToolTip`): name (italic if it has its own name) and lore.
 pub(crate) fn item_tooltip(s: &Slot, lang: &Lang) -> Vec<String> {
     let mut lines = vec![rarity_color_name(s, lang)];
     for l in s.lore() {
@@ -386,12 +386,12 @@ pub(crate) fn item_tooltip(s: &Slot, lang: &Lang) -> Vec<String> {
     lines
 }
 
-/// Ícone e quantidade (como RenderItem.renderItemOverlayIntoGUI).
+/// Icon and count (like RenderItem.renderItemOverlayIntoGUI).
 pub fn draw_stack(ui: &mut UiBatch, s: &Slot, x: f32, y: f32, icons: &HashMap<IconKey, u32>) {
     draw_stack_label(ui, s, x, y, icons, None);
 }
 
-/// Como `draw_stack`, mas com um texto no lugar da quantidade (`renderItemOverlayIntoGUI(..., text)`).
+/// Like `draw_stack`, but with a text in place of the count (`renderItemOverlayIntoGUI(..., text)`).
 pub fn draw_stack_label(ui: &mut UiBatch, s: &Slot, x: f32, y: f32, icons: &HashMap<IconKey, u32>, label: Option<&str>) {
     if let Some(slot) = icons.get(&icon_key(s)) {
         ui.item_icon(*slot, x, y, 16.0);
@@ -416,7 +416,7 @@ fn centered_label(ui: &mut UiBatch, cx: i32, y: i32, s: &str, color: u32) {
     label(ui, cx - w / 2, y, s, color);
 }
 
-/// Fundo (`drawGuiContainerBackgroundLayer`) de cada tela. `l, t` = guiLeft/guiTop.
+/// Background (`drawGuiContainerBackgroundLayer`) of each screen. `l, t` = guiLeft/guiTop.
 fn background(inv: &Inventory, ui: &mut UiBatch, l: i32, t: i32, xs: i32, ys: i32) {
     let c = inv.container();
     let p = &c.props;
@@ -432,7 +432,7 @@ fn background(inv: &Inventory, ui: &mut UiBatch, l: i32, t: i32, xs: i32, ys: i3
         WinKind::Hopper => blit(ui, ct::HOPPER, l, t, 0, 0, xs, ys),
         WinKind::Furnace => {
             blit(ui, ct::FURNACE, l, t, 0, 0, xs, ys);
-            // TileEntityFurnace.isBurning: campo 0 (tempo de queima restante) > 0.
+            // TileEntityFurnace.isBurning: field 0 (remaining burn time) > 0.
             if p[0] > 0 {
                 let total = if p[1] == 0 { 200 } else { p[1] };
                 let k = p[0] * 13 / total;
@@ -499,7 +499,7 @@ fn background(inv: &Inventory, ui: &mut UiBatch, l: i32, t: i32, xs: i32, ys: i3
     }
 }
 
-/// Texto fixo (`drawGuiContainerForegroundLayer`).
+/// Fixed text (`drawGuiContainerForegroundLayer`).
 fn foreground(inv: &Inventory, ui: &mut UiBatch, l: i32, t: i32, xs: i32, ys: i32) {
     let title = inv.open.as_ref().map(|w| w.title.clone()).unwrap_or_default();
     let inventory = crate::lang::tr("container.inventory");
@@ -551,7 +551,7 @@ fn anvil_foreground(inv: &Inventory, ui: &mut UiBatch, l: i32, t: i32, xs: i32) 
             let shadow = 0xFF000000 | ((color & 16579836) >> 2);
             let x = xs - 8 - ui.text_width(&text) as i32;
             let y = 67;
-            // `fontRendererObj.getUnicodeFlag()` é falso: sombra em três deslocamentos.
+            // `fontRendererObj.getUnicodeFlag()` is false: shadow in three offsets.
             label(ui, l + x, t + y + 1, &text, shadow);
             label(ui, l + x + 1, t + y, &text, shadow);
             label(ui, l + x + 1, t + y + 1, &text, shadow);
@@ -560,7 +560,7 @@ fn anvil_foreground(inv: &Inventory, ui: &mut UiBatch, l: i32, t: i32, xs: i32) 
     }
 }
 
-/// Itens das runas e botões que precisam do mouse (`drawGuiContainerBackgroundLayer` do encantamento).
+/// Rune items and buttons that need the mouse (enchanting `drawGuiContainerBackgroundLayer`).
 fn enchant_options(inv: &Inventory, ui: &mut UiBatch, l: i32, t: i32) {
     let c = inv.container();
     let seed = c.props[3];
@@ -596,7 +596,7 @@ fn enchant_options(inv: &Inventory, ui: &mut UiBatch, l: i32, t: i32) {
             split_color = color;
             color = 8453920;
         }
-        // drawSplitString(nome, x2, y+2, 86): linhas de 9 px na fonte galáctica.
+        // drawSplitString(name, x2, y+2, 86): 9 px lines in the Standard Galactic font.
         let mut ly = y + 2;
         for line in gui::wrap_sga(ui, &names[i], 86) {
             ui.text_sga(x2 as f32, ly as f32, &line, 0xFF000000 | split_color);
@@ -608,7 +608,7 @@ fn enchant_options(inv: &Inventory, ui: &mut UiBatch, l: i32, t: i32) {
     }
 }
 
-/// Dica das opções do encantamento (`GuiEnchantment.drawScreen`).
+/// Enchanting options tooltip (`GuiEnchantment.drawScreen`).
 fn enchant_tooltip(inv: &Inventory, l: i32, t: i32) -> Option<Vec<String>> {
     let c = inv.container();
     let (mx, my) = gui_mouse(inv);
@@ -651,7 +651,7 @@ fn enchant_tooltip(inv: &Inventory, l: i32, t: i32) -> Option<Vec<String>> {
 }
 
 impl Inventory {
-    /// Desenha a tela aberta. `icons` traz a vaga no atlas de cada (id, dano).
+    /// Draws the open screen. `icons` brings the atlas slot of each (id, damage).
     pub fn draw(&mut self, ui: &mut UiBatch, w: f32, h: f32, icons: &HashMap<IconKey, u32>, lang: &Lang) {
         if self.special.is_some() {
             crate::gui_special::draw(self, ui, w, h, icons, lang);
@@ -708,7 +708,7 @@ impl Inventory {
                         let mut it = cur.clone();
                         let max = crate::containers::max_stack(&cur) as i32;
                         let n = drag_stack_size(&c, i, &cur, ms_drag.2, existing, ms_drag.1.len());
-                        // Dica amarela quando o limite cortou a pilha.
+                        // Yellow tooltip when the limit cut the stack.
                         let mut raw = cur.count as i32;
                         match ms_drag.2 {
                             0 => raw = (raw as f32 / ms_drag.1.len() as f32).floor() as i32,
@@ -795,7 +795,7 @@ impl Inventory {
     }
 }
 
-/// `GuiRepair.sendSlotContents`: quando o item do slot 0 muda, o campo recebe o nome e o servidor também.
+/// `GuiRepair.sendSlotContents`: when the slot 0 item changes, the field receives the name and so does the server.
 fn anvil_sync(inv: &mut Inventory, ui: &mut UiBatch, lang: &Lang, l: i32, t: i32) {
     if inv.container().kind != WinKind::Anvil || inv.open.is_none() {
         return;

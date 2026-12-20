@@ -1,4 +1,4 @@
-//! Lista de jogadores do Tab (porte de `GuiPlayerTabOverlay`).
+//! Tab player list (port of `GuiPlayerTabOverlay`).
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -11,24 +11,24 @@ use crate::entity_net::Uuid;
 use crate::gui;
 use crate::hud::Scoreboard;
 
-/// O que o tab usa de um `NetworkPlayerInfo`.
+/// What the tab uses from a `NetworkPlayerInfo`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     pub uuid: Uuid,
     /// `GameProfile.getName`.
     pub profile: String,
-    /// `getPlayerName`: nome de exibição ou nome com prefixo e sufixo do time.
+    /// `getPlayerName`: display name or name with the team's prefix and suffix.
     pub name: String,
-    /// `getPlayerTeam().getRegisteredName()`, vazio sem time.
+    /// `getPlayerTeam().getRegisteredName()`, empty without a team.
     pub team: String,
     pub ping: i32,
     pub spectator: bool,
-    /// Vaga do atlas da GUI com a cabeça (rosto e chapéu) já composta.
+    /// GUI atlas slot with the head (face and hat) already composed.
     pub head: Option<u32>,
 }
 
-/// `PlayerComparator`: quem não é espectador primeiro, depois o time e o nome do perfil
-/// (`String.compareTo` compara unidades UTF-16).
+/// `PlayerComparator`: non-spectators first, then the team and the profile name
+/// carpet
 pub fn compare(a: &Entry, b: &Entry) -> Ordering {
     a.spectator
         .cmp(&b.spectator)
@@ -36,7 +36,7 @@ pub fn compare(a: &Entry, b: &Entry) -> Ordering {
         .then_with(|| a.profile.encode_utf16().cmp(b.profile.encode_utf16()))
 }
 
-/// Campos de corações do `NetworkPlayerInfo` (`func_178835_l` e vizinhos).
+/// Heart fields of `NetworkPlayerInfo` (`func_178835_l` and neighbors).
 #[derive(Clone, Copy, Debug, Default)]
 struct Hearts {
     last_health: i32,
@@ -47,9 +47,9 @@ struct Hearts {
 }
 
 pub struct TabList {
-    /// Já ordenada por `compare`.
+    /// Already sorted by `compare`.
     pub entries: Vec<Entry>,
-    /// `isIntegratedServerRunning() || getIsencrypted()`: com cabeças.
+    /// `isIntegratedServerRunning() || getIsencrypted()`: with heads.
     pub heads: bool,
     last_time_opened: u64,
     being_rendered: bool,
@@ -63,7 +63,7 @@ impl Default for TabList {
     }
 }
 
-/// Objetivo do espaço 0 (lista): nome e se o tipo de exibição é `hearts`.
+/// Slot 0 objective (list): name and whether the display type is `hearts`.
 pub struct ListObjective<'a> {
     pub name: &'a str,
     pub hearts: bool,
@@ -77,13 +77,13 @@ fn width(ui: &mut UiBatch, s: &str) -> i32 {
     ui.text_width(s) as i32
 }
 
-/// `"" + float` do Java para meios inteiros (`10.0`, `9.5`).
+/// Java's `"" + float` for half-integers (`10.0`, `9.5`).
 fn java_half(v: i32) -> String {
     format!("{:.1}", v as f32 / 2.0)
 }
 
 impl TabList {
-    /// `Minecraft.getSystemTime` (só diferenças e igualdades importam).
+    /// (`String.compareTo` compares UTF-16 units).
     fn now(&self) -> u64 {
         self.epoch.elapsed().as_millis() as u64 + 1
     }
@@ -267,9 +267,9 @@ fn draw_ping(ui: &mut UiBatch, cell: i32, x: i32, y: i32, ping: i32) {
     ui.gui(ICONS, (x + cell - 11) as f32, y as f32, 0.0, 176.0 + bars as f32 * 8.0, 10.0, 8.0);
 }
 
-/// Cabeça do tab em `ITEM_PX`: o `drawScaledCustomSizeModalRect` do rosto (8, 8) e, com o chapéu
-/// vestido, o da camada (40, 8), de cabeça para baixo para Dinnerbone/Grumm. Pixels com alfa até
-/// 0,1 somem (`GL_GREATER 0.1`); as camadas se juntam com a mistura 770/771.
+/// Tab head at `ITEM_PX`: the face's `drawScaledCustomSizeModalRect` (8, 8) and, with the hat
+/// worn, the layer's (40, 8), upside down for Dinnerbone/Grumm. Pixels with alpha up to
+/// 0.1 vanish (`GL_GREATER 0.1`); the layers join with 770/771 blending.
 pub fn head_image(skin: &RgbaImage, hat: bool, flip: bool) -> RgbaImage {
     let k = (skin.width() / 64).max(1);
     let mut out = RgbaImage::new(ITEM_PX, ITEM_PX);
@@ -319,7 +319,7 @@ mod tests {
     #[test]
     fn cabeca_com_chapeu_e_invertida() {
         let mut skin = RgbaImage::new(64, 64);
-        // Rosto: linha 8 vermelha, linha 15 azul; chapéu cobre só o pixel (40, 8).
+        // Face: row 8 red, row 15 blue; the hat covers only the pixel (40, 8).
         for x in 8..16 {
             skin.put_pixel(x, 8, image::Rgba([255, 0, 0, 255]));
             skin.put_pixel(x, 15, image::Rgba([0, 0, 255, 255]));

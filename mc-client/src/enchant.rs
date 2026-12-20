@@ -1,10 +1,10 @@
-//! Partes do `GuiEnchantment` que não são desenho: `java.util.Random`, `EnchantmentNameParts` (nomes em
-//! runas), animação do livro (`updateScreen`) e o nome traduzido do encantamento da dica.
+//! Parts of `GuiEnchantment` that are not drawing: `java.util.Random`, `EnchantmentNameParts` (names in
+//! runes), book animation (`updateScreen`) and the translated enchantment name for the tooltip.
 
 use crate::gen_containers::ENCHANT_NAME_PARTS;
 use crate::gen_container_items::ENCHANTS;
 
-/// `java.util.Random` (LCG de 48 bits), igual ao do jogo.
+/// `java.util.Random` (48-bit LCG), same as the game's.
 #[derive(Clone, Debug)]
 pub struct JavaRandom {
     seed: i64,
@@ -41,7 +41,7 @@ impl JavaRandom {
     }
 }
 
-/// `EnchantmentNameParts.generateNewRandomName` com o gerador já semeado.
+/// `EnchantmentNameParts.generateNewRandomName` with the generator already seeded.
 pub fn random_name(rng: &mut JavaRandom) -> String {
     let n = rng.next_int(2) + 3;
     let mut out = String::new();
@@ -54,7 +54,7 @@ pub fn random_name(rng: &mut JavaRandom) -> String {
     out
 }
 
-/// Os três nomes mostrados para a semente `xp_seed` (`reseedRandomGenerator` + 3x `generateNewRandomName`).
+/// The three names shown for the seed `xp_seed` (`reseedRandomGenerator` + 3x `generateNewRandomName`).
 pub fn names_for_seed(xp_seed: i32) -> [String; 3] {
     let mut rng = JavaRandom::new(xp_seed as i64);
     [random_name(&mut rng), random_name(&mut rng), random_name(&mut rng)]
@@ -66,8 +66,8 @@ pub fn translated_name(id: u8, level: i32) -> Option<String> {
     Some(format!("{} {}", crate::lang::tr(key), crate::lang::tr(&format!("enchantment.level.{level}"))))
 }
 
-/// `ModelBook.render(null, tempo, páginaDireita, páginaEsquerda, abertura, 0, 1/16)` com o
-/// `setRotationAngles` (capas, páginas e as duas folhas virando).
+/// `ModelBook.render(null, time, rightPage, leftPage, opening, 0, 1/16)` with
+/// `setRotationAngles` (covers, pages and the two turning leaves).
 pub fn emit_book(sink: &mut crate::models::Sink, m: &glam::Mat4, time: f32, right: f32, left: f32, open: f32) {
     use crate::mth::sin;
     let mut rig = crate::mob_rig::Rig::new(&crate::gen_mob_models::BOOK);
@@ -85,7 +85,7 @@ pub fn emit_book(sink: &mut crate::models::Sink, m: &glam::Mat4, time: f32, righ
     rig.emit(sink, m, &[cr, cl, spine, pr, pl, fr, fl]);
 }
 
-/// Estado animado do livro (`field_147073_u` ... `field_147076_A`) e seu `updateScreen`.
+/// Animated book state (`field_147073_u` ... `field_147076_A`) and its `updateScreen`.
 #[derive(Clone, Debug)]
 pub struct BookAnim {
     pub tick_count: i32,
@@ -143,7 +143,7 @@ mod tests {
 
     #[test]
     fn java_random_matches_known_sequence() {
-        // new Random(42): nextInt(10) -> 0, 3, 8 e nextInt(100) -> 30, 63, 48 (valores conhecidos do JDK).
+        // new Random(42): nextInt(10) -> 0, 3, 8 and nextInt(100) -> 30, 63, 48 (known JDK values).
         let mut r = JavaRandom::new(42);
         assert_eq!((r.next_int(100), r.next_int(100), r.next_int(100)), (30, 63, 48));
         let mut r = JavaRandom::new(42);

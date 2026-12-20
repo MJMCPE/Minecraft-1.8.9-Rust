@@ -1,6 +1,6 @@
-//! Estado das telas de container: inventário do jogador, janelas do servidor (S2D), cliques e teclas
-//! (porte de `GuiContainer`, `Container.slotClick` em `containers.rs`). O desenho de cada tela está em
-//! `gui_container.rs`; as telas sem slots (placa, livro, morte, cama) em `gui_special.rs`.
+//! State of the container screens: player inventory, server windows (S2D), clicks and keys
+//! (port of `GuiContainer`, `Container.slotClick` in `containers.rs`). The drawing of each screen is in
+//! `gui_container.rs`; the screens without slots (sign, book, death, bed) in `gui_special.rs`.
 
 use mc_protocol::nbt::{Nbt, Slot};
 use mc_protocol::serverbound;
@@ -13,16 +13,16 @@ use crate::containers::{self, Container, Env, Trade, WinKind};
 pub struct Window {
     pub id: u8,
     pub title: String,
-    /// Slots do container (sem contar os 36 do jogador).
+    /// Container slots (not counting the player's 36).
     pub size: usize,
-    /// Container + 36 do jogador (27 + 9 da hotbar).
+    /// Container + the player's 36 (27 + 9 hotbar).
     pub slots: Vec<Option<Slot>>,
     pub c: Container,
-    /// Entidade do cavalo (`EntityHorse`).
+    /// Horse entity (`EntityHorse`).
     pub entity: i32,
 }
 
-/// Estado do mouse de `GuiContainer` (arrastar para dividir, duplo clique, shift).
+/// `GuiContainer` mouse state (drag to split, double click, shift).
 #[derive(Default)]
 pub struct MouseState {
     pub ignore_mouse_up: bool,
@@ -38,7 +38,7 @@ pub struct MouseState {
     pub shift_clicked: Option<Slot>,
 }
 
-/// Tecla pressionada, como o `Keyboard` do LWJGL entrega.
+/// Pressed key, as LWJGL's `Keyboard` delivers it.
 pub struct KeyEvent<'a> {
     pub code: KeyCode,
     pub text: Option<&'a str>,
@@ -48,42 +48,42 @@ pub struct KeyEvent<'a> {
 }
 
 pub struct Inventory {
-    /// Janela 0: 0 resultado, 1-4 grade, 5-8 armadura, 9-35 inventário, 36-44 hotbar.
+    /// Window 0: 0 result, 1-4 grid, 5-8 armor, 9-35 inventory, 36-44 hotbar.
     pub player: Vec<Option<Slot>>,
-    /// Container da janela 0 (layout, `slotClick`).
+    /// Window 0 container (layout, `slotClick`).
     pub pc: Container,
     pub open: Option<Window>,
-    /// Tela do inventário do jogador (tecla E).
+    /// Player inventory screen (E key).
     pub own_screen: bool,
     pub cursor: Option<Slot>,
     pub mouse: (f32, f32),
-    /// Modo de jogo e nível de xp (setados pelo jogo).
+    /// Game mode and xp level (set by the game).
     pub env: Env,
     pub ms: MouseState,
-    /// Pacotes a enviar (o jogo esvazia com `take_packets`).
+    /// Packets to send (the game drains them with `take_packets`).
     pub out: Vec<Vec<u8>>,
-    /// A própria tela pediu para fechar (Esc, Concluído...): o jogo devolve o mouse ao mundo.
+    /// The screen itself asked to close (Esc, Done...): the game returns the mouse to the world.
     pub closed: bool,
     pub ui: crate::gui_container::UiState,
     pub special: Option<crate::gui_special::Special>,
-    /// Placa que acabou de ser editada (posição e linhas): o jogo aplica o texto na tile entity.
+    /// Sign that was just edited (position and lines): the game applies the text to the tile entity.
     pub sign_done: Option<((i32, i32, i32), [String; 4])>,
-    /// Sons de interface (cliques de botão) que o jogo toca.
+    /// Interface sounds (button clicks) the game plays.
     pub sounds: Vec<&'static str>,
-    /// Teclas de hotbar e de largar, como as opções (`key.hotbar.N`, `key.drop`).
+    /// Hotbar and drop keys, as in the options (`key.hotbar.N`, `key.drop`).
     pub binds: Binds,
-    /// Efeitos do jogador local (`InventoryEffectRenderer`), copiados do HUD a cada quadro.
+    /// Local player's effects (`InventoryEffectRenderer`), copied from the HUD every frame.
     pub effects: crate::potion::Effects,
 }
 
-/// Teclas configuráveis usadas pelas telas de container.
+/// Configurable keys used by the container screens.
 #[derive(Clone)]
 pub struct Binds {
-    /// Códigos LWJGL das opções (`key.hotbar.N`, `key.drop`, `key.inventory`).
+    /// LWJGL codes of the options (`key.hotbar.N`, `key.drop`, `key.inventory`).
     pub hotbar: [i32; 9],
     pub drop: i32,
     pub inventory: i32,
-    /// `key.chat`: no criativo sem busca, abre a aba de busca.
+    /// `key.chat`: in creative without a search, opens the search tab.
     pub chat: i32,
 }
 
@@ -116,7 +116,7 @@ impl Default for Inventory {
     }
 }
 
-/// Chave do ícone: id, dano que importa e variação (cor do couro, encantado).
+/// Icon key: id, relevant damage and variation (leather color, enchanted).
 pub type IconKey = (i16, i16, u32);
 
 pub fn icon_key(s: &Slot) -> IconKey {
@@ -139,7 +139,7 @@ pub fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
-/// Tamanho da janela do `GuiContainer` (xSize, ySize) de cada tela.
+/// `GuiContainer` window size (xSize, ySize) of each screen.
 pub fn gui_size(kind: WinKind, slots: usize) -> (i32, i32) {
     match kind {
         WinKind::Chest { .. } => (176, 222 - 108 + (slots.saturating_sub(36) / 9).clamp(1, 6) as i32 * 18),
@@ -150,7 +150,7 @@ pub fn gui_size(kind: WinKind, slots: usize) -> (i32, i32) {
     }
 }
 
-/// Tipo de janela de S2D (`NetHandlerPlayClient.handleOpenWindow` + `EntityPlayerSP.displayGUI*`).
+/// S2D window type (`NetHandlerPlayClient.handleOpenWindow` + `EntityPlayerSP.displayGUI*`).
 pub fn kind_for(kind: &str, size: usize, horse_chested: bool) -> WinKind {
     match kind {
         "minecraft:villager" => WinKind::Merchant,
@@ -176,7 +176,7 @@ impl Inventory {
         self.player.get(36 + i as usize)?.as_ref()
     }
 
-    /// `S2D`: abre a janela `id` do tipo `kind`. `size` = quantidade de slots do container (sem o jogador).
+    /// `S2D`: opens window `id` of type `kind`. `size` = number of container slots (without the player).
     pub fn open_window(&mut self, id: u8, kind: &str, title: String, size: usize, entity: i32) {
         self.own_screen = false;
         crate::gui_special::on_close(self);
@@ -198,7 +198,7 @@ impl Inventory {
         crate::gui_container::on_open(self);
     }
 
-    /// Abre o inventário do jogador (tecla E).
+    /// Opens the player inventory (E key).
     pub fn open_own(&mut self) {
         self.own_screen = true;
         crate::gui_special::on_close(self);
@@ -207,7 +207,7 @@ impl Inventory {
         crate::gui_container::on_open(self);
     }
 
-    /// Fecha a tela atual (o servidor também pode mandar fechar). Devolve o pacote para enviar.
+    /// Closes the current screen (the server can also send a close). Returns the packet to send.
     pub fn close(&mut self) -> Option<Vec<u8>> {
         self.cursor = None;
         crate::gui_special::on_close(self);
@@ -222,7 +222,7 @@ impl Inventory {
         None
     }
 
-    /// Fechou por ordem do servidor (S2E) ou por morte: sem pacote de volta.
+    /// Closed by server order (S2E) or by death: no packet back.
     pub fn close_silently(&mut self) {
         self.open = None;
         self.own_screen = false;
@@ -230,7 +230,7 @@ impl Inventory {
         self.cursor = None;
     }
 
-    /// Os 36 slots do jogador dentro de uma janela voltam para o inventário principal.
+    /// The player's 36 slots inside a window go back to the main inventory.
     fn copy_back(&mut self, w: &Window) {
         let r = w.c.player_range();
         for (i, s) in w.slots[r].iter().enumerate() {
@@ -245,7 +245,7 @@ impl Inventory {
         }
     }
 
-    /// O slot `s` da janela 0 (9-44, inventário e hotbar) também na janela aberta, que divide o InventoryPlayer.
+    /// Slot `s` of window 0 (9-44, inventory and hotbar) also in the open window, which shares the InventoryPlayer.
     fn mirror_player_slot(&mut self, s: usize, item: Option<Slot>) {
         if let Some(w) = self.open.as_mut().filter(|_| (9..45).contains(&s)) {
             let idx = w.c.player_range().start + s - 9;
@@ -276,8 +276,8 @@ impl Inventory {
         if window == -1 && slot == -1 {
             self.cursor = item;
         } else if window == 0 {
-            // handleSetSlot: a hotbar (36-44) vai sempre para o inventoryContainer; o resto da janela 0 só sem outra
-            // janela aberta. O InventoryPlayer é o mesmo da janela aberta, então a parte do jogador nela muda junto.
+            // handleSetSlot: the hotbar (36-44) always goes to the inventoryContainer; the rest of window 0 only with no other
+            // window open. The InventoryPlayer is the same as the open window's, so the player part in it changes along.
             let s = slot.max(0) as usize;
             if (36..45).contains(&s) || self.open.is_none() {
                 if let Some(p) = self.player.get_mut(s) {
@@ -333,7 +333,7 @@ impl Inventory {
         }
     }
 
-    /// Container, itens, cursor e id da janela atual (empréstimos separados).
+    /// Container, items, cursor and current window id (separate borrows).
     pub fn parts(&mut self) -> (&mut Container, &mut Vec<Option<Slot>>, &mut Option<Slot>, u8) {
         match &mut self.open {
             Some(w) => (&mut w.c, &mut w.slots, &mut self.cursor, w.id),
@@ -349,7 +349,7 @@ impl Inventory {
         self.container().kind
     }
 
-    /// Itens visíveis (para gerar os ícones antes de desenhar).
+    /// Visible items (to generate the icons before drawing).
     pub fn visible_items(&self) -> Vec<IconKey> {
         let mut v: Vec<IconKey> = self.slots().iter().flatten().map(icon_key).collect();
         v.extend(self.cursor.iter().map(icon_key));
@@ -365,17 +365,17 @@ impl Inventory {
         std::mem::take(&mut self.closed)
     }
 
-    // ---------------------------------------------------------------- geometria
+    // ---------------------------------------------------------------- geometry
 
-    /// (guiLeft, guiTop, xSize, ySize) da tela para uma janela de `w` x `h` pixels de GUI.
+    /// (guiLeft, guiTop, xSize, ySize) of the screen for a window of `w` x `h` GUI pixels.
     pub fn frame(&self, w: f32, h: f32) -> (i32, i32, i32, i32) {
         let (xs, ys) = gui_size(self.kind(), self.container().len());
         // Always centered, even with effects; the effects panel stays on the left of the screen.
         ((w as i32 - xs) / 2, ((h as i32) - ys) / 2, xs, ys)
     }
 
-    /// `GuiInventory` e `GuiContainerCreative` são `InventoryEffectRenderer`: com efeitos o painel aparece à
-    /// esquerda (a tela fica no centro, sem o deslocamento do vanilla).
+    /// `GuiInventory` and `GuiContainerCreative` are `InventoryEffectRenderer`: with effects the panel appears on
+    /// the left (the screen stays centered, without vanilla's offset).
     pub fn effect_screen(&self) -> bool {
         self.own_screen && self.open.is_none() && self.special.is_none()
     }
@@ -427,7 +427,7 @@ impl Inventory {
         self.sync_open();
     }
 
-    /// `GuiContainer.mouseClicked`. `button`: 0 esquerdo, 1 direito, 2 meio.
+    /// `GuiContainer.mouseClicked`. `button`: 0 left, 1 right, 2 middle.
     pub fn click(&mut self, ui: &mut UiBatch, button: u8, shift: bool, w: f32, h: f32) {
         if self.special.is_some() {
             crate::gui_special::click(self, ui, button, shift, w, h);
@@ -484,7 +484,7 @@ impl Inventory {
         self.ms.last_click_button = button;
     }
 
-    /// `GuiContainer.mouseClickMove` (arrastar para dividir o cursor entre slots).
+    /// `GuiContainer.mouseClickMove` (drag to split the cursor among slots).
     pub fn moved(&mut self, w: f32, h: f32) {
         if self.special.is_some() {
             return;
@@ -607,9 +607,9 @@ impl Inventory {
         self.ms.drag_splitting = false;
     }
 
-    // ---------------------------------------------------------------- teclado
+    // ---------------------------------------------------------------- keyboard
 
-    /// `GuiContainer.keyTyped`. Devolve true se a tecla foi usada (o jogo não deve repassá-la).
+    /// `GuiContainer.keyTyped`. Returns true if the key was used (the game must not pass it on).
     pub fn key(&mut self, ui: &mut UiBatch, ev: &KeyEvent, w: f32, h: f32) -> bool {
         if self.special.is_some() {
             return crate::gui_special::key(self, ui, ev);
@@ -620,8 +620,8 @@ impl Inventory {
         if crate::gui_container::key_widgets(self, ui, ev) {
             return true;
         }
-        // Keyboard.enableRepeatEvents só nas telas de texto (chat, placa, livro, criativo, bigorna): o resto das
-        // telas de container não recebe a repetição do sistema.
+        // Keyboard.enableRepeatEvents only on text screens (chat, sign, book, creative, anvil): the rest of the
+        // container screens do not receive the system's repeat.
         if ev.repeat {
             return true;
         }
@@ -649,7 +649,7 @@ impl Inventory {
         true
     }
 
-    /// Roda do mouse (rolagem do criativo).
+    /// Mouse wheel (creative scrolling).
     pub fn wheel(&mut self, up: bool) {
         crate::gui_container::wheel(self, up);
     }
@@ -659,12 +659,12 @@ fn drag_button(event: i32, limit: i32) -> i32 {
     (event & 3) | ((limit & 3) << 2)
 }
 
-/// `slot.inventory == other.inventory`: mesma metade da janela (container x jogador).
+/// `slot.inventory == other.inventory`: the same half of the window (container x player).
 fn same_inventory(c: &Container, a: usize, b: usize) -> bool {
     c.defs[a].player_inv == c.defs[b].player_inv
 }
 
-/// `Container.canAddItemToSlot` para um slot existente.
+/// `Container.canAddItemToSlot` for an existing slot.
 pub fn can_add(slots: &[Option<Slot>], i: usize, s: &Slot, ignore_size: bool) -> bool {
     match slots[i].as_ref() {
         None => true,
@@ -672,7 +672,7 @@ pub fn can_add(slots: &[Option<Slot>], i: usize, s: &Slot, ignore_size: bool) ->
     }
 }
 
-/// Tamanho que o slot `i` terminaria tendo ao dividir o cursor `c` (como em `drawSlot`/`updateDragSplitting`).
+/// Size slot `i` would end up with when splitting cursor `c` (as in `drawSlot`/`updateDragSplitting`).
 pub fn drag_stack_size(cont: &Container, i: usize, c: &Slot, mode: i32, existing: i32, n_slots: usize) -> i32 {
     let mut n = c.count as i32;
     match mode {

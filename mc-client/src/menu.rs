@@ -1,11 +1,11 @@
-//! Telas fora do jogo e de opções, portadas das classes `Gui*` da 1.8.9:
+//! Screens outside the game and options, ported from the 1.8.9 `Gui*` classes:
 //! `GuiMainMenu`, `GuiMultiplayer` (+ `ServerSelectionList`, `ServerListEntryNormal`,
 //! `ServerListEntryLanScan`), `GuiScreenAddServer`, `GuiScreenServerList`, `GuiYesNo`,
 //! `GuiConnecting`, `GuiDisconnected`, `GuiIngameMenu`, `GuiOptions`, `GuiVideoSettings`,
 //! `GuiControls` (+ `GuiKeyBindingList`), `GuiScreenOptionsSounds`, `ScreenChatOptions`,
 //! `GuiCustomizeSkin`, `GuiLanguage` e `GuiGameOver`.
 //!
-//! Coordenadas, ids de botão e chaves de tradução são as do Java; os textos vêm do `.lang`.
+//! Coordinates, button ids and translation keys are Java's; the texts come from the `.lang`.
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -27,18 +27,18 @@ pub enum Screen {
     None,
     MainMenu,
     ServerList,
-    /// `GuiScreenAddServer`; `Some(i)` edita o servidor `i`.
+    /// `GuiScreenAddServer`; `Some(i)` edits server `i`.
     AddServer(Option<usize>),
-    /// `GuiScreenServerList` (conexão direta).
+    /// `GuiScreenServerList` (direct connection).
     DirectConnect,
-    /// `GuiYesNo` de excluir o servidor `i`.
+    /// `GuiYesNo` for deleting server `i`.
     ConfirmDelete(usize),
     Connecting(String),
-    /// `GuiDownloadTerrain`: do S01 (ou S07 de outra dimensão) até o primeiro S08.
+    /// `GuiDownloadTerrain`: from S01 (or S07 of another dimension) to the first S08.
     DownloadTerrain,
-    /// Conta: login Microsoft ou um nick offline (sem launcher, o jogo pede na primeira vez).
+    /// Account: Microsoft login or an offline nick (without a launcher, the game asks the first time).
     Login,
-    /// Chave do título (`connect.failed`/`disconnect.lost`) e o motivo.
+    /// Title key (`connect.failed`/`disconnect.lost`) and the reason.
     Disconnected(String, String),
     Pause,
     Options,
@@ -50,17 +50,17 @@ pub enum Screen {
     Language,
     /// `GuiScreenResourcePacks`.
     ResourcePacks,
-    /// `GuiYesNo` de pacote incompatível: id da entrada e se é mais novo que o jogo.
+    /// Incompatible pack `GuiYesNo`: entry id and whether it is newer than the game.
     PackConfirm(String, bool),
-    /// `GuiYesNo` do pacote do servidor: URL e hash do S48.
+    /// Server pack `GuiYesNo`: URL and hash from S48.
     ServerPack(String, String),
-    /// `GuiConfirmOpenLink` (clique em link do chat): a URL.
+    /// `GuiConfirmOpenLink` (click on a chat link): the URL.
     LinkConfirm(String),
-    /// `GuiScreenWorking` (baixando o pacote do servidor): título, mensagem e progresso em `Menu.working`.
+    /// `GuiScreenWorking` (downloading the server pack): title, message and progress in `Menu.working`.
     Working,
     /// `GuiGameOver`.
     GameOver,
-    /// `GuiYesNo` do botão "Tela inicial" da tela de morte.
+    /// `GuiYesNo` of the death screen's "Title Screen" button.
     GameOverConfirm,
 }
 
@@ -69,17 +69,17 @@ pub enum Action {
     Resume,
     Disconnect,
     Quit,
-    /// Terminou a tela de pacotes com mudanças: recarregar os recursos.
+    /// Finished the packs screen with changes: reload the resources.
     ReloadResources,
-    /// Resposta do `GuiYesNo` do pacote do servidor.
+    /// Answer of the server pack `GuiYesNo`.
     ServerPackAnswer(String, String, bool),
-    /// Resposta do `GuiConfirmOpenLink`: URL, abrir e copiar (o chat reabre em seguida).
+    /// Answer of `GuiConfirmOpenLink`: URL, open and copy (the chat reopens right after).
     LinkAnswer(String, bool, bool),
     /// `EntityPlayerSP.respawnPlayer`: C16 PERFORM_RESPAWN.
     Respawn,
-    /// Sair do servidor para o menu principal (tela de morte).
+    /// Leave the server to the main menu (death screen).
     ToTitle,
-    /// Tela de conta: login Microsoft pelo código de dispositivo, ou jogar offline com o nick.
+    /// Account screen: Microsoft login through the device code, or play offline with the nick.
     LoginMicrosoft,
     LoginOffline(String),
 }
@@ -88,24 +88,24 @@ pub struct Status {
     pub motd: String,
     pub players: (i64, i64),
     pub ping_ms: u64,
-    /// Ícone em base64 (sem o prefixo `data:`).
+    /// Icon in base64 (without the `data:` prefix).
     pub favicon: Option<String>,
     pub protocol: i64,
     pub version: String,
-    /// Nomes da amostra de jogadores (tooltip).
+    /// Names of the player sample (tooltip).
     pub sample: Vec<String>,
 }
 
 pub struct ServerEntry {
     pub name: String,
     pub ip: String,
-    /// Ícone em base64 como no servers.dat.
+    /// Icon in base64 as in servers.dat.
     pub icon_b64: Option<String>,
-    /// PNG 64x64 ainda não gravado no atlas.
+    /// 64x64 PNG not yet written to the atlas.
     pub icon_png: Option<Vec<u8>>,
-    /// Vaga no atlas da GUI quando já foi gravado.
+    /// Slot in the GUI atlas once it has been written.
     pub icon_slot: Option<u32>,
-    /// `ServerData.ServerResourceMode`: 0 ligado, 1 desligado, 2 perguntar.
+    /// `ServerData.ServerResourceMode`: 0 on, 1 off, 2 ask.
     pub resource_mode: u8,
     pub status: Option<Result<Status, String>>,
     last_click: Option<Instant>,
@@ -117,7 +117,7 @@ impl ServerEntry {
     }
 }
 
-/// Uma linha do `GuiKeyBindingList`.
+/// A row of `GuiKeyBindingList`.
 enum KeyRow {
     Category(String),
     Key(usize),
@@ -125,37 +125,37 @@ enum KeyRow {
 
 pub struct Menu {
     pub screen: Screen,
-    /// Telas-mãe (o `parentScreen` do Java).
+    /// Parent screens (Java's `parentScreen`).
     stack: Vec<Screen>,
     pub settings: Settings,
     pub servers: Vec<ServerEntry>,
     servers_path: PathBuf,
     pub mouse: (f32, f32),
-    /// Há um mundo carregado (`mc.theWorld != null`).
+    /// A world is loaded (`mc.theWorld != null`).
     pub in_game: bool,
     pub splash: String,
-    /// Aviso discreto (download incompleto). Não bloqueia o jogo.
+    /// Discreet warning (incomplete download). Does not block the game.
     pub notice: String,
-    /// Sons de interface a tocar (o jogo esvazia).
+    /// Interface sounds to play (the game drains them).
     pub sounds: Vec<&'static str>,
-    /// O idioma mudou (o jogo recarrega os nomes).
+    /// The language changed (the game reloads the names).
     pub language_changed: bool,
-    /// Estado da tela de pacotes de recursos, enquanto aberta.
+    /// State of the resource packs screen, while open.
     pub packs: Option<PackScreen>,
-    /// `GuiScreenWorking`: (título, mensagem, progresso %).
+    /// `GuiScreenWorking`: (title, message, progress %).
     pub working: (String, String, i32),
-    /// Jogador local morto (`thePlayer.getHealth() <= 0`): `displayGuiScreen(null)` vira `GuiGameOver`.
+    /// Local player dead (`thePlayer.getHealth() <= 0`): `displayGuiScreen(null)` becomes `GuiGameOver`.
     pub dead: bool,
-    /// `WorldInfo.isHardcoreModeEnabled` e `EntityPlayer.getScore`, para a tela de morte.
+    /// `WorldInfo.isHardcoreModeEnabled` and `EntityPlayer.getScore`, for the death screen.
     pub hardcore: bool,
     pub score: i32,
-    /// Ticks desde que a tela atual abriu (`enableButtonsTimer`, `ticksUntilEnable`).
+    /// Ticks since the current screen opened (`enableButtonsTimer`, `ticksUntilEnable`).
     screen_ticks: i32,
     w: i32,
     h: i32,
     inited: Option<(Screen, i32, i32)>,
     buttons: Vec<Button>,
-    /// Botões dentro da lista (linhas do vídeo; trocar/reiniciar dos controles).
+    /// Buttons inside the list (video rows; change/reset of the controls).
     rows: Vec<Button>,
     list: SlotList,
     fields: Vec<TextField>,
@@ -163,13 +163,13 @@ pub struct Menu {
     hovering: Option<String>,
     key_rows: Vec<KeyRow>,
     max_label: i32,
-    /// Tecla esperando o novo valor (`GuiControls.buttonId`).
+    /// Key waiting for the new value (`GuiControls.buttonId`).
     binding: Option<usize>,
     langs: Vec<(String, String)>,
     mouse_down: bool,
     ping_tx: mpsc::Sender<(usize, String, Result<Status, String>)>,
     ping_rx: mpsc::Receiver<(usize, String, Result<Status, String>)>,
-    /// Conta em uso (nick) e as linhas de aviso da tela de conta (o código do login Microsoft, erros).
+    /// Account in use (nick) and the account screen's warning lines (the Microsoft login code, errors).
     pub account: String,
     pub login_status: Vec<String>,
 }
@@ -203,7 +203,7 @@ fn b64(s: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// Lê o `servers.dat` (NBT sem compressão).
+/// Reads `servers.dat` (uncompressed NBT).
 pub fn load_servers(path: &Path) -> Vec<ServerEntry> {
     let Ok(bytes) = std::fs::read(path) else { return Vec::new() };
     let Ok(Some(root)) = read_root(&mut Reader::new(&bytes)) else { return Vec::new() };
@@ -225,7 +225,7 @@ pub fn load_servers(path: &Path) -> Vec<ServerEntry> {
         .collect()
 }
 
-/// `ServerList.saveServerList`: compound raiz com a lista `servers`.
+/// `ServerList.saveServerList`: root compound with the `servers` list.
 pub fn servers_nbt(servers: &[ServerEntry]) -> Vec<u8> {
     fn put_str(out: &mut Vec<u8>, s: &str) {
         out.extend_from_slice(&(s.len() as u16).to_be_bytes());
@@ -274,13 +274,13 @@ fn parse_status(json: &str, ping_ms: u64) -> Status {
     Status { motd, players, ping_ms, favicon, protocol, version, sample }
 }
 
-/// Frase do menu principal: uma linha aleatória do `texts/splashes.txt` (`GuiMainMenu`).
+/// Main menu phrase: a random line from `texts/splashes.txt` (`GuiMainMenu`).
 pub fn pick_splash(text: &str) -> String {
     let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     if lines.is_empty() {
         return "missingno".into();
     }
-    // O Java sorteia de novo enquanto cai na frase de hash 125780783 ("This message will never appear...").
+    // Java rolls again while it lands on the phrase with hash 125780783 ("This message will never appear...").
     loop {
         let l = lines[rand::random::<usize>() % lines.len()];
         if java_hash(l) != 125_780_783 || lines.len() == 1 {
@@ -293,7 +293,7 @@ fn java_hash(s: &str) -> i32 {
     s.encode_utf16().fold(0i32, |h, c| h.wrapping_mul(31).wrapping_add(c as i32))
 }
 
-/// Ordem das teclas no `GuiKeyBindingList` (`KeyBinding.compareTo` pelos textos traduzidos).
+/// Order of the keys in `GuiKeyBindingList` (`KeyBinding.compareTo` by the translated texts).
 fn key_order(s: &Settings) -> Vec<usize> {
     let mut idx: Vec<usize> = (0..s.keys.len()).collect();
     idx.sort_by(|&a, &b| {
@@ -351,7 +351,7 @@ impl Menu {
         m
     }
 
-    /// Grava a lista de servidores.
+    /// Saves the server list.
     pub fn save_servers(&self) {
         if let Some(dir) = self.servers_path.parent() {
             let _ = std::fs::create_dir_all(dir);
@@ -361,7 +361,7 @@ impl Menu {
         }
     }
 
-    /// Pinga todos os servidores em segundo plano.
+    /// Pings all the servers in the background.
     pub fn refresh(&mut self) {
         for (i, s) in self.servers.iter_mut().enumerate() {
             s.status = None;
@@ -382,7 +382,7 @@ impl Menu {
         }
     }
 
-    /// Respostas de ping; devolve ícones novos para gravar no atlas (índice, png).
+    /// Ping replies; returns new icons to write to the atlas (index, png).
     pub fn poll(&mut self) -> Vec<(usize, Vec<u8>)> {
         let mut icons = Vec::new();
         let mut save = false;
@@ -392,7 +392,7 @@ impl Menu {
                 continue;
             }
             if let Ok(st) = &res {
-                // ServerListEntryNormal: ícone novo vai para o servers.dat.
+                // ServerListEntryNormal: a new icon goes to servers.dat.
                 if st.favicon.is_some() && st.favicon != s.icon_b64 {
                     s.icon_b64 = st.favicon.clone();
                     if let Some(png) = st.favicon.as_deref().and_then(b64) {
@@ -413,14 +413,14 @@ impl Menu {
         self.sounds.push("gui.button.press");
     }
 
-    /// `mc.displayGuiScreen(child)` guardando a tela atual como mãe.
+    /// `mc.displayGuiScreen(child)` keeping the current screen as parent.
     pub fn open(&mut self, s: Screen) {
         let cur = std::mem::replace(&mut self.screen, s);
         self.stack.push(cur);
         self.inited = None;
     }
 
-    /// Recarga de recursos: o atlas da GUI foi refeito, então favicons e ícones de pacote voltam à fila.
+    /// Resource reload: the GUI atlas was rebuilt, so favicons and pack icons go back to the queue.
     pub fn reset_icons(&mut self) {
         for s in &mut self.servers {
             s.icon_slot = None;
@@ -431,7 +431,7 @@ impl Menu {
         }
     }
 
-    /// `GuiButton 105`: abre a tela de pacotes com o que há na pasta e o que está escolhido.
+    /// `GuiButton 105`: opens the packs screen with what is in the folder and what is chosen.
     pub fn open_packs(&mut self) {
         let mut jar = crate::res::jar();
         let default_icon = jar.as_mut().and_then(|j| j.default_icon());
@@ -443,7 +443,7 @@ impl Menu {
         self.open(Screen::ResourcePacks);
     }
 
-    /// Volta para a tela-mãe.
+    /// Goes back to the parent screen.
     fn back(&mut self) {
         self.screen = self.stack.pop().unwrap_or(if self.in_game { Screen::None } else { Screen::MainMenu });
         self.inited = None;
@@ -452,7 +452,7 @@ impl Menu {
         }
     }
 
-    /// Troca a tela sem mãe (o jogo usa ao conectar, cair ou sair).
+    /// Switches the screen without a parent (the game uses it on connect, drop or leave).
     pub fn show(&mut self, s: Screen) {
         self.stack.clear();
         match &s {
@@ -468,8 +468,8 @@ impl Menu {
         self.screen_ticks = 0;
     }
 
-    /// `updateScreen` das telas que contam ticks: os botões da tela de morte e do `GuiYesNo` dela
-    /// só ligam depois de 20 ticks (`enableButtonsTimer == 20`, `setButtonDelay(20)`).
+    /// `updateScreen` of the screens that count ticks: the death screen's buttons and its `GuiYesNo`
+    /// only turn on after 20 ticks (`enableButtonsTimer == 20`, `setButtonDelay(20)`).
     pub fn tick(&mut self) {
         self.screen_ticks += 1;
         if matches!(self.screen, Screen::GameOver | Screen::GameOverConfirm) && self.screen_ticks == 20 {
@@ -479,11 +479,11 @@ impl Menu {
         }
     }
 
-    /// `displayGuiScreen(null)`: volta ao jogo ou, sem mundo, ao menu principal.
+    /// `displayGuiScreen(null)`: back to the game or, without a world, to the main menu.
     fn close(&mut self) -> Option<Action> {
         self.settings.save();
         if self.in_game && self.dead {
-            // Minecraft.displayGuiScreen: null com o jogador morto abre o GuiGameOver.
+            // Minecraft.displayGuiScreen: null with the player dead opens the GuiGameOver.
             self.show(Screen::GameOver);
             return None;
         }
@@ -514,11 +514,11 @@ impl Menu {
         match self.screen.clone() {
             Screen::None => {}
             Screen::MainMenu => {
-                // Sem mundo local: o botão fica desligado. O aviso está em `draw_main_menu`.
+                // Without a local world: the button stays disabled. The warning is in `draw_main_menu`.
                 let j = h / 4 + 48;
                 b.push(Button::new(1, w / 2 - 100, j, tr("menu.singleplayer")).disabled());
                 b.push(Button::new(2, w / 2 - 100, j + 24, tr("menu.multiplayer")));
-                // No lugar do Realms (desativado na 1.8.9 sem conta): a conta do jogador.
+                // In place of Realms (disabled in 1.8.9 without an account): the player's account.
                 b.push(Button::new(14, w / 2 - 100, j + 48, "Conta"));
                 b.push(Button::sized(0, w / 2 - 100, j + 72 + 12, 98, 20, tr("menu.options")));
                 b.push(Button::sized(4, w / 2 + 2, j + 72 + 12, 98, 20, tr("menu.quit")));
@@ -587,7 +587,7 @@ impl Menu {
                 self.fields = vec![f];
             }
             Screen::ConfirmDelete(_) => {
-                // GuiYesNo com GuiOptionButton (150 de largura).
+                // GuiYesNo with GuiOptionButton (150 wide).
                 b.push(Button::sized(0, w / 2 - 155, h / 6 + 96, 150, 20, tr("selectServer.deleteButton")));
                 b.push(Button::sized(1, w / 2 - 155 + 160, h / 6 + 96, 150, 20, tr("gui.cancel")));
             }
@@ -600,13 +600,13 @@ impl Menu {
                 b.push(Button::new(0, w / 2 - 100, h / 2 + th / 2 + 9, tr("gui.toMenu")));
             }
             Screen::Pause => {
-                // GuiIngameMenu (1.8.9 sem Forge), i = -16.
+                // GuiIngameMenu (1.8.9 without Forge), i = -16.
                 let i = -16;
                 b.push(Button::new(1, w / 2 - 100, h / 4 + 120 + i, tr("menu.disconnect")));
                 b.push(Button::new(4, w / 2 - 100, h / 4 + 24 + i, tr("menu.returnToGame")));
                 b.push(Button::sized(0, w / 2 - 100, h / 4 + 96 + i, 98, 20, tr("menu.options")));
                 b.push(Button::sized(7, w / 2 + 2, h / 4 + 96 + i, 98, 20, tr("menu.shareToLan")).disabled());
-                // Conquistas e estatísticas dependem de dados do servidor ainda não portados.
+                // Achievements and statistics depend on server data not yet ported.
                 b.push(Button::sized(5, w / 2 - 100, h / 4 + 48 + i, 98, 20, tr("gui.achievements")).disabled());
                 b.push(Button::sized(6, w / 2 + 2, h / 4 + 48 + i, 98, 20, tr("gui.stats")).disabled());
             }
@@ -636,7 +636,7 @@ impl Menu {
             }
             Screen::Video => {
                 b.push(Button::new(200, w / 2 - 100, h - 27, tr("gui.done")));
-                // GuiOptionsRowList: pares nas colunas w/2-155 e w/2+5.
+                // GuiOptionsRowList: pairs in columns w/2-155 and w/2+5.
                 const VIDEO: [Opt; 18] = [
                     Opt::Graphics,
                     Opt::RenderDistance,
@@ -683,7 +683,7 @@ impl Menu {
                     }
                     self.max_label = self.max_label.max(gui::width(ui, &tr(kb.desc)));
                     self.key_rows.push(KeyRow::Key(k));
-                    // Botões da linha: trocar (75) e reiniciar (50); x/y vêm no desenho.
+                    // Row buttons: change (75) and reset (50); x/y come at draw time.
                     self.rows.push(Button::sized(0, 0, 0, 75, 20, tr(kb.desc)));
                     self.rows.push(Button::sized(0, 0, 0, 50, 20, tr("controls.reset")));
                 }
@@ -737,7 +737,7 @@ impl Menu {
                 b.push(Button::new(200, w / 2 - 100, h / 6 + 24 * (n >> 1), tr("gui.done")));
             }
             Screen::ResourcePacks => {
-                // GuiScreenResourcePacks.initGui: abrir pasta (2) e concluído (1), GuiOptionButton de 150.
+                // GuiScreenResourcePacks.initGui: open folder (2) and done (1), 150 GuiOptionButton.
                 b.push(Button::sized(2, w / 2 - 154, h - 48, 150, 20, tr("resourcePack.openFolder")));
                 b.push(Button::sized(1, w / 2 + 4, h - 48, 150, 20, tr("gui.done")));
                 if let Some(p) = &mut self.packs {
@@ -745,12 +745,12 @@ impl Menu {
                 }
             }
             Screen::PackConfirm(..) => {
-                // GuiYesNo: botões gui.yes / gui.no.
+                // GuiYesNo: gui.yes / gui.no buttons.
                 b.push(Button::sized(0, w / 2 - 155, h / 6 + 96, 150, 20, tr("gui.yes")));
                 b.push(Button::sized(1, w / 2 - 155 + 160, h / 6 + 96, 150, 20, tr("gui.no")));
             }
             Screen::LinkConfirm(_) => {
-                // GuiConfirmOpenLink.initGui: sim (0), copiar (2) e não (1), 100x20.
+                // GuiConfirmOpenLink.initGui: yes (0), copy (2) and no (1), 100x20.
                 b.push(Button::sized(0, w / 2 - 50 - 105, h / 6 + 96, 100, 20, tr("gui.yes")));
                 b.push(Button::sized(2, w / 2 - 50, h / 6 + 96, 100, 20, tr("chat.copy")));
                 b.push(Button::sized(1, w / 2 - 50 + 105, h / 6 + 96, 100, 20, tr("gui.no")));
@@ -762,13 +762,13 @@ impl Menu {
             Screen::Working | Screen::DownloadTerrain => {}
             Screen::GameOver => {
                 if self.hardcore {
-                    // Sem servidor integrado: sempre "Sair do servidor".
+                    // Without an integrated server: always "Disconnect".
                     b.push(Button::new(1, w / 2 - 100, h / 4 + 96, tr("deathScreen.leaveServer")));
                 } else {
                     b.push(Button::new(0, w / 2 - 100, h / 4 + 72, tr("deathScreen.respawn")));
                     b.push(Button::new(1, w / 2 - 100, h / 4 + 96, tr("deathScreen.titleScreen")));
                 }
-                // initGui desliga todos; updateScreen religa no tick 20.
+                // initGui turns them all off; updateScreen turns them back on at tick 20.
                 for x in &mut b {
                     x.enabled = self.screen_ticks >= 20;
                 }
@@ -844,7 +844,7 @@ impl Menu {
                 for f in &self.fields {
                     f.draw(ui);
                 }
-                // Abaixo do último botão, sem passar da borda de baixo.
+                // Below the last button, without going past the bottom edge.
                 let lines = self.login_status.len() as i32;
                 let below = h / 4 + if self.stack.is_empty() { 122 } else { 154 };
                 let mut y = below.min(h - 12 * lines - 4);
@@ -879,7 +879,7 @@ impl Menu {
                 gui::default_background(ui, w, h, in_game);
                 centered(ui, &tr("connect.connecting"), w / 2, h / 2 - 50, 0xFFFFFF);
             }
-            // drawBackground(0): sempre a terra, mesmo com o mundo carregado.
+            // drawBackground(0): always dirt, even with the world loaded.
             Screen::DownloadTerrain => {
                 gui::default_background(ui, w, h, false);
                 centered(ui, &tr("multiplayer.downloadingTerrain"), w / 2, h / 2 - 50, 0xFFFFFF);
@@ -941,7 +941,7 @@ impl Menu {
                 centered(ui, &tr("options.skinCustomisation.title"), w / 2, 20, 0xFFFFFF);
             }
             Screen::ResourcePacks => {
-                // drawBackground(0): terra sempre, mesmo com mundo.
+                // drawBackground(0): always dirt, even with a world.
                 gui::tile(ui, 0, 0, w, h, 0, 0x404040, 255);
                 if let Some(p) = &mut self.packs {
                     p.draw(ui, mx, my, self.settings.touchscreen);
@@ -985,7 +985,7 @@ impl Menu {
                 centered(ui, &format!("{msg} {pct}%"), w / 2, 90, 0xFFFFFF);
             }
             Screen::GameOver => {
-                // GuiGameOver.drawScreen: degradê vermelho, título em escala 2, pontuação.
+                // GuiGameOver.drawScreen: red gradient, title at scale 2, score.
                 gui::gradient(ui, 0, 0, w, h, 0x6050_0000, 0xA080_3030);
                 let title = tr(if self.hardcore { "deathScreen.title.hardcore" } else { "deathScreen.title" });
                 ui.transform = Some([2.0, 0.0, 0.0, 2.0, 0.0, 0.0]);
@@ -997,7 +997,7 @@ impl Menu {
                 centered(ui, &format!("{}: §e{}", tr("deathScreen.score"), self.score), w / 2, 100, 0xFFFFFF);
             }
             Screen::GameOverConfirm => {
-                // GuiYesNo com a segunda linha vazia.
+                // GuiYesNo with an empty second line.
                 gui::default_background(ui, w, h, in_game);
                 centered(ui, &tr("deathScreen.quit.confirm"), w / 2, 70, 0xFFFFFF);
             }
@@ -1029,7 +1029,7 @@ impl Menu {
 
     fn draw_main_menu(&mut self, ui: &mut UiBatch) {
         let (w, h) = (self.w, self.h);
-        // Panorama: o Java gira um cubo de 6 faces com desfoque; aqui a face 0 cobrindo a tela.
+        // Panorama: Java rotates a 6-face cube with blur; here face 0 covers the screen.
         let side = w.max(h) as f32;
         ui.sprite(
             (w as f32 - side) / 2.0,
@@ -1048,7 +1048,7 @@ impl Menu {
         let k = 30;
         ui.gui(TITLE, j as f32, k as f32, 0.0, 0.0, 155.0, 44.0);
         ui.gui(TITLE, (j + 155) as f32, k as f32, 0.0, 45.0, 155.0, 44.0);
-        // Frase amarela girada -20° (pushMatrix/translate/rotate/scale).
+        // Yellow phrase rotated -20° (pushMatrix/translate/rotate/scale).
         let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
         let f = 1.8 - ((ms % 1000) as f32 / 1000.0 * std::f32::consts::PI * 2.0).sin().abs() * 0.1;
         let splash = self.splash.clone();
@@ -1084,7 +1084,7 @@ impl Menu {
                 self.list.draw_selection(ui, i, lw);
             }
             if i == count {
-                // Procurando jogos na rede local.
+                // Searching for games on the local network.
                 let ty = y + 32 / 2 - 9 / 2;
                 let t = tr("lanServer.scanning");
                 centered_plain(ui, &t, w / 2, ty, 0xFFFFFF);
@@ -1206,7 +1206,7 @@ impl Menu {
         self.list.draw_foreground(ui, n, self.w / 2 + 124 + 15);
     }
 
-    // ---------------------------------------------------------------- entrada
+    // ---------------------------------------------------------------- input
 
     pub fn mouse_move(&mut self, x: f32, y: f32) {
         self.mouse = (x, y);
@@ -1261,7 +1261,7 @@ impl Menu {
         for b in self.buttons.iter_mut().chain(self.rows.iter_mut()) {
             if b.dragging {
                 b.dragging = false;
-                // O slider de som toca o clique ao soltar; os de opção gravam na saída.
+                // The sound slider plays the click on release; the option ones save on exit.
                 sound |= matches!(b.kind, Kind::Sound(_));
                 save = true;
             }
@@ -1278,13 +1278,13 @@ impl Menu {
         }
     }
 
-    /// Botão do mouse (0 esquerdo, 1 direito, 2 meio).
-    /// A tela tem campo de texto (nick, endereço do servidor): no Android o teclado abre sozinho.
+    /// Mouse button (0 left, 1 right, 2 middle).
+    /// The screen has a text field (nick, server address): on Android the keyboard opens by itself.
     pub fn has_text_field(&self) -> bool {
         !self.fields.is_empty()
     }
 
-    /// Texto do campo em foco (ou do primeiro): no Android o teclado cobre a tela e o texto aparece no topo.
+    /// Text of the focused field (or the first): on Android the keyboard covers the screen and the text appears at the top.
     pub fn focused_text(&self) -> Option<&str> {
         self.fields.iter().find(|f| f.focused).or(self.fields.first()).map(|f| f.text.as_str())
     }
@@ -1294,7 +1294,7 @@ impl Menu {
         if button == 0 {
             self.mouse_down = true;
         }
-        // GuiControls.mouseClicked: esperando tecla, o clique vira o botão do mouse.
+        // GuiControls.mouseClicked: waiting for a key, the click becomes the mouse button.
         if self.screen == Screen::Controls {
             if let Some(k) = self.binding.take() {
                 self.settings.keys[k].code = -100 + button as i32;
@@ -1308,7 +1308,7 @@ impl Menu {
         for f in &mut self.fields {
             f.click(ui, mx, my);
         }
-        // GuiScreen.mouseClicked: o primeiro botão sob o mouse.
+        // GuiScreen.mouseClicked: the first button under the mouse.
         let hit = self.buttons.iter().position(|b| b.pressed(mx, my));
         if let Some(i) = hit {
             let kind = self.buttons[i].kind;
@@ -1327,7 +1327,7 @@ impl Menu {
         self.list_click(ui, mx, my)
     }
 
-    /// Cliques dentro das listas (`GuiListExtended.mouseClicked` + `GuiSlot.handleMouseInput`).
+    /// Clicks inside the lists (`GuiListExtended.mouseClicked` + `GuiSlot.handleMouseInput`).
     fn list_click(&mut self, ui: &mut UiBatch, mx: i32, my: i32) -> Option<Action> {
         match self.screen.clone() {
             Screen::Video => {
@@ -1447,7 +1447,7 @@ impl Menu {
         None
     }
 
-    /// `func_175391_a`/`func_175393_b`: troca de lugar e grava.
+    /// `func_175391_a`/`func_175393_b`: swap places and save.
     fn move_server(&mut self, from: usize, to: usize) {
         self.servers.swap(from, to);
         if self.list.selected == from as i32 {
@@ -1462,7 +1462,7 @@ impl Menu {
         Some(Action::Join(ip))
     }
 
-    /// `actionPerformed` de cada tela.
+    /// Each screen's `actionPerformed`.
     fn action(&mut self, ui: &mut UiBatch, id: i32, kind: Kind) -> Option<Action> {
         match self.screen.clone() {
             Screen::MainMenu => match id {
@@ -1579,7 +1579,7 @@ impl Menu {
                     let mut reload = false;
                     if let Some(p) = self.packs.take() {
                         if p.changed {
-                            // GuiScreenResourcePacks.actionPerformed(1): grava as listas no options.txt.
+                            // GuiScreenResourcePacks.actionPerformed(1): saves the lists to options.txt.
                             let chosen = p.chosen();
                             self.settings.resource_packs = chosen.iter().map(|e| e.name.clone()).collect();
                             self.settings.incompatible_resource_packs =
@@ -1620,7 +1620,7 @@ impl Menu {
             Screen::Working | Screen::DownloadTerrain => {}
             Screen::GameOver => match id {
                 0 => {
-                    // respawnPlayer + displayGuiScreen(null): ainda morto, a tela reabre até o S07.
+                    // respawnPlayer + displayGuiScreen(null): still dead, the screen reopens until S07.
                     self.show(Screen::GameOver);
                     return Some(Action::Respawn);
                 }
@@ -1724,9 +1724,9 @@ impl Menu {
         }
     }
 
-    /// Tecla com uma tela aberta (`keyTyped`).
+    /// Key with a screen open (`keyTyped`).
     pub fn key(&mut self, ui: &mut UiBatch, code: KeyCode, text: Option<&str>, ctrl: bool, shift: bool) -> Option<Action> {
-        // GuiControls esperando a tecla nova.
+        // GuiControls waiting for the new key.
         if self.screen == Screen::Controls {
             if let Some(k) = self.binding.take() {
                 let lw = settings::lwjgl_code(code);
@@ -1783,7 +1783,7 @@ impl Menu {
                 for f in &mut self.fields {
                     f.key(ui, code, text, ctrl, shift);
                 }
-                // Botão "Adicionar"/"Selecionar" só com endereço (e nome).
+                // "Add"/"Select" button only with an address (and name).
                 let ip_ok = self.fields.last().is_some_and(|f| !f.text.is_empty());
                 let name_ok = self.fields.len() < 2 || !self.fields[0].text.is_empty();
                 if let Some(b) = self.buttons.first_mut() {
@@ -1832,7 +1832,7 @@ impl Menu {
                     _ => None,
                 }
             }
-            // GuiMainMenu, GuiConnecting e GuiGameOver ignoram o Esc.
+            // GuiMainMenu, GuiConnecting and GuiGameOver ignore Esc.
             Screen::MainMenu | Screen::Connecting(_) | Screen::DownloadTerrain | Screen::None | Screen::ServerPack(..) | Screen::Working | Screen::GameOver => None,
             _ => {
                 if code == KeyCode::Escape {
@@ -1845,7 +1845,7 @@ impl Menu {
     }
 }
 
-/// `GuiScreenResourcePacks` botão 2: abre a pasta de pacotes no gerenciador de arquivos.
+/// `GuiScreenResourcePacks` button 2: opens the packs folder in the file manager.
 fn open_folder(dir: &Path) {
     let _ = std::fs::create_dir_all(dir);
     let opener = if cfg!(windows) {
@@ -1863,7 +1863,7 @@ fn open_folder(dir: &Path) {
         .spawn();
 }
 
-/// `drawString` sem sombra centralizado (entrada de LAN usa `drawString` comum).
+/// Centered `drawString` without shadow (the LAN entry uses plain `drawString`).
 fn centered_plain(ui: &mut UiBatch, s: &str, cx: i32, y: i32, color: u32) {
     let w = gui::width(ui, s);
     ui.text((cx - w / 2) as f32, y as f32, s, color, false);
@@ -1909,7 +1909,7 @@ mod tests {
         assert_eq!(back[1].ip, "1.2.3.4:25566");
         assert_eq!(back[1].resource_mode, 2);
         assert_eq!(back[2].resource_mode, 1);
-        // Gravar de novo dá os mesmos bytes.
+        // Writing again gives the same bytes.
         assert_eq!(std::fs::read(&p).unwrap(), servers_nbt(&back));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1953,7 +1953,7 @@ mod tests {
 
     #[test]
     fn button_layouts_match_java() {
-        // 1280x720 na escala automática 3 → 427x240.
+        // 1280x720 at automatic scale 3 → 427x240.
         let (w, h) = (427, 240);
         let pause = layout(Screen::Pause, true, w, h);
         assert_eq!(
