@@ -1,6 +1,6 @@
-//! Mobs da 1.8.9 com modelo do jogo: as caixas vêm de `gen_mob_models.rs` (geradas dos
-//! construtores `ModelXxx` pelo `scripts/gen_mob_models.py`) e as poses são os
-//! `setRotationAngles` portados com os mesmos números do Java.
+//! 1.8.9 mobs with the game's model: the boxes come from `gen_mob_models.rs` (generated from the
+//! `ModelXxx` constructors by `scripts/gen_mob_models.py`) and the poses are the
+//! ported `setRotationAngles` with the same numbers as Java.
 
 pub mod horse;
 pub mod hostile;
@@ -25,12 +25,12 @@ use crate::models::{Anim, Sink, FULL_LIGHT, WORLD_LIGHTS};
 use crate::mth::{cos, sin, PI};
 use crate::skins::Textures;
 
-/// Marca no id de textura personalizada: a geometria vai para o passe translúcido.
+/// Mark on the custom texture id: the geometry goes to the translucent pass.
 pub const TRANSLUCENT: u32 = 1 << 31;
-/// Marca no id de textura: mistura aditiva (`blendFunc(1, 1)`), sem escrita de profundidade (camadas de olhos e carga).
+/// Mark on the texture id: additive blending (`blendFunc(1, 1)`), no depth write (eye and charge layers).
 pub const ADDITIVE: u32 = 1 << 30;
 
-/// Entrada de um tick de `onUpdate`/`onLivingUpdate` (o que as classes de entidade leem).
+/// Input of one `onUpdate`/`onLivingUpdate` tick (what the entity classes read).
 pub struct TickIn<'a> {
     pub id: u8,
     pub eid: i32,
@@ -40,10 +40,10 @@ pub struct TickIn<'a> {
     pub in_water: bool,
     /// `renderYawOffset`.
     pub body_yaw: f32,
-    /// `rotationYaw` e `posY` (o anel de movimento do dragão).
+    /// `rotationYaw` and `posY` (the dragon's movement ring).
     pub yaw: f32,
     pub y: f64,
-    /// `motionX/Y/Z` (pacotes de velocidade).
+    /// `motionX/Y/Z` (velocity packets).
     pub vel: DVec3,
 }
 
@@ -88,14 +88,14 @@ impl TickIn<'_> {
     }
 }
 
-/// Estado por tick que o Java guarda nas entidades e o modelo lê (`EntityCreeper`, `EntityChicken`,
+/// Per-tick state Java keeps in entities and the model reads (`EntityCreeper`, `EntityChicken`,
 /// `EntityWolf`, `EntityRabbit`, `EntitySlime`...).
 #[derive(Clone, Debug, Default)]
 pub struct MobState {
-    /// `timeSinceIgnited` do creeper (anterior e atual).
+    /// Creeper's `timeSinceIgnited` (previous and current).
     pub swell_prev: i32,
     pub swell: i32,
-    /// `EntityChicken`: `wingRotation`, `destPos`, `wingRotDelta` e os valores do tick anterior.
+    /// `EntityChicken`: `wingRotation`, `destPos`, `wingRotDelta` and the previous tick's values.
     pub wing_rot: f32,
     pub wing_rot_prev: f32,
     pub dest_pos: f32,
@@ -108,7 +108,7 @@ pub struct MobState {
     pub wolf_wet: bool,
     pub shake: f32,
     pub shake_prev: f32,
-    /// `EntityRabbit`: `field_175540_bm` (contador do pulo) e `field_175535_bn` (duração).
+    /// `EntityRabbit`: `field_175540_bm` (jump counter) and `field_175535_bn` (duration).
     pub hop: i32,
     pub hop_len: i32,
     /// `EntitySlime`/`EntityMagmaCube`: `squishAmount`, `squishFactor`, `prevSquishFactor`, `wasOnGround`.
@@ -131,8 +131,8 @@ pub struct MobState {
     /// `EntityIronGolem`: `attackTimer` e `holdRoseTick`.
     pub golem_attack: i32,
     pub golem_rose: i32,
-    /// `EntityGuardian`: `field_175482_b` (cauda) e anterior, `field_175483_bk` (velocidade),
-    /// `field_175485_bl` (espinhos) e anterior, `field_175479_bo` (contagem do laser).
+    /// `EntityGuardian`: `field_175482_b` (tail) and previous, `field_175483_bk` (speed),
+    /// `field_175485_bl` (spikes) and previous, `field_175479_bo` (laser count).
     pub guardian_tail: f32,
     pub guardian_tail_prev: f32,
     pub guardian_speed: f32,
@@ -140,10 +140,10 @@ pub struct MobState {
     pub guardian_spikes_prev: f32,
     pub guardian_laser: i32,
     pub rng: Option<JRandom>,
-    /// `EntityWither`: `field_82221_e` (giro das cabeças laterais), `field_82220_d` (inclinação).
+    /// `EntityWither`: `field_82221_e` (side heads' rotation), `field_82220_d` (tilt).
     pub wither_yaw: [f32; 2],
     pub wither_pitch: [f32; 2],
-    /// `EntityDragon`: `animTime` (e anterior), anel `ringBuffer[64]` de (yaw, y) e `ringBufferIndex`.
+    /// `EntityDragon`: `animTime` (and previous), `ringBuffer[64]` ring of (yaw, y) and `ringBufferIndex`.
     pub dragon_anim: f32,
     pub dragon_anim_prev: f32,
     pub dragon_ring: Vec<[f64; 2]>,
@@ -159,7 +159,7 @@ pub struct MobState {
 }
 
 impl MobState {
-    /// `EntityDragon.getMovementOffsets(p, partial)` (yaw, y); `dead` zera o parcial.
+    /// `EntityDragon.getMovementOffsets(p, partial)` (yaw, y); `dead` zeroes the partial.
     pub fn dragon_offsets(&self, p: i32, partial: f32, dead: bool) -> [f64; 2] {
         if self.dragon_ring.len() != 64 {
             return [0.0, 0.0];
@@ -180,7 +180,7 @@ impl MobState {
 }
 
 impl MobState {
-    /// Um tick de `onUpdate`/`onLivingUpdate` do cliente.
+    /// One client `onUpdate`/`onLivingUpdate` tick.
     pub fn tick(&mut self, i: &TickIn) {
         let on_ground = i.on_ground;
         match i.id {
@@ -201,7 +201,7 @@ impl MobState {
                 self.wing_rot += self.wing_delta * 2.0;
             }
             95 => {
-                // EntityWolf.onUpdate (`isWet()` aqui é só dentro d'água; a chuva não entra).
+                // EntityWolf.onUpdate (`isWet()` here is only in water; rain does not count).
                 self.head_course_prev = self.head_course;
                 let begging = i.byte(19) == 1;
                 self.head_course += ((if begging { 1.0 } else { 0.0 }) - self.head_course) * 0.4;
@@ -243,7 +243,7 @@ impl MobState {
                 self.squish_amount *= if i.id == 62 { 0.9 } else { 0.6 };
             }
             94 => {
-                // EntitySquid.onLivingUpdate (o lado remoto: sem passeio aleatório, só animação).
+                // EntitySquid.onLivingUpdate (the remote side: no random wandering, only animation).
                 if !self.squid_init {
                     self.squid_init = true;
                     self.squid_rot_vel = 1.0 / (JRandom::new(1 + i.eid as i64).next_float() + 1.0) * 0.2;
@@ -284,7 +284,7 @@ impl MobState {
                 horse::tick(self, flags, 1 + i.eid as i64);
             }
             63 => {
-                // EntityDragon.onLivingUpdate: animTime e anel de movimento (vivo).
+                // EntityDragon.onLivingUpdate: animTime and movement ring (alive).
                 self.dragon_anim_prev = self.dragon_anim;
                 let dead = matches!(i.meta.get(&6), Some(MetaValue::Float(h)) if *h <= 0.0);
                 if !dead {
@@ -338,8 +338,8 @@ impl MobState {
                 }
             }
             64 => {
-                // EntityWither.onLivingUpdate: cabeça lateral sem alvo (metadado 18/19) segue o corpo; com alvo,
-                // `Entities::tick_wither_heads` mira nele.
+                // EntityWither.onLivingUpdate: side head without a target (metadata 18/19) follows the body; with a target,
+                // `Entities::tick_wither_heads` aims at it.
                 let step = |a: f32, b: f32, max: f32| a + crate::mth::wrap_degrees(b - a).clamp(-max, max);
                 for j in 0..2 {
                     let target = match i.meta.get(&(18 + j as u8)) {
@@ -360,7 +360,7 @@ impl MobState {
         }
     }
 
-    /// `handleStatusUpdate` dos mobs que animam por estado.
+    /// `handleStatusUpdate` of the mobs that animate by state.
     pub fn status(&mut self, id: u8, status: i8) {
         match (id, status) {
             // EntityWolf: sacudir.
@@ -374,9 +374,9 @@ impl MobState {
                 self.hop_len = 10;
                 self.hop = 0;
             }
-            // EntitySquid: reinicia o ciclo dos tentáculos.
+            // EntitySquid: restarts the tentacle cycle.
             (94, 19) => self.squid_rot = 0.0,
-            // EntityIronGolem: soco e rosa.
+            // EntityIronGolem: punch and rose.
             (99, 4) => self.golem_attack = 10,
             (99, 11) => self.golem_rose = 400,
             _ => {}
@@ -386,7 +386,7 @@ impl MobState {
 
 pub(crate) const DEG: f32 = 57.295776;
 
-/// Onde um mob grava: texturas, renderer, jar e as geometrias por textura.
+/// Where a mob writes: textures, renderer, jar and the geometries per texture.
 pub struct Ctx<'a> {
     pub textures: &'a mut Textures,
     pub r: &'a mut Renderer,
@@ -394,13 +394,13 @@ pub struct Ctx<'a> {
     pub out: &'a mut HashMap<Tex, Geometry>,
     pub light: [u8; 4],
     pub tint: [f32; 3],
-    /// `Entity.getBrightness(partialTicks)` no ponto dos olhos.
+    /// `Entity.getBrightness(partialTicks)` at the eye point.
     pub brightness: f32,
     pub items: &'a mut crate::first_person::ItemModels,
     pub table: &'a mc_world::blocks::BlockTable,
-    /// Luzes do `RenderHelper` no espaço do modelo (no mundo, `WORLD_LIGHTS`).
+    /// `RenderHelper` lights in model space (in the world, `WORLD_LIGHTS`).
     pub lights: [Vec3; 2],
-    /// O corpo sai (ver `naovivas::Fx::body`).
+    /// The body is drawn (see `naovivas::Fx::body`).
     pub body: bool,
 }
 
@@ -410,7 +410,7 @@ impl Ctx<'_> {
     }
 }
 
-/// Matriz do `RendererLivingEntity.doRender` com escala por eixo (creeper).
+/// `RendererLivingEntity.doRender` matrix with per-axis scale (creeper).
 pub(crate) fn living(pos: Vec3, body: f32, death: f32, s: Vec3) -> Mat4 {
     Mat4::from_translation(pos)
         * Mat4::from_rotation_y((180.0 - body).to_radians())
@@ -419,11 +419,11 @@ pub(crate) fn living(pos: Vec3, body: f32, death: f32, s: Vec3) -> Mat4 {
         * Mat4::from_translation(Vec3::new(0.0, -1.5078125, 0.0))
 }
 
-/// Normais de `EnumFacing` na ordem baixo, cima, norte, sul, oeste, leste.
+/// `EnumFacing` normals in the order down, up, north, south, west, east.
 const FACE_NORMALS: [Vec3; 6] = [Vec3::new(0.0, -1.0, 0.0), Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 0.0, -1.0), Vec3::new(0.0, 0.0, 1.0), Vec3::new(-1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)];
 
-/// `BlockRendererDispatcher.renderBlockBrightness(state, 1.0)`: o modelo do estado (id << 4 | meta)
-/// em coordenadas de bloco (0..1) na matriz `m`, no atlas de blocos.
+/// `BlockRendererDispatcher.renderBlockBrightness(state, 1.0)`: the state's model (id << 4 | meta)
+/// in block coordinates (0..1) in matrix `m`, in the block atlas.
 pub(crate) fn emit_block(cx: &mut Ctx, state: u16, m: &Mat4, light: [u8; 4]) {
     use mc_world::mesh::{atlas_uv, Vertex};
     let Some(models) = cx.table.models.as_ref() else { return };
@@ -442,7 +442,7 @@ pub(crate) fn emit_block(cx: &mut Ctx, state: u16, m: &Mat4, light: [u8; 4]) {
     }
 }
 
-/// Pernas de quadrúpede (`ModelQuadruped`/`ModelCreeper`): pares opostos em fase.
+/// Quadruped legs (`ModelQuadruped`/`ModelCreeper`): opposite pairs in phase.
 fn legs4(rig: &mut Rig, names: [&str; 4], a: &Anim) {
     let swing = |ph: f32| cos(a.limb_swing * 0.6662 + ph) * 1.4 * a.limb_amount;
     let l: Vec<usize> = names.iter().map(|n| rig.i(n)).collect();
@@ -461,7 +461,7 @@ pub fn pose_quadruped(rig: &mut Rig, a: &Anim) {
     legs4(rig, ["leg1", "leg2", "leg3", "leg4"], a);
 }
 
-/// `ModelQuadruped.render`: filhote = cabeça deslocada e o resto com metade do tamanho.
+/// `ModelQuadruped.render`: baby = displaced head and the rest at half size.
 fn emit_quadruped(rig: &Rig, sink: &mut Sink, m: &Mat4, child: bool, child_y: f32, child_z: f32) {
     sink.tex = rig.tex();
     let (head, rest) = (rig.i("head"), ["body", "leg1", "leg2", "leg3", "leg4"].map(|n| rig.i(n)));
@@ -505,7 +505,7 @@ pub fn pose_spider(rig: &mut Rig, a: &Anim) {
     }
 }
 
-/// Objetos com modelo próprio (armor stand 78, cristal do End 51); `false` cai na caixa.
+/// Objects with their own model (armor stand 78, End crystal 51); `false` falls back to the box.
 pub fn draw_object(e: &Entity, kind: u8, pos: Vec3, t: f32, body: f32, cx: &mut Ctx) -> bool {
     match kind {
         78 => stands::armor_stand(e, pos, body, cx),
@@ -514,12 +514,12 @@ pub fn draw_object(e: &Entity, kind: u8, pos: Vec3, t: f32, body: f32, cx: &mut 
     }
 }
 
-/// Desenha o mob se ele já tem modelo; devolve `false` para cair na caixa.
+/// Draws the mob if it already has a model; returns `false` to fall back to the box.
 pub fn draw(e: &Entity, id: u8, pos: Vec3, t: f32, anim: &Anim, body: f32, death: f32, cx: &mut Ctx) -> bool {
     let child = anim.child;
     let (tint, light) = (cx.tint, cx.light);
     match id {
-        // EntityCreeper: inchaço antes de explodir (RenderCreeper.preRenderCallback) e camada de carga.
+        // EntityCreeper: swell before exploding (RenderCreeper.preRenderCallback) and the charge layer.
         50 => {
             let Some(tex) = cx.textures.jar(cx.r, cx.jar, "entity/creeper/creeper") else { return true };
             let s = &e.mob_state;
@@ -540,7 +540,7 @@ pub fn draw(e: &Entity, id: u8, pos: Vec3, t: f32, anim: &Anim, body: f32, death
             rig.emit(&mut cx.sink(tex, tint, 255, light), &m, &roots);
             if e.meta_byte(17) == 1 {
                 if let Some(armor) = cx.textures.jar(cx.r, cx.jar, "entity/creeper/creeper_armor") {
-                    // LayerCreeperCharge: ModelCreeper(2.0), textura rolando ticks*0.01, cor 0.5, sem luz
+                    // LayerCreeperCharge: ModelCreeper(2.0), texture scrolling ticks*0.01, color 0.5, no light
                     // (`disableLighting`) e `blendFunc(1, 1)`.
                     let mut charged = Rig::new(&g::CREEPER_CHARGED);
                     charged.rot = rig.rot.clone();
@@ -562,24 +562,24 @@ pub fn draw(e: &Entity, id: u8, pos: Vec3, t: f32, anim: &Anim, body: f32, death
             }
             true
         }
-        // Aranha e aranha da caverna (escala 0.7) com a camada de olhos acesos.
+        // Spider and cave spider (scale 0.7) with the glowing-eyes layer.
         52 | 59 => {
             let cave = id == 59;
             let Some(tex) = cx.textures.jar(cx.r, cx.jar, if cave { "entity/spider/cave_spider" } else { "entity/spider/spider" }) else { return true };
             let scale = if cave { 0.7 } else { 1.0 };
-            // RenderSpider.getDeathMaxRotation = 180 (o padrão é 90).
+            // RenderSpider.getDeathMaxRotation = 180 (the default is 90).
             let m = living(pos, body, death * 2.0, Vec3::splat(scale));
             let mut rig = Rig::new(&g::SPIDER);
             pose_spider(&mut rig, anim);
             let roots = rig.roots();
             rig.emit(&mut cx.sink(tex, tint, 255, light), &m, &roots);
             if let Some(eyes) = cx.textures.jar(cx.r, cx.jar, "entity/spider_eyes") {
-                // LayerSpiderEyes: mesmo modelo, brilho total (61680), `blendFunc(1, 1)` sem teste alfa.
+                // LayerSpiderEyes: same model, full brightness (61680), `blendFunc(1, 1)` without alpha test.
                 rig.emit(&mut cx.sink(eyes | ADDITIVE, [1.0; 3], 255, FULL_LIGHT), &m, &roots);
             }
             true
         }
-        // Porco (sela pela metadata 16), vaca, ovelha (lã colorida ou tosada).
+        // Pig (saddle from metadata 16), cow, sheep (colored or sheared wool).
         90 | 92 | 91 | 96 => {
             let m = living(pos, body, death, Vec3::ONE);
             let (path, model, cy, cz): (&str, &'static crate::mob_rig::GenModel, f32, f32) = match id {
@@ -592,13 +592,13 @@ pub fn draw(e: &Entity, id: u8, pos: Vec3, t: f32, anim: &Anim, body: f32, death
             let mut rig = Rig::new(model);
             pose_quadruped(&mut rig, anim);
             if id == 91 {
-                // ModelSheep2.setRotationAngles: a cabeça usa getHeadRotationAngleX (= pitch sem o comer grama).
+                // ModelSheep2.setRotationAngles: the head uses getHeadRotationAngleX (= pitch without the grass eating).
                 let h = rig.i("head");
                 rig.rot[h].x = anim.head_pitch / DEG;
             }
             emit_quadruped(&rig, &mut cx.sink(tex, tint, 255, light), &m, child, cy, cz);
             if id == 96 && !child && !e.invisible() {
-                // LayerMooshroomMushroom: dois cogumelos nas costas e um na cabeça (`renderBlockBrightness`).
+                // LayerMooshroomMushroom: two mushrooms on the back and one on the head (`renderBlockBrightness`).
                 let red = 40u16 << 4;
                 let base = m * Mat4::from_scale(Vec3::new(1.0, -1.0, 1.0)) * Mat4::from_translation(Vec3::new(0.2, 0.35, 0.5)) * Mat4::from_rotation_y(42f32.to_radians());
                 let tr = |x: f32, y: f32, z: f32| Mat4::from_translation(Vec3::new(x, y, z));
@@ -626,7 +626,7 @@ pub fn draw(e: &Entity, id: u8, pos: Vec3, t: f32, anim: &Anim, body: f32, death
             }
             true
         }
-        // Galinha: asas com `handleRotationFloat`.
+        // Chicken: wings with `handleRotationFloat`.
         93 => {
             let Some(tex) = cx.textures.jar(cx.r, cx.jar, "entity/chicken") else { return true };
             let m = living(pos, body, death, Vec3::ONE);
@@ -690,7 +690,7 @@ mod tests {
 
     #[test]
     fn creeper_geometry() {
-        // 6 caixas (cabeça, corpo, 4 pernas) + a armadura que não é desenhada.
+        // 6 boxes (head, body, 4 legs) + the armor that is not drawn.
         let r = Rig::new(&g::CREEPER);
         assert_eq!(r.model.parts.len(), 7);
         assert_eq!(quads(&r), 7 * 6);
@@ -703,9 +703,9 @@ mod tests {
 
     #[test]
     fn quadruped_models() {
-        // Porco: cabeça com focinho (2 caixas) + corpo + 4 pernas = 7 caixas.
+        // Pig: head with snout (2 boxes) + body + 4 legs = 7 boxes.
         assert_eq!(quads(&Rig::new(&g::PIG)), 7 * 6);
-        // Vaca: 4 pernas + cabeça + corpo + 2 chifres + úbere (addBox do Java: 6 no ModelCow + 6 no Quadruped).
+        // Cow: 4 legs + head + body + 2 horns + udder (Java's addBox: 6 in ModelCow + 6 in Quadruped).
         assert_eq!(quads(&Rig::new(&g::COW)), 9 * 6);
     }
 

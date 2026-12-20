@@ -1,10 +1,10 @@
-//! Tile entities do cliente: pacotes 0x35 (`S35PacketUpdateTileEntity`), 0x33
-//! (`S33PacketUpdateSign`) e 0x24 (`S24PacketBlockAction`), guarda dos dados por posição
-//! (somem com o chunk ou com o bloco) e desenho como o `TileEntityRendererDispatcher`:
-//! baús (`TileEntityChestRenderer`, `TileEntityEnderChestRenderer`), placas
-//! (`TileEntitySignRenderer`), cabeças (`TileEntitySkullRenderer`) e estandartes
-//! (`TileEntityBannerRenderer`). O JSON de modelo desses blocos é vazio no jogo: o desenho
-//! vem só daqui.
+//! Client tile entities: packets 0x35 (`S35PacketUpdateTileEntity`), 0x33
+//! (`S33PacketUpdateSign`) and 0x24 (`S24PacketBlockAction`), per-position data storage
+//! (vanishes with the chunk or the block) and drawing like the `TileEntityRendererDispatcher`:
+//! chests (`TileEntityChestRenderer`, `TileEntityEnderChestRenderer`), signs
+//! (`TileEntitySignRenderer`), heads (`TileEntitySkullRenderer`) and banners
+//! (`TileEntityBannerRenderer`). The JSON model of these blocks is empty in the game: the drawing
+//! comes only from here.
 
 use std::collections::HashMap;
 use std::f32::consts::PI;
@@ -27,7 +27,7 @@ use crate::sound::SoundEffect;
 
 pub type Pos = (i32, i32, i32);
 
-/// Ids de bloco com renderer de tile entity.
+/// Block ids with a tile entity renderer.
 pub const CHEST: u16 = 54;
 pub const STANDING_SIGN: u16 = 63;
 pub const WALL_SIGN: u16 = 68;
@@ -40,34 +40,34 @@ pub const STANDING_BANNER: u16 = 176;
 pub const WALL_BANNER: u16 = 177;
 pub const ENCHANTING_TABLE: u16 = 116;
 
-/// Placa em pé ou na parede.
+/// Standing or wall sign.
 pub fn is_sign(id: u16) -> bool {
     matches!(id, STANDING_SIGN | WALL_SIGN)
 }
 
-/// `Block.hasTileEntity` para os blocos que este módulo guarda.
+/// `Block.hasTileEntity` for the blocks this module stores.
 pub fn is_tile_block(id: u16) -> bool {
     matches!(id, CHEST | STANDING_SIGN | WALL_SIGN | ENDER_CHEST | FLOWER_POT | SKULL | TRAPPED_CHEST | STANDING_BANNER | WALL_BANNER | ENCHANTING_TABLE)
 }
 
-/// Distância máxima de desenho (`TileEntity.getMaxRenderDistanceSquared`).
+/// Maximum draw distance (`TileEntity.getMaxRenderDistanceSquared`).
 const MAX_RENDER_DISTANCE_SQ: f32 = 4096.0;
 
 // ---------------------------------------------------------------------------------------------
-// Pacotes
+// Packets
 // ---------------------------------------------------------------------------------------------
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum TileEvent {
-    /// 0x35: tipo 4 cabeça, 5 vaso, 6 estandarte (os demais não têm renderer aqui).
+    /// 0x35: type 4 head, 5 flower pot, 6 banner (the others have no renderer here).
     Update { pos: Pos, action: u8, nbt: Option<Nbt> },
-    /// 0x33: as 4 linhas como JSON de chat.
+    /// 0x33: the 4 lines as chat JSON.
     Sign { pos: Pos, lines: [String; 4] },
-    /// 0x24: bloco, evento e parâmetro.
+    /// 0x24: block, event and parameter.
     Action { pos: Pos, event: u8, param: u8, block: u16 },
 }
 
-/// Pacotes que este módulo trata.
+/// Packets this module handles.
 pub fn handles(id: i32) -> bool {
     matches!(id, 0x24 | 0x33 | 0x35)
 }
@@ -93,10 +93,10 @@ pub fn parse_packet(id: i32, body: &[u8]) -> Result<TileEvent> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Dados
+// Data
 // ---------------------------------------------------------------------------------------------
 
-/// Dono da cabeça (`Owner`): perfil com a skin das propriedades, se houver.
+/// Head owner (`Owner`): profile with the skin from the properties, if any.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Owner {
     pub id: Option<Uuid>,
@@ -106,27 +106,27 @@ pub struct Owner {
 
 #[derive(Clone, Debug, Default)]
 pub struct Tile {
-    // Baús e baú do ender (`TileEntityChest`, `TileEntityEnderChest`).
+    // Chests and ender chest (`TileEntityChest`, `TileEntityEnderChest`).
     pub lid: f32,
     pub prev_lid: f32,
     pub players_using: i32,
-    // Placa: linhas já com códigos de formatação.
+    // Sign: lines already with formatting codes.
     pub text: [String; 4],
-    // Cabeça.
+    // Head.
     pub skull_type: u8,
     pub skull_rot: u8,
     pub owner: Option<Owner>,
     // Estandarte.
     pub banner: BannerData,
-    // Vaso de planta (`Item` e `Data`).
+    // Flower pot (`Item` and `Data`).
     pub pot_item: Option<String>,
     pub pot_data: i32,
-    // Mesa de encantamento (`TileEntityEnchantmentTable`): livro.
+    // Enchanting table (`TileEntityEnchantmentTable`): book.
     pub book: TableBook,
 }
 
-/// Campos do livro da `TileEntityEnchantmentTable` (`field_145932_k` é o alvo da folha, `field_145929_l` a
-/// velocidade e `field_145924_q` o ângulo para o jogador).
+/// Fields of the `TileEntityEnchantmentTable` book (`field_145932_k` is the page's target, `field_145929_l` the
+/// speed and `field_145924_q` the angle toward the player).
 #[derive(Clone, Debug, Default)]
 pub struct TableBook {
     pub tick_count: i32,
@@ -141,7 +141,7 @@ pub struct TableBook {
     pub target_rotation: f32,
 }
 
-/// Leva o ângulo para [-π, π) com os laços do Java.
+/// Brings the angle to [-π, π) with Java's loops.
 fn wrap_pi(mut a: f32) -> f32 {
     while a >= std::f32::consts::PI {
         a -= std::f32::consts::TAU;
@@ -153,7 +153,7 @@ fn wrap_pi(mut a: f32) -> f32 {
 }
 
 impl TableBook {
-    /// `TileEntityEnchantmentTable.update`; `closest` é o jogador mais perto a até 3 blocos do centro.
+    /// `TileEntityEnchantmentTable.update`; `closest` is the nearest player within 3 blocks of the center.
     pub fn tick(&mut self, centre: DVec3, closest: Option<DVec3>, rand: &mut crate::enchant::JavaRandom) {
         self.spread_prev = self.spread;
         self.rotation_prev = self.rotation;
@@ -188,8 +188,8 @@ impl TableBook {
         self.page_flip += self.flip_speed;
     }
 
-    /// `TileEntityEnchantmentTableRenderer.renderTileEntityAt`: matriz e argumentos do `ModelBook.render`
-    /// (tempo, folha direita, folha esquerda, abertura).
+    /// `TileEntityEnchantmentTableRenderer.renderTileEntityAt`: matrix and arguments of `ModelBook.render`
+    /// (time, right page, left page, opening).
     pub fn pose(&self, p: Pos, partial: f32) -> (Mat4, [f32; 4]) {
         let time = self.tick_count as f32 + partial;
         let d = wrap_pi(self.rotation - self.rotation_prev);
@@ -230,7 +230,7 @@ fn int(n: &Nbt, key: &str) -> i32 {
     }
 }
 
-/// `NBTUtil.readGameProfileFromNBT`: nome, id e propriedades (a skin vem de `textures`).
+/// `NBTUtil.readGameProfileFromNBT`: name, id and properties (the skin comes from `textures`).
 fn read_owner(n: &Nbt) -> Owner {
     let name = n.get("Name").and_then(Nbt::as_str).filter(|s| !s.is_empty()).map(str::to_string);
     let id = n.get("Id").and_then(Nbt::as_str).and_then(parse_uuid);
@@ -272,15 +272,15 @@ impl Tile {
         self.pot_data = int(n, "Data");
     }
 
-    /// Ângulo da tampa suavizado (a fórmula comum do baú e do baú do ender).
+    /// Smoothed lid angle (the formula common to the chest and the ender chest).
     pub fn lid_angle(&self, partial: f32) -> f32 {
         let a = self.prev_lid + (self.lid - self.prev_lid) * partial;
         let a = 1.0 - a;
         -((1.0 - a * a * a) * PI / 2.0)
     }
 
-    /// `update()` do baú e do baú do ender: a tampa anda 0,1 por tick. `centre` é onde o som toca;
-    /// `silent_close` é verdadeiro no lado que não toca som (metade de baú duplo).
+    /// `update()` of the chest and ender chest: the lid moves 0.1 per tick. `centre` is where the sound plays;
+    /// `silent_close` is true on the side that plays no sound (half of a double chest).
     fn tick_lid(&mut self, centre: DVec3, quiet: bool, sounds: &mut Vec<SoundEffect>) {
         self.prev_lid = self.lid;
         let step = 0.1;
@@ -309,15 +309,15 @@ impl Tile {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Armazenamento
+// Storage
 // ---------------------------------------------------------------------------------------------
 
 #[derive(Default)]
 pub struct TileEntities {
     pub tiles: HashMap<Pos, Tile>,
-    /// Ticks de mundo (`getTotalWorldTime` para o balanço do estandarte).
+    /// World ticks (`getTotalWorldTime` for the banner sway).
     pub world_time: i64,
-    /// O `rand` estático da `TileEntityEnchantmentTable`.
+    /// The `TileEntityEnchantmentTable` static `rand`.
     book_rand: Option<crate::enchant::JavaRandom>,
 }
 
@@ -326,8 +326,8 @@ impl TileEntities {
         self.tiles.clear();
     }
 
-    /// Chunk novo ou reenviado: cria as tile entities dos blocos que têm uma (como o `getTileEntity`
-    /// sob demanda do cliente) e descarta as que não têm mais bloco.
+    /// New or resent chunk: creates the tile entities of the blocks that have one (like the client's on-demand
+    /// `getTileEntity`) and discards those with no block anymore.
     pub fn scan_column(&mut self, world: &World, cx: i32, cz: i32) {
         let mut found: Vec<Pos> = Vec::new();
         if let Some(col) = world.columns.get(&(cx, cz)) {
@@ -347,13 +347,13 @@ impl TileEntities {
         }
     }
 
-    /// Coluna descarregada: as tile entities somem junto.
+    /// Unloaded column: the tile entities vanish with it.
     pub fn unload_column(&mut self, cx: i32, cz: i32) {
         self.tiles.retain(|p, _| (p.0 >> 4, p.2 >> 4) != (cx, cz));
     }
 
-    /// `Chunk.setBlockState`: trocar o bloco por outro id remove a tile entity; um bloco com
-    /// tile entity cria a dele.
+    /// `Chunk.setBlockState`: replacing the block with another id removes the tile entity; a block with
+    /// tile entity creates its own.
     pub fn block_changed(&mut self, x: i32, y: i32, z: i32, state: u16) {
         let id = state >> 4;
         match self.tiles.get(&(x, y, z)) {
@@ -368,7 +368,7 @@ impl TileEntities {
         }
     }
 
-    /// Aplica um pacote. Sons gerados (nota) vão para `sounds`.
+    /// Applies a packet. Generated sounds (note) go to `sounds`.
     pub fn handle(&mut self, ev: TileEvent, world: &World, sounds: &mut Vec<SoundEffect>) {
         match ev {
             TileEvent::Update { pos, action, nbt } => {
@@ -389,7 +389,7 @@ impl TileEntities {
                 }
             }
             TileEvent::Action { pos, event, param, block } => match block {
-                // TileEntityChest/EnderChest.receiveClientEvent: evento 1 = jogadores usando.
+                // TileEntityChest/EnderChest.receiveClientEvent: event 1 = players using it.
                 CHEST | TRAPPED_CHEST | ENDER_CHEST => {
                     if event == 1 {
                         if let Some(t) = self.tiles.get_mut(&pos) {
@@ -414,8 +414,8 @@ impl TileEntities {
         }
     }
 
-    /// Um tick de jogo: anima a tampa dos baús e o livro das mesas de encantamento. `players` são os pés
-    /// dos jogadores que não são espectadores (`getClosestPlayer`).
+    /// One game tick: animates the chests' lid and the enchanting tables' book. `players` are the feet
+    /// of the players who are not spectators (`getClosestPlayer`).
     pub fn tick(&mut self, world: &World, players: &[DVec3], sounds: &mut Vec<SoundEffect>) {
         self.world_time += 1;
         let rand = self.book_rand.get_or_insert_with(|| crate::enchant::JavaRandom::new(crate::inventory::now_ms() as i64));
@@ -433,7 +433,7 @@ impl TileEntities {
                     if adj.x_pos {
                         centre.x += 0.5;
                     }
-                    // Só a metade "positiva" toca o som.
+                    // Only the "positive" half plays the sound.
                     t.tick_lid(centre, adj.x_neg || adj.z_neg, sounds);
                 }
                 ENDER_CHEST => t.tick_lid(centre, false, sounds),
@@ -447,7 +447,7 @@ impl TileEntities {
     }
 }
 
-/// Baús vizinhos do mesmo tipo (`checkForAdjacentChests`).
+/// Neighboring chests of the same type (`checkForAdjacentChests`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Adjacent {
     pub x_neg: bool,
@@ -462,7 +462,7 @@ impl Adjacent {
         Self { x_neg: at(-1, 0), x_pos: at(1, 0), z_neg: at(0, -1), z_pos: at(0, 1) }
     }
 
-    /// Só a metade sem vizinho em -X/-Z desenha (o baú duplo inteiro sai da outra metade).
+    /// Only the half with no neighbor at -X/-Z draws (the whole double chest comes out of the other half).
     pub fn draws(&self) -> bool {
         !self.z_neg && !self.x_neg
     }
@@ -473,10 +473,10 @@ impl Adjacent {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Modelos
+// Models
 // ---------------------------------------------------------------------------------------------
 
-/// `ModelChest` / `ModelLargeChest`: tampa, trinco e corpo. Textura 64x64 ou 128x64.
+/// `ModelChest` / `ModelLargeChest`: lid, latch and body. 64x64 or 128x64 texture.
 pub struct ChestModel {
     pub lid: Part,
     pub knob: Part,
@@ -495,7 +495,7 @@ impl ChestModel {
         }
     }
 
-    /// `renderAll` com a tampa em `angle` (rotateAngleX; o trinco acompanha).
+    /// `renderAll` with the lid at `angle` (rotateAngleX; the latch follows).
     pub fn emit(&mut self, sink: &mut Sink, m: &Mat4, angle: f32) {
         self.lid.rot.x = angle;
         self.knob.rot.x = angle;
@@ -506,7 +506,7 @@ impl ChestModel {
     }
 }
 
-/// Matriz do `TileEntityChestRenderer` / `TileEntityEnderChestRenderer` (a posição é o canto do bloco).
+/// `TileEntityChestRenderer` / `TileEntityEnderChestRenderer` matrix (the position is the block corner).
 pub fn chest_matrix(pos: Pos, meta: u16, adj: Adjacent) -> Mat4 {
     let rot = match meta {
         2 => 180.0f32,
@@ -526,14 +526,14 @@ pub fn chest_matrix(pos: Pos, meta: u16, adj: Adjacent) -> Mat4 {
     m * Mat4::from_rotation_y(rot.to_radians()) * Mat4::from_translation(Vec3::splat(-0.5))
 }
 
-/// Textura do baú: 24 a 26 de dezembro é a de Natal (`Calendar`; aqui na data UTC).
+/// Chest texture: December 24 to 26 is the Christmas one (`Calendar`; here on the UTC date).
 fn is_christmas() -> bool {
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
     let (_, month, day) = civil_from_days(secs.div_euclid(86400));
     month == 12 && (24..=26).contains(&day)
 }
 
-/// Data civil (ano, mês, dia) a partir de dias desde 1970-01-01.
+/// Civil date (year, month, day) from days since 1970-01-01.
 fn civil_from_days(z: i64) -> (i64, i64, i64) {
     let z = z + 719468;
     let era = z.div_euclid(146097);
@@ -546,10 +546,10 @@ fn civil_from_days(z: i64) -> (i64, i64, i64) {
     (yoe + era * 400 + (m <= 2) as i64, m, d)
 }
 
-/// Escala comum da placa e do estandarte.
+/// Scale common to the sign and the banner.
 const SIGN_SCALE: f32 = 0.6666667;
 
-/// `ModelSign`: tábua e poste (textura 64x32).
+/// `ModelSign`: board and post (64x32 texture).
 pub struct SignModel {
     pub board: Part,
     pub stick: Part,
@@ -570,7 +570,7 @@ impl Default for SignModel {
     }
 }
 
-/// Giro da placa na parede (metadado 2 a 5), em graus.
+/// Wall sign rotation (metadata 2 to 5), in degrees.
 pub fn wall_rotation(meta: u16) -> f32 {
     match meta {
         2 => 180.0,
@@ -580,7 +580,7 @@ pub fn wall_rotation(meta: u16) -> f32 {
     }
 }
 
-/// Matriz da placa antes da escala do modelo: em pé gira `-meta * 22,5°`; na parede recua.
+/// Sign matrix before the model scale: standing, it rotates `-meta * 22.5°`; on the wall it sets back.
 pub fn sign_matrix(pos: Pos, standing: bool, meta: u16) -> Mat4 {
     let base = Mat4::from_translation(Vec3::new(pos.0 as f32 + 0.5, pos.1 as f32 + 0.75 * SIGN_SCALE, pos.2 as f32 + 0.5));
     if standing {
@@ -590,12 +590,12 @@ pub fn sign_matrix(pos: Pos, standing: bool, meta: u16) -> Mat4 {
     }
 }
 
-/// Primeira linha que o `GuiUtilRenderComponents.splitText(texto, 90, ...)` produz.
+/// First line that `GuiUtilRenderComponents.splitText(text, 90, ...)` produces.
 pub fn first_sign_line(ui: &mut UiBatch, s: &str) -> String {
     if ui.text_width(s) <= 90.0 {
         return s.to_string();
     }
-    // trimStringToWidth(s, 90): o maior prefixo que cabe.
+    // trimStringToWidth(s, 90): the longest prefix that fits.
     let mut end = 0;
     for (i, c) in s.char_indices() {
         let next = i + c.len_utf8();
@@ -615,12 +615,12 @@ pub fn first_sign_line(ui: &mut UiBatch, s: &str) -> String {
     line.to_string()
 }
 
-/// Quadriláteros do texto da placa: `ui.text` desenha em pixels de fonte e `m` leva para o mundo
-/// (`translate(0, 0.5s, 0.07s); scale(k, -k, k)` depois da matriz da placa).
+/// Sign text quadrilaterals: `ui.text` draws in font pixels and `m` takes them to the world
+/// (`translate(0, 0.5s, 0.07s); scale(k, -k, k)` after the sign matrix).
 pub fn sign_text(ui: &mut UiBatch, geo: &mut Geometry, lines: &[String; 4], base: &Mat4, light: [u8; 4]) {
     let k = 0.015625 * SIGN_SCALE;
     let m = *base * Mat4::from_translation(Vec3::new(0.0, 0.5 * SIGN_SCALE, 0.07 * SIGN_SCALE)) * Mat4::from_scale(Vec3::new(k, -k, k));
-    // glNormal3f(0, 0, -k): a luz direcional das entidades vale também para o texto.
+    // glNormal3f(0, 0, -k): the entities' directional light applies to the text too.
     let shade = diffuse(m.transform_vector3(-Vec3::Z).normalize_or_zero());
     let c = (shade * 255.0) as u8;
     let (v0, i0) = (ui.vertices.len(), ui.indices.len());
@@ -646,7 +646,7 @@ pub fn sign_text(ui: &mut UiBatch, geo: &mut Geometry, lines: &[String; 4], base
 }
 
 /// `ModelSkeletonHead(0, 0, 64, 32)` (esqueleto, wither, creeper) ou `ModelHumanoidHead`
-/// (zumbi e jogador: cabeça em 64x64 com a camada externa inflada 0,25).
+/// (zombie and player: head at 64x64 with the outer layer inflated 0.25).
 pub struct SkullModel {
     pub head: Part,
     pub hat: Option<Part>,
@@ -662,7 +662,7 @@ impl SkullModel {
         }
     }
 
-    /// `render(null, 0, 0, 0, yaw, 0, 0.0625)`: gira a cabeça em Y por `yaw` graus.
+    /// `render(null, 0, 0, 0, yaw, 0, 0.0625)`: rotates the head around Y by `yaw` degrees.
     pub fn emit(&mut self, sink: &mut Sink, m: &Mat4, yaw: f32) {
         sink.tex = self.tex;
         self.head.rot = Vec3::new(0.0, yaw / 57.295776, 0.0);
@@ -674,8 +674,8 @@ impl SkullModel {
     }
 }
 
-/// Matriz e giro final da cabeça (`renderSkull`): no chão fica no centro do bloco; na parede,
-/// encostada pelo lado indicado em `meta & 7`.
+/// Final head matrix and rotation (`renderSkull`): on the floor it sits at the block center; on the wall,
+/// against the side indicated in `meta & 7`.
 pub fn skull_matrix(pos: Pos, meta: u16, rot: u8) -> (Mat4, f32) {
     let (x, y, z) = (pos.0 as f32, pos.1 as f32, pos.2 as f32);
     let mut yaw = rot as f32 * 360.0 / 16.0;
@@ -698,7 +698,7 @@ pub fn skull_matrix(pos: Pos, meta: u16, rot: u8) -> (Mat4, f32) {
     (Mat4::from_translation(at) * Mat4::from_scale(Vec3::new(-1.0, -1.0, 1.0)), yaw)
 }
 
-/// Textura (caminho no jar) da cabeça pelo `SkullType`; o jogador (3) usa skin à parte.
+/// Head texture (path in the jar) by `SkullType`; the player one (3) uses a separate skin.
 pub fn skull_texture(skull_type: u8) -> &'static str {
     match skull_type {
         1 => "entity/skeleton/wither_skeleton",
@@ -709,11 +709,11 @@ pub fn skull_texture(skull_type: u8) -> &'static str {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Desenho
+// Drawing
 // ---------------------------------------------------------------------------------------------
 
 impl TileEntities {
-    /// Geometria do quadro: modelos por textura e o texto das placas (translúcido, no atlas da GUI).
+    /// Frame geometry: models per texture and the signs' text (translucent, in the GUI atlas).
     #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &mut self,
@@ -798,7 +798,7 @@ impl TileEntities {
                             match downloaded {
                                 Some(id) => Some(id),
                                 None => {
-                                    // Sem skin (ainda): `DefaultPlayerSkin` pelo UUID, ou o Steve legado.
+                                    // Without a skin (yet): `DefaultPlayerSkin` by UUID, or the legacy Steve.
                                     let (path, _) = owner.and_then(|o| o.id).map_or(("entity/steve", false), default_skin);
                                     textures.jar(r, jar, path)
                                 }
@@ -833,10 +833,10 @@ impl TileEntities {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Itens desenhados por código (`TileEntityItemStackRenderer`, modelos `builtin/entity`)
+// Items drawn in code (`TileEntityItemStackRenderer`, `builtin/entity` models)
 // ---------------------------------------------------------------------------------------------
 
-/// Item cujo modelo é um tile entity: baús, cabeça e estandarte.
+/// Item whose model is a tile entity: chests, head and banner.
 #[derive(Clone, Debug, PartialEq)]
 pub enum EntityItem {
     Chest,
@@ -846,16 +846,16 @@ pub enum EntityItem {
     Banner(BannerData),
 }
 
-/// Marca (bit 25) da variante de ícone que aponta para a tabela de `EntityItem`; o resto é o índice.
+/// Mark (bit 25) of the icon variant that points to the `EntityItem` table; the rest is the index.
 pub const ENTITY_VARIANT: u32 = 1 << 25;
 
-/// `TileEntityItemStackRenderer.renderByItem` escolhe pelo item: 54, 146 e 130 (baús), 397 (cabeça),
-/// 425 (estandarte). `SkullOwner` (perfil ou nome) e `BlockEntityTag` (`Base`, `Patterns`) vêm do NBT.
+/// `TileEntityItemStackRenderer.renderByItem` picks by item: 54, 146 and 130 (chests), 397 (head),
+/// 425 (banner). `SkullOwner` (profile or name) and `BlockEntityTag` (`Base`, `Patterns`) come from the NBT.
 pub fn entity_item(s: &mc_protocol::nbt::Slot) -> Option<EntityItem> {
     entity_item_of(s.id, s.damage, s.nbt.as_ref())
 }
 
-/// Como `entity_item`, a partir de id, dano e a tag NBT do item.
+/// Like `entity_item`, from id, damage and the item's NBT tag.
 pub fn entity_item_of(id: i16, damage: i16, tag: Option<&Nbt>) -> Option<EntityItem> {
     Some(match id {
         54 => EntityItem::Chest,
@@ -870,7 +870,7 @@ pub fn entity_item_of(id: i16, damage: i16, tag: Option<&Nbt>) -> Option<EntityI
             EntityItem::Skull { skull_type: damage.clamp(0, 255) as u8, owner }
         }
         425 => {
-            // `setItemValues`: a base vem do `Base` da tag, ou do dano do item (& 15).
+            // `setItemValues`: the base comes from the tag's `Base`, or from the item damage (& 15).
             let entity_tag = tag.and_then(|t| t.get("BlockEntityTag")).filter(|t| matches!(t, Nbt::Compound(_)));
             let mut data = entity_tag.map(BannerData::from_nbt).unwrap_or(BannerData { loaded: true, ..Default::default() });
             if !entity_tag.is_some_and(|t| t.get("Base").is_some()) {
@@ -887,7 +887,7 @@ fn variants() -> &'static std::sync::Mutex<Vec<EntityItem>> {
     T.get_or_init(Default::default)
 }
 
-/// Variante de ícone (campo `variant` da chave) que identifica este item e seus dados.
+/// Icon variant (the key's `variant` field) that identifies this item and its data.
 pub fn entity_variant(item: EntityItem) -> u32 {
     let mut t = variants().lock().unwrap_or_else(|e| e.into_inner());
     let i = t.iter().position(|v| *v == item).unwrap_or_else(|| {
@@ -897,7 +897,7 @@ pub fn entity_variant(item: EntityItem) -> u32 {
     ENTITY_VARIANT | i as u32
 }
 
-/// Item de uma variante criada por `entity_variant`.
+/// Item of a variant created by `entity_variant`.
 pub fn entity_from_variant(variant: u32) -> Option<EntityItem> {
     if variant & ENTITY_VARIANT == 0 {
         return None;
@@ -905,8 +905,8 @@ pub fn entity_from_variant(variant: u32) -> Option<EntityItem> {
     variants().lock().ok()?.get((variant & 0xFFFFFF) as usize).cloned()
 }
 
-/// Caminho no jar da skin (ou textura) de uma cabeça sem baixar nada: o perfil sem skin usa
-/// `DefaultPlayerSkin` (pelo UUID) ou o Steve.
+/// Path in the jar of a head's skin (or texture) without downloading anything: a profile without a skin uses
+/// `DefaultPlayerSkin` (by UUID) or Steve.
 fn skull_path(skull_type: u8, owner: Option<&Owner>) -> &'static str {
     if skull_type == 3 {
         owner.and_then(|o| o.id).map_or("entity/steve", |id| default_skin(id).0)
@@ -915,7 +915,7 @@ fn skull_path(skull_type: u8, owner: Option<&Owner>) -> &'static str {
     }
 }
 
-/// Textura de caminho no jar do baú de item (`TileEntityChestRenderer`, com a de Natal).
+/// Jar path texture of the item chest (`TileEntityChestRenderer`, with the Christmas one).
 fn chest_path(item: &EntityItem) -> &'static str {
     match (item, is_christmas()) {
         (EntityItem::EnderChest, _) => "entity/chest/ender",
@@ -925,7 +925,7 @@ fn chest_path(item: &EntityItem) -> &'static str {
     }
 }
 
-/// Imagem na CPU da textura do item (para o ícone) e se já é a definitiva (a skin baixou).
+/// CPU image of the item's texture (for the icon) and whether it is already the final one (the skin downloaded).
 pub fn item_image(item: &EntityItem, textures: &mut Textures, jar: &mut Jar) -> Option<(image::RgbaImage, bool)> {
     match item {
         EntityItem::Chest | EntityItem::TrappedChest | EntityItem::EnderChest => Some((textures.jar_image(jar, chest_path(item))?, true)),
@@ -933,7 +933,7 @@ pub fn item_image(item: &EntityItem, textures: &mut Textures, jar: &mut Jar) -> 
         EntityItem::Skull { skull_type, owner } => {
             if *skull_type == 3 {
                 if let Some(url) = owner.as_ref().and_then(|o| o.skin.as_ref()).map(|s| s.url.clone()) {
-                    let _ = textures.skin(&url); // inicia o download
+                    let _ = textures.skin(&url); // starts the download
                     if let Some(img) = textures.skin_image(&url) {
                         return Some((img.clone(), true));
                     }
@@ -945,7 +945,7 @@ pub fn item_image(item: &EntityItem, textures: &mut Textures, jar: &mut Jar) -> 
     }
 }
 
-/// Textura na GPU do item (mão e terceira pessoa).
+/// GPU texture of the item (hand and third person).
 pub fn item_texture(item: &EntityItem, textures: &mut Textures, r: &mut Renderer, jar: &mut Jar) -> Option<u32> {
     match item {
         EntityItem::Chest | EntityItem::TrappedChest | EntityItem::EnderChest => textures.jar(r, jar, chest_path(item)),
@@ -961,12 +961,12 @@ pub fn item_texture(item: &EntityItem, textures: &mut Textures, r: &mut Renderer
     }
 }
 
-/// Geometria do item em unidades de bloco, a partir de `m` (que já inclui o -0.5 do `RenderItem`):
-/// os mesmos renderers dos blocos, com o tile entity na origem e sem mundo.
+/// Item geometry in block units, from `m` (which already includes `RenderItem`'s -0.5):
+/// the same renderers as the blocks, with the tile entity at the origin and no world.
 pub fn emit_item(item: &EntityItem, sink: &mut Sink, m: &Mat4) {
     match item {
         EntityItem::Chest | EntityItem::TrappedChest | EntityItem::EnderChest => {
-            // `i = 0` sem mundo: sem giro, tampa fechada.
+            // `i = 0` without a world: no rotation, lid closed.
             ChestModel::new(false).emit(sink, &(*m * chest_matrix((0, 0, 0), 0, Adjacent::default())), 0.0);
         }
         EntityItem::Skull { skull_type, .. } => {
@@ -976,7 +976,7 @@ pub fn emit_item(item: &EntityItem, sink: &mut Sink, m: &Mat4) {
             SkullModel::new(matches!(skull_type, 2 | 3)).emit(sink, &m, yaw);
         }
         EntityItem::Banner(_) => {
-            // Sem mundo: em pé, giro 0, posição e tempo 0 (balanço do `cos(0)`).
+            // Without a world: standing, rotation 0, position and time 0 (sway of `cos(0)`).
             let mut model = crate::banner::BannerModel::new();
             model.stand.show = true;
             model.emit(sink, &(*m * crate::banner::banner_matrix((0, 0, 0), false, 0)), crate::banner::sway((0, 0, 0), 0.0));
@@ -984,8 +984,8 @@ pub fn emit_item(item: &EntityItem, sink: &mut Sink, m: &Mat4) {
     }
 }
 
-/// Mundo de teste sem servidor (`MINE_RS_MUNDO=tiles`): plataforma com baús, placas, cabeças e
-/// estandartes para conferir os renderers no display virtual.
+/// Test world without a server (`MINE_RS_MUNDO=tiles`): a platform with chests, signs, heads and
+/// banners to check the renderers on the virtual display.
 pub fn demo(world: &mut World, tiles: &mut TileEntities, player: &mut crate::physics::Player) {
     use mc_world::chunk::Column;
     let nbt = |pairs: Vec<(&str, Nbt)>| Nbt::Compound(pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
@@ -1001,7 +1001,7 @@ pub fn demo(world: &mut World, tiles: &mut TileEntities, player: &mut crate::phy
         world.set_block(x, 64, z, id << 4 | meta);
         tiles.block_changed(x, 64, z, id << 4 | meta);
     };
-    // Baús: normal, armadilha, ender, duplo e um aberto (todos virados para o sul).
+    // Chests: normal, trapped, ender, double and an open one (all facing south).
     put(world, tiles, -7, 0, CHEST, 3);
     put(world, tiles, -5, 0, TRAPPED_CHEST, 3);
     put(world, tiles, -3, 0, ENDER_CHEST, 3);
@@ -1016,7 +1016,7 @@ pub fn demo(world: &mut World, tiles: &mut TileEntities, player: &mut crate::phy
         t.lid = 1.0;
         t.prev_lid = 1.0;
     }
-    // Placas em pé com giros diferentes e na parede.
+    // Standing signs with different rotations and on the wall.
     for (i, meta) in [0u16, 2, 4, 6, 8, 12].into_iter().enumerate() {
         let x = -7 + 2 * i as i32;
         put(world, tiles, x, -4, STANDING_SIGN, meta);
@@ -1029,7 +1029,7 @@ pub fn demo(world: &mut World, tiles: &mut TileEntities, player: &mut crate::phy
     if let Some(t) = tiles.tiles.get_mut(&(5, 64, -5)) {
         t.text = ["na parede".into(), String::new(), "texto muito comprido da placa".into(), "fim".into()];
     }
-    // Cabeças: esqueleto, wither, zumbi, jogador (sem skin), creeper; uma na parede.
+    // Heads: skeleton, wither, zombie, player (no skin), creeper; one on the wall.
     for ty in 0..5u8 {
         let x = -7 + 2 * ty as i32;
         put(world, tiles, x, 4, SKULL, 1);
@@ -1039,7 +1039,7 @@ pub fn demo(world: &mut World, tiles: &mut TileEntities, player: &mut crate::phy
     world.set_block(5, 64, 3, 1 << 4);
     put(world, tiles, 5, 4, SKULL, 3);
     tiles.tiles.get_mut(&(5, 64, 4)).unwrap().read_skull(&nbt(vec![("SkullType", Nbt::Byte(1))]));
-    // Estandartes: lisos e com padrões.
+    // Banners: plain and with patterns.
     let pat = |id: &str, color: i32| nbt(vec![("Pattern", Nbt::String(id.into())), ("Color", Nbt::Int(color))]);
     let banners = [
         nbt(vec![("Base", Nbt::Int(1))]),
@@ -1057,7 +1057,7 @@ pub fn demo(world: &mut World, tiles: &mut TileEntities, player: &mut crate::phy
     player.teleport(DVec3::new(0.0, 64.0, 13.0), 180.0, 12.0);
     player.flying = true;
     player.allow_flying = true;
-    // MINE_RS_CAM=x,y,z,yaw,pitch muda a câmera do mundo de teste.
+    // MINE_RS_CAM=x,y,z,yaw,pitch changes the test world's camera.
     if let Some(v) = std::env::var("MINE_RS_CAM").ok().map(|c| c.split(',').filter_map(|n| n.trim().parse::<f64>().ok()).collect::<Vec<_>>()).filter(|v| v.len() == 5) {
         player.teleport(DVec3::new(v[0], v[1], v[2]), v[3] as f32, v[4] as f32);
     }
@@ -1075,7 +1075,7 @@ mod tests {
         for _ in 0..10 {
             b.tick(centre, Some(DVec3::new(2.5, 64.0, 0.5)), &mut rand);
         }
-        // Abre de 0,1 em 0,1 até 1 e gira para +X (atan2(0, 2) = 0).
+        // Opens 0.1 by 0.1 up to 1 and turns toward +X (atan2(0, 2) = 0).
         assert_eq!(b.spread, 1.0);
         assert!(b.rotation.abs() < 1e-3, "{}", b.rotation);
         for _ in 0..10 {
@@ -1128,7 +1128,7 @@ mod tests {
 
     #[test]
     fn parses_tile_entity_packets() {
-        // 0x35: posição, tipo 4 (cabeça) e NBT { SkullType: 3b } com nome vazio.
+        // 0x35: position, type 4 (head) and NBT { SkullType: 3b } with an empty name.
         let mut body = encode_pos(-5, 70, 12).to_vec();
         body.push(4);
         body.extend_from_slice(&[10, 0, 0, 1, 0, 9]);
@@ -1141,7 +1141,7 @@ mod tests {
             }
             e => panic!("{e:?}"),
         }
-        // 0x33: quatro linhas de JSON.
+        // 0x33: four lines of JSON.
         let mut body = encode_pos(1, 2, 3).to_vec();
         for l in ["\"a\"", "\"b\"", "", "{\"text\":\"d\"}"] {
             body.extend(string(l));
@@ -1149,7 +1149,7 @@ mod tests {
         let TileEvent::Sign { pos, lines } = parse_packet(0x33, &body).unwrap() else { panic!() };
         assert_eq!(pos, (1, 2, 3));
         assert_eq!(lines[3], "{\"text\":\"d\"}");
-        // 0x24: evento 1, parâmetro 2, bloco 54 (VarInt).
+        // 0x24: event 1, parameter 2, block 54 (VarInt).
         let mut body = encode_pos(0, 64, 0).to_vec();
         body.extend_from_slice(&[1, 2, 54]);
         assert_eq!(parse_packet(0x24, &body).unwrap(), TileEvent::Action { pos: (0, 64, 0), event: 1, param: 2, block: 54 });
@@ -1163,7 +1163,7 @@ mod tests {
         t.scan_column(&w, 0, 0);
         t.scan_column(&w, -1, 0);
         assert_eq!(t.tiles.len(), 2);
-        // Sinal recebido fica na posição; trocar de bloco (outro id) remove, mesmo id mantém.
+        // A received sign stays at the position; swapping the block (another id) removes it, the same id keeps it.
         let mut sounds = Vec::new();
         t.handle(TileEvent::Sign { pos: (-3, 70, 4), lines: ["\"oi\"".into(), String::new(), String::new(), "{\"text\":\"x\",\"color\":\"red\"}".into()] }, &w, &mut sounds);
         assert_eq!(t.tiles[&(-3, 70, 4)].text[0], "oi");
@@ -1174,11 +1174,11 @@ mod tests {
         assert!(!t.tiles.contains_key(&(1, 64, 1)));
         t.block_changed(2, 64, 2, WALL_SIGN << 4 | 2);
         assert!(t.tiles.contains_key(&(2, 64, 2)));
-        // Chunk descarregado leva as tile entities junto.
+        // Unloaded chunk takes its tile entities along.
         w.unload(-1, 0);
         t.unload_column(-1, 0);
         assert!(!t.tiles.contains_key(&(-3, 70, 4)));
-        // Reenvio do chunk: valem só os blocos que o mundo tem (o baú em 1,64,1; a placa em 2,64,2 era só do evento).
+        // Chunk resend: only the blocks the world has count (the chest at 1,64,1; the sign at 2,64,2 was only from the event).
         t.scan_column(&w, 0, 0);
         assert_eq!(t.tiles.keys().copied().collect::<Vec<_>>(), vec![(1, 64, 1)]);
     }
@@ -1205,7 +1205,7 @@ mod tests {
         }
         assert_eq!(t.tiles[&(1, 64, 1)].lid, 0.0);
         assert_eq!(sounds.iter().filter(|s| s.name == "random.chestclosed").count(), 1);
-        // A tampa só sobe 0,1 por tick.
+        // The lid only rises 0.1 per tick.
         let tile = Tile { lid: 0.5, prev_lid: 0.4, ..Default::default() };
         assert!((tile.lid_angle(1.0) + (1.0 - 0.5f32.powi(3)) * PI / 2.0).abs() < 1e-6);
         assert_eq!(Tile::default().lid_angle(0.5), 0.0 * -1.0);
@@ -1226,14 +1226,14 @@ mod tests {
     #[test]
     fn chest_model_geometry() {
         let m = ChestModel::new(false);
-        // Tampa, trinco e corpo: 3 caixas, 6 faces cada.
+        // Lid, latch and body: 3 boxes, 6 faces each.
         assert_eq!(m.lid.quad_count() + m.knob.quad_count() + m.below.quad_count(), 18);
-        // UV do corpo (0,19) 14x10x14: frente (-Z) em u 14..28, v 33..43.
+        // Body UV (0,19) 14x10x14: front (-Z) at u 14..28, v 33..43.
         let faces = m.below.cubes[0].faces();
         let (_, uv, normal) = faces[4];
         assert_eq!(normal, -Vec3::Z);
         assert_eq!((uv[1], uv[3]), ([14.0, 33.0], [28.0, 43.0]));
-        // Topo da tampa (0,0) 14x5x14: u 14..28, v 0..14.
+        // Lid top (0,0) 14x5x14: u 14..28, v 0..14.
         let (_, uv, normal) = m.lid.cubes[0].faces()[2];
         assert_eq!(normal, -Vec3::Y);
         assert_eq!((uv[2], uv[0]), ([14.0, 14.0], [28.0, 0.0]));
@@ -1242,21 +1242,21 @@ mod tests {
         assert_eq!(big.lid.cubes[0].size, [30, 5, 14]);
         assert_eq!(big.knob.pivot.x, 16.0);
         let faces = big.below.cubes[0].faces();
-        // Corpo largo (0,19) 30x10x14: frente em u 14..44, v 33..43.
+        // Wide body (0,19) 30x10x14: front at u 14..44, v 33..43.
         assert_eq!((faces[4].1[1], faces[4].1[3]), ([14.0, 33.0], [44.0, 43.0]));
     }
 
     #[test]
     fn chest_matrix_places_model_in_block() {
-        // Fechado, virado para o sul (meta 3): ocupa 1..15 em X/Z e 0..14 em altura (em 1/16).
+        // Closed, facing south (meta 3): occupies 1..15 in X/Z and 0..14 in height (in 1/16).
         let g = emit_chest(false, (10, 64, 20), 3, Adjacent::default(), 0.0);
         let (lo, hi) = bounds(&g);
         let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
         assert!(near(lo[0], 10.0 + 1.0 / 16.0) && near(hi[0], 10.0 + 15.0 / 16.0), "{lo:?} {hi:?}");
         assert!(near(lo[1], 64.0) && near(hi[1], 64.0 + 14.0 / 16.0), "{lo:?} {hi:?}");
-        // O trinco (1 pixel) encosta na face da frente: z vai até 21,0.
+        // The latch (1 pixel) touches the front face: z goes up to 21.0.
         assert!(near(lo[2], 20.0 + 1.0 / 16.0) && near(hi[2], 21.0), "{lo:?} {hi:?}");
-        // O trinco fica do lado da frente: para o sul (meta 3) é +Z; para o norte (meta 2), -Z.
+        // The latch is on the front side: for south (meta 3) it is +Z; for north (meta 2), -Z.
         let knob = |meta: u16| {
             let mut geo = Geometry::default();
             let mut sink = Sink { geo: &mut geo, tex: (64.0, 64.0), tint: [1.0; 3], alpha: 255, light: FULL_LIGHT, lights: crate::models::WORLD_LIGHTS };
@@ -1269,34 +1269,34 @@ mod tests {
         assert!(n[1] < -0.4 && n[0].abs() < 1e-4, "{n:?}");
         assert!(w[0] < -0.4 && w[1].abs() < 1e-4, "{w:?}");
         assert!(e[0] > 0.4 && e[1].abs() < 1e-4, "{e:?}");
-        // Tampa aberta (90°): sobe acima do bloco inteiro e a caixa passa de 14/16.
+        // Open lid (90°): rises above the whole block and the box goes past 14/16.
         let open = emit_chest(false, (0, 0, 0), 3, Adjacent::default(), -PI / 2.0);
         assert!(bounds(&open).1[1] > 14.0 / 16.0 + 0.05);
     }
 
     #[test]
     fn double_chest_joins_neighbours() {
-        // Dois baús lado a lado em X, ambos virados para o sul: a metade em -X desenha o duplo.
+        // Two chests side by side in X, both facing south: the -X half draws the double.
         let w = world_with(&[(4, 64, 4, CHEST << 4 | 3), (5, 64, 4, CHEST << 4 | 3), (8, 64, 8, CHEST << 4 | 2), (8, 64, 9, CHEST << 4 | 2), (2, 64, 2, CHEST << 4 | 3), (3, 64, 2, TRAPPED_CHEST << 4 | 3)]);
         let a = Adjacent::of(&w, (4, 64, 4), CHEST);
         let b = Adjacent::of(&w, (5, 64, 4), CHEST);
         assert!(a.draws() && a.large() && a.x_pos);
         assert!(!b.draws() && b.x_neg);
-        // Em Z: o de menor Z desenha.
+        // In Z: the one with the lower Z draws.
         assert!(Adjacent::of(&w, (8, 64, 8), CHEST).draws() && Adjacent::of(&w, (8, 64, 8), CHEST).z_pos);
         assert!(!Adjacent::of(&w, (8, 64, 9), CHEST).draws());
-        // Tipo diferente (baú armadilha) não junta.
+        // A different type (trapped chest) does not join.
         let c = Adjacent::of(&w, (2, 64, 2), CHEST);
         assert!(c.draws() && !c.large());
-        // O duplo ocupa 2 blocos em X (1/16 a 31/16).
+        // The double occupies 2 blocks in X (1/16 to 31/16).
         let g = emit_chest(true, (4, 64, 4), 3, a, 0.0);
         let (lo, hi) = bounds(&g);
         assert!((lo[0] - (4.0 + 1.0 / 16.0)).abs() < 1e-4 && (hi[0] - (4.0 + 31.0 / 16.0)).abs() < 1e-4, "{lo:?} {hi:?}");
-        // Virado para o norte (meta 2), o duplo anda 1 em X antes de girar e continua dentro dos 2 blocos.
+        // Facing north (meta 2), the double moves 1 in X before rotating and stays within the 2 blocks.
         let g = emit_chest(true, (8, 64, 8), 2, Adjacent { x_pos: true, ..Default::default() }, 0.0);
         let (lo, hi) = bounds(&g);
         assert!((lo[0] - (8.0 + 1.0 / 16.0)).abs() < 1e-4 && (hi[0] - (8.0 + 31.0 / 16.0)).abs() < 1e-4, "{lo:?} {hi:?}");
-        // Virado para o leste (meta 5) com vizinho em +Z: o duplo cobre os dois blocos em Z.
+        // Facing east (meta 5) with a neighbor at +Z: the double covers both blocks in Z.
         let g = emit_chest(true, (8, 64, 8), 5, Adjacent { z_pos: true, ..Default::default() }, 0.0);
         let (lo, hi) = bounds(&g);
         assert!((lo[2] - (8.0 + 1.0 / 16.0)).abs() < 1e-4 && (hi[2] - (8.0 + 31.0 / 16.0)).abs() < 1e-4, "{lo:?} {hi:?}");
@@ -1306,25 +1306,25 @@ mod tests {
     fn sign_rotation_matches_block_data() {
         let front = |m: &Mat4| m.transform_vector3(Vec3::Z);
         let near = |a: Vec3, b: Vec3| (a - b).length() < 1e-5;
-        // Em pé: meta * 22,5° no sentido horário visto de cima; 0 sul, 4 oeste, 8 norte, 12 leste.
+        // Standing: meta * 22.5° clockwise seen from above; 0 south, 4 west, 8 north, 12 east.
         assert!(near(front(&sign_matrix((0, 0, 0), true, 0)), Vec3::Z));
         assert!(near(front(&sign_matrix((0, 0, 0), true, 4)), -Vec3::X));
         assert!(near(front(&sign_matrix((0, 0, 0), true, 8)), -Vec3::Z));
         assert!(near(front(&sign_matrix((0, 0, 0), true, 12)), Vec3::X));
-        // 22,5° entre dois valores seguidos.
+        // 22.5° between two consecutive values.
         let a = front(&sign_matrix((0, 0, 0), true, 1));
         assert!(near(a, Vec3::new(-(22.5f32.to_radians()).sin(), 0.0, (22.5f32.to_radians()).cos())));
-        // Na parede: 3 sul, 2 norte, 4 oeste, 5 leste.
+        // On the wall: 3 south, 2 north, 4 west, 5 east.
         assert!(near(front(&sign_matrix((0, 0, 0), false, 3)), Vec3::Z));
         assert!(near(front(&sign_matrix((0, 0, 0), false, 2)), -Vec3::Z));
         assert!(near(front(&sign_matrix((0, 0, 0), false, 4)), -Vec3::X));
         assert!(near(front(&sign_matrix((0, 0, 0), false, 5)), Vec3::X));
-        // Altura: 0,75 * 2/3 = meio bloco; na parede desce 0,3125 e recua 0,4375.
+        // Height: 0.75 * 2/3 = half a block; on the wall it drops 0.3125 and sets back 0.4375.
         let p = sign_matrix((3, 70, 5), true, 0).transform_point3(Vec3::ZERO);
         assert!(near(p, Vec3::new(3.5, 70.5, 5.5)));
         let p = sign_matrix((3, 70, 5), false, 3).transform_point3(Vec3::ZERO);
         assert!(near(p, Vec3::new(3.5, 70.5 - 0.3125, 5.5 - 0.4375)));
-        // Modelo: tábua 24x12x2 e poste 2x14x2.
+        // Model: 24x12x2 board and 2x14x2 post.
         let m = SignModel::new();
         assert_eq!(m.board.cubes[0].size, [24, 12, 2]);
         assert_eq!(m.stick.cubes[0].uv, (0, 14));
@@ -1340,7 +1340,7 @@ mod tests {
         sink.part(&model.stick, &m);
         assert_eq!(geo.vertices.len(), 12 * 4);
         let (lo, hi) = bounds(&geo);
-        // Largura 24/16 * 2/3 = 1 bloco; do poste (embaixo) à ponta da tábua: 26/16 * 2/3.
+        // Width 24/16 * 2/3 = 1 block; from the post (bottom) to the tip of the board: 26/16 * 2/3.
         assert!((hi[0] - lo[0] - 1.0).abs() < 1e-4);
         assert!((hi[1] - lo[1] - 26.0 / 16.0 * SIGN_SCALE).abs() < 1e-4);
         assert!(lo[1] > -1e-4, "o poste fica sobre o chão: {lo:?}");
@@ -1348,18 +1348,18 @@ mod tests {
 
     #[test]
     fn skull_placement_and_models() {
-        // No chão: centro do bloco, giro Rot * 22,5°.
+        // On the floor: block center, rotation Rot * 22.5°.
         let (m, yaw) = skull_matrix((1, 2, 3), 1, 4);
         assert_eq!(yaw, 90.0);
         assert!((m.transform_point3(Vec3::ZERO) - Vec3::new(1.5, 2.0, 3.5)).length() < 1e-6);
-        // Na parede: para o norte (2) recua para z+0,74; sul (3) gira 180°; oeste (4) 270°; leste (5) 90°.
+        // On the wall: facing north (2) sets back to z+0.74; south (3) rotates 180°; west (4) 270°; east (5) 90°.
         let (m, yaw) = skull_matrix((1, 2, 3), 2, 7);
         assert_eq!(yaw, 7.0 * 22.5);
         assert!((m.transform_point3(Vec3::ZERO) - Vec3::new(1.5, 2.25, 3.74)).length() < 1e-6);
         assert_eq!(skull_matrix((0, 0, 0), 3, 9).1, 180.0);
         assert_eq!(skull_matrix((0, 0, 0), 4, 9).1, 270.0);
         assert_eq!(skull_matrix((0, 0, 0), 5, 9).1, 90.0);
-        // Cabeça de esqueleto: 1 caixa em 64x32; de jogador/zumbi: cabeça + camada externa em 64x64.
+        // Skeleton head: 1 box at 64x32; player/zombie: head + outer layer at 64x64.
         let mut geo = Geometry::default();
         let mut sink = Sink { geo: &mut geo, tex: (64.0, 64.0), tint: [1.0; 3], alpha: 255, light: FULL_LIGHT, lights: crate::models::WORLD_LIGHTS };
         SkullModel::new(false).emit(&mut sink, &Mat4::IDENTITY, 0.0);
@@ -1368,7 +1368,7 @@ mod tests {
         assert_eq!((h.tex, h.hat.as_ref().unwrap().cubes[0].inflate), ((64.0, 64.0), 0.25));
         assert_eq!(skull_texture(1), "entity/skeleton/wither_skeleton");
         assert_eq!(skull_texture(4), "entity/creeper/creeper");
-        // O giro vira ângulo em Y: com 90° a frente (-Z) da cabeça aponta para outro eixo.
+        // The rotation becomes an angle around Y: at 90° the head's front (-Z) points along another axis.
         let mut geo = Geometry::default();
         let mut sink = Sink { geo: &mut geo, tex: (64.0, 32.0), tint: [1.0; 3], alpha: 255, light: FULL_LIGHT, lights: crate::models::WORLD_LIGHTS };
         let mut model = SkullModel::new(false);
@@ -1420,13 +1420,13 @@ mod tests {
         assert_eq!(entity_item(&slot(146, 0, None)), Some(EntityItem::TrappedChest));
         assert_eq!(entity_item(&slot(130, 0, None)), Some(EntityItem::EnderChest));
         assert_eq!(entity_item(&slot(1, 0, None)), None);
-        // Estandarte sem tag: a base é o dano & 15; com `Base` na tag, vale a tag.
+        // Banner without a tag: the base is the damage & 15; with `Base` in the tag, the tag applies.
         let Some(EntityItem::Banner(d)) = entity_item(&slot(425, 5, None)) else { panic!() };
         assert_eq!((d.base, d.layers.len()), (5, 0));
         let tag = c(vec![("BlockEntityTag", c(vec![("Base", Nbt::Int(2)), ("Patterns", Nbt::List(vec![c(vec![("Pattern", Nbt::String("cr".into())), ("Color", Nbt::Int(1))])]))]))]);
         let Some(EntityItem::Banner(d)) = entity_item(&slot(425, 5, Some(tag))) else { panic!() };
         assert_eq!((d.base, d.layers.len()), (2, 1));
-        // Cabeça: `SkullOwner` por nome.
+        // Head: `SkullOwner` by name.
         let Some(EntityItem::Skull { skull_type, owner }) = entity_item(&slot(397, 3, Some(c(vec![("SkullOwner", Nbt::String("Notch".into()))])))) else { panic!() };
         assert_eq!((skull_type, owner.and_then(|o| o.name)), (3, Some("Notch".to_string())));
         let v = entity_variant(EntityItem::Banner(d.clone()));
@@ -1440,11 +1440,11 @@ mod tests {
         let mut geo = Geometry::default();
         let mut sink = Sink { geo: &mut geo, tex: (64.0, 64.0), tint: [1.0; 3], alpha: 255, light: FULL_LIGHT, lights: crate::models::WORLD_LIGHTS };
         emit_item(&EntityItem::Chest, &mut sink, &Mat4::IDENTITY);
-        // Baú sem mundo: ocupa 14 x 14 x 10 pixels dentro do bloco, apoiado em y = 0.
+        // Chest without a world: occupies 14 x 14 x 10 pixels inside the block, resting on y = 0.
         let (lo, hi) = bounds(&geo);
         assert!((lo[1] - 0.0).abs() < 1e-4 && (hi[1] - 0.875).abs() < 1e-4, "{lo:?} {hi:?}");
         assert!(lo[0] >= 0.0 && hi[0] <= 1.0 && lo[2] >= 0.0 && hi[2] <= 1.0, "{lo:?} {hi:?}");
-        // Cabeça: 8 px de cubo, dobrada pelo scale(2): ocupa o bloco inteiro, centrada em (0,5; 0,5).
+        // Head: 8 px cube, doubled by scale(2): occupies the whole block, centered at (0.5; 0.5).
         let mut geo = Geometry::default();
         let mut sink = Sink { geo: &mut geo, tex: (64.0, 32.0), tint: [1.0; 3], alpha: 255, light: FULL_LIGHT, lights: crate::models::WORLD_LIGHTS };
         emit_item(&EntityItem::Skull { skull_type: 0, owner: None }, &mut sink, &Mat4::IDENTITY);

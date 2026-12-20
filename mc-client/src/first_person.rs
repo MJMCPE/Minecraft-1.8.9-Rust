@@ -1,7 +1,7 @@
-//! Primeira pessoa (`ItemRenderer.renderItemInFirstPerson`): braço com a skin,
-//! item na mão (bloco 3D ou item com espessura do `ItemModelGenerator`), troca de
-//! item (`updateEquippedItem`), soco, comer/beber, defender com a espada e arco.
-//! As transformações de `firstperson` vêm dos `models/item/*.json` do jar.
+//! First person (`ItemRenderer.renderItemInFirstPerson`): arm with the skin,
+//! held item (3D block or item with thickness from `ItemModelGenerator`), swap of
+//! item (`updateEquippedItem`), punch, eat/drink, block with the sword and bow.
+//! The `firstperson` transforms come from the jar's `models/item/*.json`.
 
 use std::collections::HashMap;
 
@@ -19,7 +19,7 @@ use crate::models::{diffuse_with, Anim, Biped, Sink};
 use crate::mth;
 use crate::physics::{Player, UseAction};
 
-/// Luzes do `RenderHelper.enableStandardItemLighting` (antes do giro).
+/// Lights from `RenderHelper.enableStandardItemLighting` (before the rotation).
 const LIGHT0: Vec3 = Vec3::new(0.2, 1.0, -0.7);
 const LIGHT1: Vec3 = Vec3::new(-0.2, 1.0, 0.7);
 
@@ -43,13 +43,13 @@ impl Display {
     }
 }
 
-/// Quadrilátero de modelo em pixels (0..16), UV final na textura e normal.
+/// Model quad in pixels (0..16), final UV in the texture and normal.
 #[derive(Clone, Debug)]
 pub struct MQuad {
     pub pos: [Vec3; 4],
     pub uv: [[f32; 2]; 4],
     pub normal: Vec3,
-    /// Cor RGB multiplicada (0xFFFFFF = sem tinta).
+    /// Multiplied RGB color (0xFFFFFF = no tint).
     pub tint: u32,
 }
 
@@ -61,20 +61,20 @@ pub struct ItemModel {
     /// `display.firstperson` e `display.thirdperson`.
     pub display: Option<Display>,
     pub display_tp: Option<Display>,
-    /// `display.ground` (item no chão) e `display.fixed` (moldura); ausentes = sem transformação.
+    /// `display.ground` (item on the ground) and `display.fixed` (frame); absent = no transform.
     pub display_ground: Option<Display>,
     pub display_fixed: Option<Display>,
-    /// `display.head` (`TransformType.HEAD`: bloco na cabeça, `LayerCustomHead`).
+    /// `display.head` (`TransformType.HEAD`: block on the head, `LayerCustomHead`).
     pub display_head: Option<Display>,
-    /// `builtin/entity`: desenhado por `TileEntityItemStackRenderer` (baús, cabeça, estandarte), sem quads.
+    /// `builtin/entity`: drawn by `TileEntityItemStackRenderer` (chests, head, banner), with no quads.
     pub entity: bool,
 }
 
 impl ItemModel {
-    /// `ItemRenderer.renderItem` a partir de `m`: dobra o 3D, aplica o display e o -0.5 do RenderItem.
+    /// `ItemRenderer.renderItem` from `m`: doubles the 3D, applies the display and RenderItem's -0.5.
     pub fn item_matrix(&self, mut m: Mat4, third_person: bool) -> Mat4 {
-        // Um 2x para todo item: `ItemRenderer.renderItem` dobra os `isGui3d` (blocos) e
-        // `RenderItem.preTransform` dobra os outros (itens planos).
+        // A 2x for every item: `ItemRenderer.renderItem` doubles the `isGui3d` ones (blocks) and
+        // `RenderItem.preTransform` doubles the others (flat items).
         m *= Mat4::from_scale(Vec3::splat(2.0));
         if let Some(d) = if third_person { self.display_tp } else { self.display } {
             m *= d.matrix();
@@ -82,7 +82,7 @@ impl ItemModel {
         m * Mat4::from_scale(Vec3::splat(0.5)) * tr(-0.5, -0.5, -0.5)
     }
 
-    /// Geometria do item `builtin/entity` (`renderByItem`) com a textura de `tex`.
+    /// Geometry of the `builtin/entity` item (`renderByItem`) with the texture from `tex`.
     pub fn emit_entity(&self, item: &crate::tile_entities::EntityItem, m: Mat4, third_person: bool, lights: &[Vec3; 2], light: [u8; 4], geo: &mut Geometry) {
         let mut sink = Sink { geo, tex: (64.0, 64.0), tint: [1.0; 3], alpha: 255, light, lights: *lights };
         crate::tile_entities::emit_item(item, &mut sink, &builtin_matrix(self.item_matrix(m, third_person)));
@@ -93,7 +93,7 @@ impl ItemModel {
         self.emit_raw(m, lights, light, geo);
     }
 
-    /// Quads com `m` já completa (`RenderItem.renderItem`: escala 0.5 e translação -0.5 inclusas por quem chama).
+    /// Quads with `m` already complete (`RenderItem.renderItem`: scale 0.5 and translation -0.5 included by the caller).
     pub fn emit_raw(&self, m: Mat4, lights: &[Vec3; 2], light: [u8; 4], geo: &mut Geometry) {
         for q in &self.quads {
             let n = m.transform_vector3(q.normal).normalize_or_zero();
@@ -106,15 +106,15 @@ impl ItemModel {
     }
 }
 
-/// Modelos de item já montados (por id e dano), usados na mão e na terceira pessoa.
+/// Already built item models (by id and damage), used in hand and in third person.
 #[derive(Default)]
 pub struct ItemModels {
     models: HashMap<(i16, i16), Option<std::rc::Rc<ItemModel>>>,
-    /// Modelos trocados (`entity_override`) por item e nome.
+    /// Swapped models (`entity_override`) by item and name.
     named: HashMap<(i16, i16, &'static str), Option<std::rc::Rc<ItemModel>>>,
     lib: ModelLib,
-    /// Quadro atual de `TextureCompass`/`TextureClock` (345, 347): a geometria sai do primeiro quadro
-    /// (`ItemModelGenerator`) e a textura amostrada é o sprite animado do atlas.
+    /// Current frame of `TextureCompass`/`TextureClock` (345, 347): the geometry comes from the first frame
+    /// (`ItemModelGenerator`) and the sampled texture is the atlas's animated sprite.
     live: HashMap<i16, RgbaImage>,
 }
 
@@ -132,7 +132,7 @@ impl ItemModels {
         m
     }
 
-    /// `get`, ou o modelo trocado `name` quando há um (`entity_override`).
+    /// `get`, or the swapped model `name` when there is one (`entity_override`).
     pub fn get_for(&mut self, id: i16, damage: i16, name: Option<&'static str>, jar: &mut Jar, table: &BlockTable, r: &mut Renderer) -> Option<std::rc::Rc<ItemModel>> {
         let Some(name) = name else { return self.get(id, damage, jar, table, r) };
         if let Some(m) = self.named.get(&(id, damage, name)) {
@@ -143,7 +143,7 @@ impl ItemModels {
         m
     }
 
-    /// Bússola e relógio mudaram de quadro: regrava a textura dos modelos já montados.
+    /// Compass and clock changed frame: rewrites the texture of the already built models.
     pub fn set_live(&mut self, id: i16, img: RgbaImage, r: &mut Renderer) {
         for ((mid, _), m) in &self.models {
             if *mid == id {
@@ -156,7 +156,7 @@ impl ItemModels {
     }
 }
 
-/// Modelo gerado de uma camada (`builtin/compass`/`builtin/clock`): troca a imagem pelo quadro vivo.
+/// Generated model of one layer (`builtin/compass`/`builtin/clock`): swaps the image for the live frame.
 fn write_live(m: &ItemModel, img: &RgbaImage, r: &mut Renderer) {
     let Tex::Custom(tid) = m.tex else { return };
     let Some(&(w, h)) = r.custom_size(tid).as_ref() else { return };
@@ -167,7 +167,7 @@ fn write_live(m: &ItemModel, img: &RgbaImage, r: &mut Renderer) {
     r.update_texture(tid, frame.as_raw());
 }
 
-/// Cantos de uma face (`EnumFaceDirection`) e a normal, na ordem 0 baixo, 1 cima, 2 norte, 3 sul, 4 oeste, 5 leste.
+/// Corners of a face (`EnumFaceDirection`) and the normal, in the order 0 down, 1 up, 2 north, 3 south, 4 west, 5 east.
 fn face_corners(face: usize, a: Vec3, b: Vec3) -> ([Vec3; 4], Vec3) {
     let v = Vec3::new;
     match face {
@@ -180,12 +180,12 @@ fn face_corners(face: usize, a: Vec3, b: Vec3) -> ([Vec3; 4], Vec3) {
     }
 }
 
-/// Vértice i recebe (u1,v1), (u1,v2), (u2,v2), (u2,v1) (`BlockFaceUV`, rotação 0).
+/// Vertex i receives (u1,v1), (u1,v2), (u2,v2), (u2,v1) (`BlockFaceUV`, rotation 0).
 fn corner_uv(uv: [f32; 4]) -> [[f32; 2]; 4] {
     [[uv[0], uv[1]], [uv[0], uv[3]], [uv[2], uv[3]], [uv[2], uv[1]]]
 }
 
-/// `ItemModelGenerator`: frente e verso da camada e uma tira por borda de pixel opaco.
+/// `ItemModelGenerator`: front and back of the layer and one strip per opaque pixel edge.
 pub fn generated_quads(img: &RgbaImage) -> Vec<MQuad> {
     let (w, h) = (img.width() as i32, img.width() as i32);
     let transparent = |x: i32, y: i32| x < 0 || y < 0 || x >= w || y >= h || img.get_pixel(x as u32, y as u32).0[3] == 0;
@@ -197,7 +197,7 @@ pub fn generated_quads(img: &RgbaImage) -> Vec<MQuad> {
     };
     out.push(full(3, [0.0, 0.0, 16.0, 16.0]));
     out.push(full(2, [16.0, 0.0, 0.0, 16.0]));
-    // Spans: (lado, min, max, linha/coluna). Lado: 0 UP, 1 DOWN, 2 LEFT, 3 RIGHT.
+    // Spans: (side, min, max, row/column). Side: 0 UP, 1 DOWN, 2 LEFT, 3 RIGHT.
     let mut spans: Vec<(usize, i32, i32, i32)> = Vec::new();
     let dirs = [(0, -1), (0, 1), (-1, 0), (1, 0)];
     for y in 0..h {
@@ -224,7 +224,7 @@ pub fn generated_quads(img: &RgbaImage) -> Vec<MQuad> {
     let (fw, fh) = (w as f32, h as f32);
     for (side, lo, hi, key) in spans {
         let (b, c, d) = (lo as f32, hi as f32, key as f32);
-        // (x0, y0, x1, y1) da caixa e (u0, v0, u1, v1) da UV, antes das escalas.
+        // (x0, y0, x1, y1) of the box and (u0, v0, u1, v1) of the UV, before the scales.
         let (mut x0, mut y0, mut x1, mut y1, u0, v0, u1, v1, su, sv) = match side {
             0 => (b, d, c + 1.0, d, b, d, c + 1.0, d, 16.0 / fw, 16.0 / (fh - 1.0)),
             1 => (b, d + 1.0, c + 1.0, d + 1.0, b, d, c + 1.0, d, 16.0 / fw, 16.0 / (fh - 1.0)),
@@ -237,22 +237,22 @@ pub fn generated_quads(img: &RgbaImage) -> Vec<MQuad> {
         y0 = 16.0 - y0 * ky;
         y1 = 16.0 - y1 * ky;
         let uv = [u0 * su, v0 * sv, u1 * su, v1 * sv];
-        // Lado -> face e caixa da BlockPart (de/até).
+        // Side -> face and BlockPart box (from/to).
         let (face, a, bb) = match side {
             0 => (1, Vec3::new(x0, y0, 7.5), Vec3::new(x1, y0, 8.5)),
             1 => (0, Vec3::new(x0, y1, 7.5), Vec3::new(x1, y1, 8.5)),
             2 => (5, Vec3::new(x0, y0, 7.5), Vec3::new(x0, y1, 8.5)),
             _ => (4, Vec3::new(x1, y0, 7.5), Vec3::new(x1, y1, 8.5)),
         };
-        // A BlockPart guarda de/até como vieram (o Y já invertido): os índices do
-        // `EnumFaceDirection` pegam "de" e "até" assim mesmo, sem ordenar.
+        // The BlockPart keeps from/to as they came (Y already inverted): the
+        // `EnumFaceDirection` indices take "from" and "to" as they are, without sorting.
         let (pos, normal) = face_corners(face, a, bb);
         out.push(MQuad { pos, uv: corner_uv(uv).map(|[u, v]| [u / 16.0, v / 16.0]), normal, tint: 0xFFFFFF });
     }
     out
 }
 
-/// Primeiro quadro (texturas animadas são tiras verticais).
+/// First frame (animated textures are vertical strips).
 fn first_frame(img: RgbaImage) -> RgbaImage {
     let w = img.width();
     if img.height() > w {
@@ -276,7 +276,7 @@ impl Default for FirstPerson {
     }
 }
 
-/// `ItemStack.getIsItemStackEqual`: quantidade, item, dano e NBT.
+/// `ItemStack.getIsItemStackEqual`: count, item, damage and NBT.
 fn same_stack(a: &Slot, b: &Slot) -> bool {
     a.id == b.id && a.count == b.count && a.damage == b.damage && a.raw_nbt == b.raw_nbt
 }
@@ -299,7 +299,7 @@ impl FirstPerson {
         }
     }
 
-    /// Geometria da mão/item no espaço da câmera (`renderItemInFirstPerson`).
+    /// Hand/item geometry in camera space (`renderItemInFirstPerson`).
     #[allow(clippy::too_many_arguments)]
     #[allow(clippy::too_many_arguments)]
     pub fn build(&mut self, p: &Player, partial: f32, base: Mat4, light: [u8; 4], skin: Option<(u32, bool, u8)>, fishing: bool, items: &mut ItemModels, jar: &mut Jar, table: &BlockTable, r: &mut Renderer, (maps, textures): (&mut crate::maps::Maps, &mut crate::skins::Textures)) -> Vec<DrawItem> {
@@ -307,21 +307,21 @@ impl FirstPerson {
         let f1 = p.swing(partial);
         let f2 = p.prev_pitch + (p.pitch - p.prev_pitch) * partial;
         let f3 = p.prev_yaw + (p.yaw - p.prev_yaw) * partial;
-        // rotateArroundXAndY: as luzes ficam presas à visão do jogador.
+        // rotateArroundXAndY: the lights stay fixed to the player's view.
         let lm = base * rot(f2, 1.0, 0.0, 0.0) * rot(f3, 0.0, 1.0, 0.0);
         let lights = [lm.transform_vector3(LIGHT0).normalize(), lm.transform_vector3(LIGHT1).normalize()];
-        // rotateWithPlayerRotations: o braço atrasa um pouco ao virar.
+        // rotateWithPlayerRotations: the arm lags slightly when turning.
         let arm_pitch = p.prev_render_arm_pitch + (p.render_arm_pitch - p.prev_render_arm_pitch) * partial;
         let arm_yaw = p.prev_render_arm_yaw + (p.render_arm_yaw - p.prev_render_arm_yaw) * partial;
         let mut m = base * rot((p.pitch - arm_pitch) * 0.1, 1.0, 0.0, 0.0) * rot((p.yaw - arm_yaw) * 0.1, 0.0, 1.0, 0.0);
         let mut out = Vec::new();
         if let Some(item) = self.item.clone().filter(|i| i.id == 358) {
-            // renderItemMap(jogador, pitch, equipado, balanço).
+            // renderItemMap(player, pitch, equipped, swing).
             let s = f1.sqrt();
             m *= tr(-0.4 * mth::sin(s * mth::PI), 0.2 * mth::sin(s * mth::PI * 2.0), -0.2 * mth::sin(f1 * mth::PI));
             let a = map_angle(f2);
             m *= tr(0.0, 0.04, -0.72) * tr(0.0, f * -1.2, 0.0) * tr(0.0, a * -0.5, 0.0) * rot(90.0, 0.0, 1.0, 0.0) * rot(a * -85.0, 0.0, 0.0, 1.0);
-            // renderPlayerArms: os dois braços com a pose de quem segura um item (heldItemRight = 1).
+            // renderPlayerArms: both arms with the pose of someone holding an item (heldItemRight = 1).
             if let Some((tex, slim, parts)) = skin {
                 let mut model = Biped::player(slim);
                 model.set_skin_parts(parts);
@@ -342,7 +342,7 @@ impl FirstPerson {
             let f5 = mth::sin(f1.sqrt() * mth::PI);
             m *= rot(f4 * -20.0, 0.0, 1.0, 0.0) * rot(f5 * -20.0, 0.0, 0.0, 1.0) * rot(f5 * -80.0, 1.0, 0.0, 0.0) * Mat4::from_scale(Vec3::splat(0.38));
             m *= rot(90.0, 0.0, 1.0, 0.0) * rot(180.0, 0.0, 0.0, 1.0) * tr(-1.0, -1.0, 0.0) * Mat4::from_scale(Vec3::splat(0.015625));
-            // glNormal3f(0, 0, -1) com a luz de itens ligada: fundo e mapa sombreados pela mesma normal.
+            // glNormal3f(0, 0, -1) with item lighting on: background and map shaded by the same normal.
             let shade = crate::models::diffuse_with(m.transform_vector3(Vec3::new(0.0, 0.0, -1.0)).normalize_or_zero(), &lights);
             let c = (shade * 255.0) as u8;
             if let Some(bg) = textures.jar(r, jar, "map/map_background") {
@@ -387,7 +387,7 @@ impl FirstPerson {
             out.push(DrawItem { tex: model.tex, geo, translucent: model.translucent });
         } else if let Some((tex, slim, parts)) = skin {
             m *= arm_transform(f, f1);
-            // RenderPlayer.renderRightArm: pose parada, sem soco e sem agachar.
+            // RenderPlayer.renderRightArm: idle pose, no punch and no sneaking.
             let mut model = Biped::player(slim);
             model.set_skin_parts(parts);
             model.pose(&Anim::default());
@@ -403,8 +403,8 @@ impl FirstPerson {
     }
 }
 
-/// `RenderItem.renderItem` com `isBuiltInRenderer`: depois do 0,5 e do -0,5 (já em `m`) vem o giro de 180° em
-/// Y antes do `renderByItem`; como `m` já traz o -0,5, ele é desfeito, girado e refeito.
+/// `RenderItem.renderItem` with `isBuiltInRenderer`: after the 0.5 and the -0.5 (already in `m`) comes the 180° turn around
+/// Y before `renderByItem`; since `m` already carries the -0.5, it is undone, turned and redone.
 pub fn builtin_matrix(m: Mat4) -> Mat4 {
     m * tr(0.5, 0.5, 0.5) * rot(180.0, 0.0, 1.0, 0.0) * tr(-0.5, -0.5, -0.5)
 }
@@ -468,7 +468,7 @@ fn bow_transform(count: i32, partial: f32, max: i32) -> Mat4 {
     m * tr(f1 * 0.0, f1 * 0.0, f1 * 0.1) * Mat4::from_scale(Vec3::new(1.0, 1.0, 1.0 + f1 * 0.2))
 }
 
-/// `renderPlayerArm` até o `renderRightArm`.
+/// `renderPlayerArm` up to `renderRightArm`.
 pub fn arm_transform(equip: f32, swing: f32) -> Mat4 {
     let s = swing.sqrt();
     let f = -0.3 * mth::sin(s * mth::PI);
@@ -490,18 +490,18 @@ pub fn arm_transform(equip: f32, swing: f32) -> Mat4 {
 }
 
 /// `ItemModelMesher.getItemModel` + `RenderItem`: `model_name` -> `models/item/<nome>.json` do jar.
-/// Pai de bloco (`block/...`): quads do bake (texturas no atlas de blocos, tinta por `tintindex` com
-/// `layer_color`); `builtin/generated` (e bússola/relógio, que usam a camada base): malha do
-/// `ItemModelGenerator` com uma textura e uma cor por camada `layer0..N`.
-/// `display.firstperson/thirdperson` vêm do próprio JSON, com herança de `parent`.
-/// `builtin/entity` (baú, cabeça, estandarte) usa `tile_entities::emit_item`; pendente: cor de couro por NBT.
+/// Block parent (`block/...`): quads from the bake (textures in the block atlas, tint by `tintindex` with
+/// `layer_color`); `builtin/generated` (and compass/clock, which use the base layer): `ItemModelGenerator`
+/// mesh with one texture and one color per layer `layer0..N`.
+/// `display.firstperson/thirdperson` come from the JSON itself, with `parent` inheritance.
+/// `builtin/entity` (chest, head, banner) uses `tile_entities::emit_item`; pending: leather color from NBT.
 fn build_model(id: i16, damage: i16, jar: &mut Jar, lib: &mut ModelLib, table: &BlockTable, r: &mut Renderer) -> Option<ItemModel> {
     let name = model_name(id, damage)?;
     build_model_named(id, damage, &name, jar, lib, table, r)
 }
 
-/// `RenderItem.renderItemModelForEntity`: modelo trocado pelo estado do jogador — vara com a linha na água
-/// (`fishing_rod_cast`) e arco puxado pelos ticks de uso (`bow_pulling_0..2`).
+/// `RenderItem.renderItemModelForEntity`: model swapped by the player's state — rod with the line in the water
+/// (`fishing_rod_cast`) and bow drawn by use ticks (`bow_pulling_0..2`).
 pub fn entity_override(id: i16, fishing: bool, use_ticks: Option<i32>) -> Option<&'static str> {
     match (id, use_ticks) {
         (346, _) if fishing => Some("fishing_rod_cast"),
@@ -527,7 +527,7 @@ fn build_model_named(id: i16, damage: i16, name: &str, jar: &mut Jar, lib: &mut 
     let (display, display_tp) = (view("firstperson"), view("thirdperson"));
     let tint = |layer: u32| layer_color(id, damage, layer, None);
     let built = match model.builtin.as_deref() {
-        // Baú, cabeça e estandarte: a geometria sai de `tile_entities::emit_item` (precisa do NBT do item).
+        // Chest, head and banner: the geometry comes from `tile_entities::emit_item` (needs the item's NBT).
         Some("builtin/entity") => Some(ItemModel { tex: Tex::Blocks, quads: Vec::new(), gui3d: true, translucent: false, display, display_tp, display_ground: None, display_fixed: None, display_head: None, entity: true }),
         Some("builtin/generated") | Some("builtin/compass") | Some("builtin/clock") => {
             let mut layers: Vec<(RgbaImage, u32)> = Vec::new();
@@ -551,7 +551,7 @@ fn build_model_named(id: i16, damage: i16, name: &str, jar: &mut Jar, lib: &mut 
                 });
                 i as u16
             });
-            // Texturas do modelo -> posição no atlas de blocos.
+            // Model textures -> position in the block atlas.
             let tiles: Vec<Option<u16>> = names
                 .iter()
                 .map(|n| n.strip_prefix("blocks/").and_then(|b| table.textures.iter().position(|t| t == b)).map(|i| i as u16))
@@ -568,7 +568,7 @@ fn build_model_named(id: i16, damage: i16, name: &str, jar: &mut Jar, lib: &mut 
                 let tint = if q.tint >= 0 { tint(q.tint as u32) } else { 0xFFFFFF };
                 quads.push(MQuad { pos, uv, normal, tint });
             }
-            // Bloco translúcido (vidro colorido, gelo): mistura de alfa como o `Block.getRenderBlockPass`.
+            // Translucent block (stained glass, ice): alpha blending like `Block.getRenderBlockPass`.
             let translucent = (0..256).contains(&id) && table.get(((id as u16) << 4) | (damage as u16 & 15)).layer == Layer::Translucent;
             Some(ItemModel { tex: Tex::Blocks, quads, gui3d: true, translucent, display, display_tp, display_ground: None, display_fixed: None, display_head: None, entity: false })
         }
@@ -581,7 +581,7 @@ fn build_model_named(id: i16, damage: i16, name: &str, jar: &mut Jar, lib: &mut 
     })
 }
 
-/// Normais de `EnumFacing` na ordem baixo, cima, norte, sul, oeste, leste.
+/// `EnumFacing` normals in the order down, up, north, south, west, east.
 const FACE_NORMALS: [Vec3; 6] = [
     Vec3::new(0.0, -1.0, 0.0),
     Vec3::new(0.0, 1.0, 0.0),
@@ -591,8 +591,8 @@ const FACE_NORMALS: [Vec3; 6] = [
     Vec3::new(1.0, 0.0, 0.0),
 ];
 
-/// `ItemModelGenerator` com várias camadas: as imagens ficam empilhadas numa só textura e cada
-/// camada gera a própria malha (frente, verso e bordas) com a sua cor (`tintindex`).
+/// `ItemModelGenerator` with several layers: the images are stacked into a single texture and each
+/// layer generates its own mesh (front, back and edges) with its color (`tintindex`).
 fn generated(layers: Vec<(RgbaImage, u32)>, (display, display_tp): (Option<Display>, Option<Display>), r: &mut Renderer) -> Option<ItemModel> {
     let w = layers.first()?.0.width();
     let n = layers.len() as u32;
@@ -622,13 +622,13 @@ mod tests {
     fn troca_de_item_desce_e_sobe_como_no_java() {
         let mut fp = FirstPerson::default();
         let s = Slot { id: 1, count: 1, damage: 0, nbt: None, raw_nbt: Vec::new() };
-        // Começa vazio: progresso 0 -> sobe 0,4 por tick até 1.
+        // Starts empty: progress 0 -> rises 0.4 per tick up to 1.
         fp.update_equipped(None, 0);
         assert_eq!(fp.equipped, 0.4);
         fp.update_equipped(None, 0);
         fp.update_equipped(None, 0);
         assert_eq!(fp.equipped, 1.0);
-        // Pega um bloco: desce até < 0,1, troca, e volta a subir.
+        // Picks a block: goes down to < 0.1, swaps, and rises again.
         let mut seq = Vec::new();
         for _ in 0..6 {
             fp.update_equipped(Some(&s), 0);
@@ -640,7 +640,7 @@ mod tests {
 
     #[test]
     fn item_gerado_tem_frente_verso_e_bordas() {
-        // Quadrado 2x2 opaco no meio de 16x16: cada borda vira uma tira (o Span junta a linha toda).
+        // Opaque 2x2 square in the middle of 16x16: each edge becomes a strip (the Span joins the whole row).
         let mut img = RgbaImage::new(16, 16);
         for y in 7..9 {
             for x in 7..9 {
@@ -649,14 +649,14 @@ mod tests {
         }
         let q = generated_quads(&img);
         assert_eq!(q.len(), 2 + 4);
-        // Tiras de 1/16 de espessura em z (7,5 a 8,5).
+        // Strips 1/16 thick in z (7.5 to 8.5).
         assert!(q.iter().all(|q| q.pos.iter().all(|p| p.z == 7.5 || p.z == 8.5)));
     }
 
     #[test]
     fn braco_parado_fica_no_canto_direito() {
         let m = arm_transform(0.0, 0.0);
-        // A mão (ponta do braço, y=10 px) aparece à direita e abaixo do centro, à frente.
+        // The hand (arm tip, y=10 px) appears to the right and below the center, in front.
         let tip = m.transform_point3(Vec3::new(-5.0 - 1.0, 2.0 + 10.0, 0.0) / 16.0);
         assert!(tip.x > 0.0 && tip.y < 0.0 && tip.z < 0.0, "{tip:?}");
     }

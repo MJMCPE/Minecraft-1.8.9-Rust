@@ -1,6 +1,6 @@
-//! Entidades do cliente: estado vindo da rede, interpolação de 3 ticks
-//! (`setPositionAndRotation2`), corpo x cabeça, balanço de braços e pernas,
-//! soco, lista de jogadores e montagem da geometria de cada quadro (modelos e nomes).
+//! Client entities: state coming from the network, 3-tick interpolation
+//! (`setPositionAndRotation2`), body x head, arm and leg swing,
+//! punch, player list and assembly of each frame's geometry (models and names).
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -17,11 +17,11 @@ use crate::models::{living_matrix, Anim, Biped, Sink, Villager, FULL_LIGHT};
 use crate::physics::Player;
 use crate::skins::{default_skin, skin_from_properties, SkinRef, Textures};
 
-/// Entrada da lista de jogadores (tab).
+/// Player list (tab) entry.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlayerInfo {
     pub name: String,
-    /// Nome de exibição como componente de chat (JSON), se o servidor mandou.
+    /// Display name as a chat component (JSON), if the server sent it.
     pub display_name: Option<String>,
     pub ping: i32,
     pub gamemode: i32,
@@ -32,16 +32,16 @@ pub struct PlayerInfo {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
     Player { uuid: Uuid, name: String, skin: Option<SkinRef> },
-    /// Id de mob do `EntityList` (50 creeper, 54 zumbi, 120 aldeão...).
+    /// `EntityList` mob id (50 creeper, 54 zombie, 120 villager...).
     Mob(u8),
-    /// Tipo de objeto do 0x0E (2 item, 78 armor stand...) e o campo extra.
+    /// Object type from 0x0E (2 item, 78 armor stand...) and the extra field.
     Object { kind: u8, data: i32 },
 }
 
 pub const ARMOR_STAND: u8 = 78;
 pub const ITEM: u8 = 2;
 
-/// Graus de um ângulo em byte.
+/// Degrees of an angle in a byte.
 pub fn angle(b: i8) -> f32 {
     b as f32 * 360.0 / 256.0
 }
@@ -70,11 +70,11 @@ pub fn lerp_rot(prev: f32, cur: f32, t: f32) -> f32 {
     prev + t * d
 }
 
-/// Duração do soco em ticks (`getArmSwingAnimationEnd` sem poções).
+/// Punch duration in ticks (`getArmSwingAnimationEnd` without potions).
 const SWING_END: i32 = 6;
 
-/// Quem segura a coleira (`getLeashedToEntity`) como o `RenderLiving` lê: `prev`/`pos` para interpolar, os
-/// ângulos, a altura dos olhos, se é um nó pendurado (`EntityHanging`) e a caixa para o frustum.
+/// Who holds the leash (`getLeashedToEntity`) as `RenderLiving` reads it: `prev`/`pos` to interpolate, the
+/// angles, the eye height, whether it is a hanging knot (`EntityHanging`) and the box for the frustum.
 #[derive(Clone, Copy, Debug)]
 pub struct Anchor {
     pub prev: DVec3,
@@ -85,23 +85,23 @@ pub struct Anchor {
     pub pitch: f32,
     pub eye: f64,
     pub hanging: bool,
-    /// `getEntityBoundingBox` (a posição atual, não a interpolada).
+    /// `getEntityBoundingBox` (the current position, not the interpolated one).
     pub bb: (DVec3, DVec3),
 }
 
 impl Anchor {
-    /// Uma entidade da lista como segurador: a caixa dela; o nó tem a sua (`EntityLeashKnot`).
+    /// An entity from the list as the holder: its box; the knot has its own (`EntityLeashKnot`).
     pub fn of(e: &Entity) -> Self {
         let (w, h) = e.size();
         let p = e.pos;
         let bb = if matches!(e.kind, Kind::Object { kind: crate::naovivas::LEASH_KNOT, .. }) {
-            // EntityLeashKnot: 0,375 de lado, de y - 0,125 a y + 0,375.
+            // EntityLeashKnot: 0.375 wide, from y - 0.125 to y + 0.375.
             (DVec3::new(p.x - 0.1875, p.y - 0.125, p.z - 0.1875), DVec3::new(p.x + 0.1875, p.y + 0.375, p.z + 0.1875))
         } else {
             let hw = w as f64 / 2.0;
             (DVec3::new(p.x - hw, p.y, p.z - hw), DVec3::new(p.x + hw, p.y + h as f64, p.z + hw))
         };
-        // EntityPlayer.getEyeHeight: 1,62, menos 0,08 agachado; os outros, `Entity.getEyeHeight`.
+        // EntityPlayer.getEyeHeight: 1.62, minus 0.08 when sneaking; the others, `Entity.getEyeHeight`.
         let eye = match e.kind {
             Kind::Player { .. } => {
                 let f: f32 = if e.sneaking() { 1.62 - 0.08 } else { 1.62 };
@@ -113,7 +113,7 @@ impl Anchor {
         Self { prev: e.prev, pos: p, prev_yaw: e.prev_yaw, yaw: e.yaw, prev_pitch: e.prev_pitch, pitch: e.pitch, eye, hanging, bb }
     }
 
-    /// O próprio jogador, fora da lista de entidades: caixa de 0,6 x 1,8.
+    /// The player itself, outside the entity list: a 0.6 x 1.8 box.
     pub fn of_player(p: &Player) -> Self {
         let hw = 0.3;
         Self {
@@ -130,7 +130,7 @@ impl Anchor {
     }
 }
 
-/// `EntityLeashKnot(world, BlockPos)`: o nó fica no centro do bloco (+0,5). O pacote manda o bloco x32.
+/// `EntityLeashKnot(world, BlockPos)`: the knot sits at the block center (+0.5). The packet sends the block x32.
 fn place_knot(e: &mut Entity) {
     let b = e.server.map(|v| v.div_euclid(32));
     e.pos = DVec3::new(b[0] as f64 + 0.5, b[1] as f64 + 0.5, b[2] as f64 + 0.5);
@@ -144,12 +144,12 @@ pub struct Entity {
     pub kind: Kind,
     pub pos: DVec3,
     pub prev: DVec3,
-    /// Posição do servidor em ponto fixo (x32).
+    /// Server position in fixed point (x32).
     pub server: [i32; 3],
     target: DVec3,
     target_yaw: f32,
     target_pitch: f32,
-    /// Ticks restantes até chegar no alvo (3 a cada pacote).
+    /// Ticks remaining until reaching the target (3 per packet).
     pub increments: u32,
     pub yaw: f32,
     pub prev_yaw: f32,
@@ -170,7 +170,7 @@ pub struct Entity {
     body_counter: i32,
     body_prev_head: f32,
     pub on_ground: bool,
-    /// `inWater` (calculado por `Entities::tick_in`).
+    /// `inWater` (computed by `Entities::tick_in`).
     pub in_water: bool,
     pub vel: DVec3,
     pub age: u32,
@@ -178,27 +178,27 @@ pub struct Entity {
     pub death_time: i32,
     pub dead: bool,
     pub meta: HashMap<u8, MetaValue>,
-    /// Mão, botas, calça, peito, capacete.
+    /// Hand, boots, leggings, chestplate, helmet.
     pub equipment: [Option<Slot>; 5],
-    /// `itemInUse` de outro jogador: ação (se o item tem), duração máxima e contagem (`getItemInUseCount`).
+    /// Another player's `itemInUse`: action (if the item has one), max duration and count (`getItemInUseCount`).
     pub item_use: Option<(Option<crate::physics::UseAction>, i32, i32)>,
-    /// `EntityOtherPlayerMP.isItemInUse` e o item da mão trocado pelo 0x04 neste tick.
+    /// `EntityOtherPlayerMP.isItemInUse` and the hand item swapped by 0x04 on this tick.
     pub using_item: bool,
     pub held_changed: bool,
-    /// Tem um anzol na água (`fishEntity`, pelo campo `data` do 0x0E).
+    /// Has a hook in the water (`fishEntity`, from the `data` field of 0x0E).
     pub fishing: bool,
-    /// `riddenByEntity` (id de quem monta, pelo 0x1B).
+    /// `riddenByEntity` (id of the rider, from 0x1B).
     pub ridden_by: Option<i32>,
-    /// `leashedToEntity` (id de quem segura, pelo 0x1B com leash = 1); `None` = sem coleira.
+    /// `leashedToEntity` (id of the holder, from 0x1B with leash = 1); `None` = no leash.
     pub leash_to: Option<i32>,
-    /// Guardião: `field_175479_bo` (ticks do ataque) e o alvo do metadado 17 que ele acompanha.
+    /// Guardian: `field_175479_bo` (attack ticks) and the metadata 17 target it follows.
     pub attack_time: i32,
     pub attack_target: i32,
-    /// Estado por tick que o modelo lê (inchaço do creeper, asas da galinha).
+    /// Per-tick state the model reads (creeper swell, chicken wings).
     pub mob_state: crate::mobs::MobState,
-    /// Estado das entidades não-vivas (item no chão, flecha...).
+    /// State of non-living entities (item on the ground, arrow...).
     pub obj: crate::naovivas::ObjState,
-    /// Jogadores: `chasingPos` e `cameraYaw` (o balanço da capa).
+    /// Players: `chasingPos` and `cameraYaw` (the cape sway).
     pub chasing: DVec3,
     pub prev_chasing: DVec3,
     pub camera_yaw: f32,
@@ -261,7 +261,7 @@ impl Entity {
         }
     }
 
-    /// Entidades vivas (`EntityLivingBase`) interpolam; objetos vão direto para a posição nova.
+    /// Living entities (`EntityLivingBase`) interpolate; objects go straight to the new position.
     pub fn is_living(&self) -> bool {
         match self.kind {
             Kind::Player { .. } | Kind::Mob(_) => true,
@@ -269,19 +269,19 @@ impl Entity {
         }
     }
 
-    /// Barco e carrinho também interpolam a posição (`boatPosRotationIncrements`), como os vivos.
+    /// Boat and minecart also interpolate position (`boatPosRotationIncrements`), like living ones.
     pub fn interpolates(&self) -> bool {
         self.is_living() || matches!(self.kind, Kind::Object { kind: 1 | 10, .. })
     }
 
-    /// `canBeCollidedWith` com o `EntitySelectors.NOT_SPECTATING` do `getMouseOver`: o que a mira pode pegar.
-    /// Itens, orbes, flechas e os outros projéteis (menos a bola de fogo grande) passam direto.
+    /// `canBeCollidedWith` with `getMouseOver`'s `EntitySelectors.NOT_SPECTATING`: what the crosshair can pick.
+    /// Items, orbs, arrows and the other projectiles (except the large fireball) pass straight through.
     pub fn can_be_collided(&self, players: &HashMap<Uuid, PlayerInfo>) -> bool {
         use crate::naovivas::*;
         match &self.kind {
-            // EntityLivingBase: !isDead; EntityPlayer espectador fica de fora.
+            // EntityLivingBase: !isDead; a spectator EntityPlayer is left out.
             Kind::Player { uuid, .. } => !self.dead && players.get(uuid).is_none_or(|p| p.gamemode != 3),
-            // EntityDragon: só as partes colidem.
+            // EntityDragon: only the parts collide.
             Kind::Mob(63) => false,
             Kind::Mob(_) => !self.dead,
             Kind::Object { kind, .. } => match *kind {
@@ -322,18 +322,18 @@ impl Entity {
         self.meta_byte(0) & 0x20 != 0
     }
 
-    /// Filhote (zumbi: metadado 12 = 1; aldeão: idade < 0).
+    /// Baby (zombie: metadata 12 = 1; villager: age < 0).
     pub fn child(&self) -> bool {
         match self.kind {
             Kind::Mob(54 | 57) => self.meta_byte(12) == 1,
-            // EntityAgeable.getGrowingAge < 0 (o byte 12 vale -1 para filhote).
+            // EntityAgeable.getGrowingAge < 0 (byte 12 is -1 for a baby).
             Kind::Mob(90 | 91 | 92 | 93 | 95 | 96 | 98 | 100 | 101 | 120) => self.meta_byte(12) < 0,
             Kind::Object { kind: ARMOR_STAND, .. } => self.meta_byte(10) & 0x01 != 0,
             _ => false,
         }
     }
 
-    /// Largura e altura da caixa (`setSize` de cada classe).
+    /// Box width and height (each class's `setSize`).
     pub fn size(&self) -> (f32, f32) {
         let child = if self.child() { 0.5 } else { 1.0 };
         match self.kind {
@@ -355,7 +355,7 @@ impl Entity {
                 63 => (16.0, 8.0),
                 64 => (0.9, 3.5),
                 65 => (0.5, 0.9),
-                // EntityGuardian.setElder: 1.9975 quando o bit 4 do byte 16 está ligado.
+                // EntityGuardian.setElder: 1.9975 when bit 4 of byte 16 is set.
                 68 if self.meta_byte(16) & 4 != 0 => (1.9975, 1.9975),
                 68 => (0.85, 0.85),
                 90 => (0.9, 0.9),
@@ -418,7 +418,7 @@ impl Entity {
         DVec3::new(self.server[0] as f64, self.server[1] as f64, self.server[2] as f64) / 32.0
     }
 
-    /// `swingItem`: reinicia o soco se o anterior já passou da metade.
+    /// `swingItem`: restarts the punch if the previous one is past halfway.
     pub fn swing_arm(&mut self) {
         if !self.swinging || self.swing_ticks >= SWING_END / 2 || self.swing_ticks < 0 {
             self.swing_ticks = -1;
@@ -435,7 +435,7 @@ impl Entity {
         self.prev_swing_progress + d * t
     }
 
-    /// Um tick do cliente (`onUpdate` de `EntityOtherPlayerMP` / `EntityLivingBase`).
+    /// One client tick (`onUpdate` of `EntityOtherPlayerMP` / `EntityLivingBase`).
     pub fn tick(&mut self) {
         self.age += 1;
         self.prev = self.pos;
@@ -448,7 +448,7 @@ impl Entity {
             self.hurt_time -= 1;
         }
         if self.obj.fixed_age == Some(-1) {
-            // Gancho de teste (`MINE_RS_TEST_FX=dano`): mantém a tinta de dano.
+            // Test hook (`MINE_RS_TEST_FX=dano`): keeps the damage tint.
             self.hurt_time = 5;
         }
         if let Kind::Mob(id) = self.kind {
@@ -474,7 +474,7 @@ impl Entity {
             self.death_time += 1;
         }
 
-        // onLivingUpdate: anda 1/n do caminho até o alvo.
+        // onLivingUpdate: moves 1/n of the way to the target.
         if self.increments > 0 {
             let n = self.increments as f64;
             self.pos += (self.target - self.pos) / n;
@@ -509,13 +509,13 @@ impl Entity {
                 self.update_body(target);
             }
             Kind::Object { .. } => {
-                // Armor stand: corpo e cabeça seguem o yaw.
+                // Armor stand: body and head follow the yaw.
                 self.body_yaw = self.yaw;
                 self.head_yaw = self.yaw;
             }
             Kind::Mob(id) => {
                 if id == 94 && self.in_water {
-                    // EntitySquid.onLivingUpdate: o corpo gira para a direção do movimento.
+                    // EntitySquid.onLivingUpdate: the body turns toward the movement direction.
                     let target = -(self.vel.x.atan2(self.vel.z) as f32) * 180.0 / std::f32::consts::PI;
                     self.body_yaw += (target - self.body_yaw) * 0.1;
                     self.yaw = self.body_yaw;
@@ -524,13 +524,13 @@ impl Entity {
             }
         }
 
-        // Balanço dos membros pela distância andada.
+        // Limb swing by the distance walked.
         self.prev_limb_amount = self.limb_amount;
         let f = ((dist2.sqrt() * 4.0) as f32).min(1.0);
         self.limb_amount += (f - self.limb_amount) * 0.4;
         self.limb_swing += self.limb_amount;
 
-        // Mantém prev a menos de 180° do atual para a interpolação não dar a volta.
+        // Keeps prev within 180° of the current so the interpolation does not go the long way around.
         for (cur, prev) in [
             (self.yaw, &mut self.prev_yaw),
             (self.body_yaw, &mut self.prev_body_yaw),
@@ -546,7 +546,7 @@ impl Entity {
         }
     }
 
-    /// `EntityLivingBase.updateDistance`: o corpo segue o movimento, até 75° da cabeça.
+    /// `EntityLivingBase.updateDistance`: the body follows the movement, up to 75° from the head.
     fn update_body(&mut self, target: f32) {
         self.body_yaw += wrap_deg(target - self.body_yaw) * 0.3;
         let d = wrap_deg(self.yaw - self.body_yaw).clamp(-75.0, 75.0);
@@ -579,7 +579,7 @@ impl Entity {
         }
     }
 
-    /// Nome sobre a cabeça e alcance, pelas regras de cada renderizador.
+    /// Name above the head and range, by each renderer's rules.
     pub fn label(&self) -> Option<(&str, f32)> {
         let custom = self.meta_str(2);
         let always = self.meta_byte(3) != 0;
@@ -594,8 +594,8 @@ impl Entity {
     }
 }
 
-/// `GuiInventory.drawEntityOnScreen`: a matriz da tela até o `renderEntityWithPosYaw`, os ângulos que ele
-/// troca (corpo, cabeça e pitch) e as luzes do `enableStandardItemLighting` no espaço da tela.
+/// `GuiInventory.drawEntityOnScreen`: the screen matrix up to `renderEntityWithPosYaw`, the angles it
+/// swaps (body, head and pitch) and the `enableStandardItemLighting` lights in screen space.
 pub struct GuiView {
     pub base: Mat4,
     pub body: f32,
@@ -608,7 +608,7 @@ impl GuiView {
     /// `drawEntityOnScreen(x, y, scale, mouseX, mouseY, ...)`.
     pub fn new(x: f32, y: f32, scale: f32, mx: f32, my: f32) -> Self {
         let screen = Mat4::from_translation(Vec3::new(x, y, 50.0)) * Mat4::from_scale(Vec3::new(-scale, scale, scale)) * Mat4::from_rotation_z(std::f32::consts::PI);
-        // As luzes são fixadas com mais um giro de 135° em Y, desfeito logo depois.
+        // The lights are fixed with one more 135° turn around Y, undone right after.
         let at_light = screen * Mat4::from_rotation_y(135f32.to_radians());
         let lights = crate::models::WORLD_LIGHTS.map(|l| at_light.transform_vector3(l.normalize()).normalize());
         let base = screen * Mat4::from_rotation_x((-(my / 40.0).atan() * 20.0).to_radians());
@@ -616,9 +616,9 @@ impl GuiView {
     }
 }
 
-/// Entidades do mundo, lista de jogadores e texturas.
-/// O que os nametags de jogador leem do placar: times (prefixo, sufixo, visibilidade), o time do próprio jogador
-/// e o objetivo abaixo do nome (nome de exibição e pontos por jogador).
+/// World entities, player list and textures.
+/// What the player nametags read from the scoreboard: teams (prefix, suffix, visibility), the player's own team
+/// and the objective below the name (display name and points per player).
 #[derive(Default, Clone)]
 pub struct NameBoard {
     pub player_team: HashMap<String, String>,
@@ -627,10 +627,10 @@ pub struct NameBoard {
     pub below: Option<(String, HashMap<String, i32>)>,
 }
 
-/// A partir de quantas entidades o tick roda em paralelo.
+/// From how many entities the tick runs in parallel.
 const PARALLEL_TICK: usize = 256;
-/// Modelo, sombra e fogo das entidades puras (TNT, bloco caindo), depois do laço principal. Dividir isto entre os
-/// núcleos foi medido e saiu mais lento (juntar as partes custa mais que montar), então fica em série.
+/// Model, shadow and fire of the pure entities (TNT, falling block), after the main loop. Splitting this among the
+/// cores was measured and came out slower (joining the parts costs more than building), so it stays serial.
 #[allow(clippy::too_many_arguments)]
 fn draw_pure_batch(list: &[(&Entity, Vec3, DVec3, f32, [u8; 4])], opaque: &mut HashMap<Tex, Geometry>, glow: &mut HashMap<Tex, Geometry>, partial: f32, time: i64, white: u32, world: &World, table: &mc_world::blocks::BlockTable, shadow_tex: Option<u32>, view_yaw: f32) {
     let one = |(e, p, pos, d2, light): &(&Entity, Vec3, DVec3, f32, [u8; 4]), out: &mut HashMap<Tex, Geometry>, gl: &mut HashMap<Tex, Geometry>| {
@@ -655,38 +655,38 @@ fn draw_pure_batch(list: &[(&Entity, Vec3, DVec3, f32, [u8; 4])], opaque: &mut H
 
 #[derive(Default)]
 pub struct Entities {
-    /// Placar visto pelos nametags (o game atualiza quando o placar muda).
+    /// Scoreboard as seen by the nametags (the game updates it when the scoreboard changes).
     pub board: NameBoard,
     pub list: HashMap<i32, Entity>,
-    /// Lista de jogadores (0x38), para o tab.
+    /// Player list (0x38), for the tab.
     pub players: HashMap<Uuid, PlayerInfo>,
-    /// Id do próprio jogador (Join Game).
+    /// The player's own id (Join Game).
     pub own_id: Option<i32>,
     textures: Textures,
-    /// Geometria com mistura aditiva e rótulos sem profundidade do último `draw` (vão no `Frame`).
+    /// Geometry with additive blending and depthless labels from the last `draw` (they go in the `Frame`).
     pub additive: Vec<DrawItem>,
     pub overlay: Vec<DrawItem>,
-    /// `getTotalWorldTime` (idade do mundo pelo 0x03, +1 por tick).
+    /// `getTotalWorldTime` (world age from 0x03, +1 per tick).
     pub world_age: i64,
-    /// Tempo do mundo (brilho do TNT, carrinho, sombras) e a opção `entityShadows`.
+    /// World time (TNT flash, minecart, shadows) and the `entityShadows` option.
     pub world_time: i64,
     pub entity_shadows: bool,
-    /// O jogador local é espectador (vê invisíveis a 15% de alfa).
+    /// The local player is a spectator (sees invisible ones at 15% alpha).
     pub viewer_spectator: bool,
-    /// `Minecraft.isGuiEnabled` (F1 esconde os nomes de jogadores e mobs).
+    /// `Minecraft.isGuiEnabled` (F1 hides player and mob names).
     pub gui_enabled: bool,
-    /// Entidades desenhadas no último `draw` (o `E:` do F3).
+    /// Entities drawn in the last `draw` (the F3 `E:`).
     pub rendered: usize,
     cache: crate::naovivas::Cache,
-    /// Quadros dos nomes por texto (o layout do texto não muda enquanto o nome não muda).
+    /// Name frames by text (the text layout does not change while the name does not change).
     names: HashMap<String, NameQuads>,
-    /// A `renderViewEntity` em primeira pessoa (S43): não é desenhada (`renderEntities`).
+    /// The first-person `renderViewEntity` (S43): not drawn (`renderEntities`).
     pub hidden_view: Option<i32>,
-    /// Visão de frente (`thirdPersonView == 2`): os nomes giram 180° a mais.
+    /// Front view (`thirdPersonView == 2`): the names rotate an extra 180°.
     pub front_view: bool,
 }
 
-/// Luz do mundo num ponto, no formato do vértice. Sem coluna: luz cheia; sem seção: céu aberto.
+/// World light at a point, in the vertex format. No column: full light; no section: open sky.
 pub fn light_at(world: &World, p: DVec3) -> [u8; 4] {
     let (x, y, z) = (p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32);
     let Some(col) = world.columns.get(&(x >> 4, z >> 4)) else { return FULL_LIGHT };
@@ -704,7 +704,7 @@ pub fn light_at(world: &World, p: DVec3) -> [u8; 4] {
 }
 
 impl Entities {
-    /// `updateRiderPosition`: ponto do assento (`posY + getMountedYOffset()`) da montaria.
+    /// `updateRiderPosition`: the mount's seat point (`posY + getMountedYOffset()`).
     pub fn mount_point(&self, id: i32) -> Option<DVec3> {
         let e = self.list.get(&id)?;
         let (_, h) = e.size();
@@ -717,8 +717,8 @@ impl Entities {
         Some(e.pos + DVec3::new(0.0, off, 0.0))
     }
 
-    /// O próprio jogador visto em terceira pessoa (`RenderPlayer` com os dados do `EntityPlayerSP`) ou,
-    /// com `gui`, dentro de uma tela (`GuiInventory.drawEntityOnScreen`).
+    /// The player itself seen in third person (`RenderPlayer` with the `EntityPlayerSP` data) or,
+    /// with `gui`, inside a screen (`GuiInventory.drawEntityOnScreen`).
     #[allow(clippy::too_many_arguments)]
     pub fn draw_local(
         &mut self,
@@ -737,7 +737,7 @@ impl Entities {
         r: &mut Renderer,
         jar: &mut Jar,
     ) -> Vec<DrawItem> {
-        // renderEntityWithPosYaw(..., 1.0): na tela o tempo parcial é 1 e os ângulos são os trocados.
+        // renderEntityWithPosYaw(..., 1.0): on the screen the partial time is 1 and the angles are the swapped ones.
         let t = if gui.is_some() { 1.0 } else { partial };
         let body = gui.map_or_else(|| lerp_rot(p.prev_render_yaw_offset, p.render_yaw_offset, t), |g| g.body);
         let head = gui.map_or_else(|| lerp_rot(p.prev_yaw, p.yaw, t), |g| g.head);
@@ -751,7 +751,7 @@ impl Entities {
             head_pitch: pitch,
             swing: p.swing(t),
             sneak: p.sneaking,
-            // RenderPlayer.setModelVisibilities: 1 segurando, 3 defendendo; arco puxado arma os braços.
+            // RenderPlayer.setModelVisibilities: 1 holding, 3 blocking; a drawn bow arms the arms.
             held_right: match (held.is_some(), using.map(|u| u.action)) {
                 (false, _) => 0,
                 (true, Some(crate::physics::UseAction::Block)) => 3,
@@ -764,7 +764,7 @@ impl Entities {
         let mut m = Biped::player(skin.1);
         m.set_skin_parts(parts);
         m.pose(&anim);
-        // RenderPlayer.doRender: o 0,125 de quem agacha não vale para o EntityPlayerSP.
+        // RenderPlayer.doRender: the 0.125 for sneaking does not apply to EntityPlayerSP.
         let mat = match gui {
             Some(g) => g.base * living_matrix(Vec3::ZERO, body, 0.0, 0.9375),
             None => living_matrix(pos, body, 0.0, 0.9375),
@@ -788,9 +788,9 @@ impl Entities {
         out.into_iter().map(|(tex, geo)| DrawItem { tex, geo, translucent: false }).collect()
     }
 
-    /// Outra entidade numa tela (`drawEntityOnScreen` com o cavalo do `GuiScreenHorseInventory`): o modelo
-    /// na origem com os ângulos trocados e o tempo parcial 1, sombreado com as luzes da tela trazidas para
-    /// o espaço do modelo (a transposta da parte linear) e então levado para a tela.
+    /// Another entity on a screen (`drawEntityOnScreen` with the `GuiScreenHorseInventory` horse): the model
+    /// at the origin with the swapped angles and partial time 1, shaded with the screen lights brought into
+    /// model space (the transpose of the linear part) and then taken to the screen.
     #[allow(clippy::too_many_arguments)]
     pub fn draw_in_gui(
         &mut self,
@@ -827,9 +827,9 @@ impl Entities {
             .collect()
     }
 
-    /// Skin do próprio jogador: a da lista de jogadores (pelo nome) ou, sem propriedades,
-    /// a do sessionserver pelo UUID da sessão; enquanto não chega, a padrão.
-    /// Capa do próprio jogador (`getLocationCape` pela entrada do tab, ou o perfil pelo sessionserver).
+    /// The player's own skin: the one from the player list (by name) or, with no properties,
+    /// the sessionserver one by the session UUID; until it arrives, the default.
+    /// The player's own cape (`getLocationCape` from the tab entry, or the profile from the sessionserver).
     pub fn local_cape(&mut self, name: &str, uuid: Option<&str>) -> Option<u32> {
         let listed = self.players.values().find(|p| p.name == name)?;
         let url = match listed.skin.as_ref() {
@@ -858,8 +858,8 @@ impl Entities {
 }
 
 impl Entities {
-    /// Cache de texturas (jar e skins) compartilhado com os tile entities.
-    /// Esquece os nomes guardados: o layout deles depende da fonte, que muda com os pacotes de recursos.
+    /// Texture cache (jar and skins) shared with the tile entities.
+    /// Forgets the stored names: their layout depends on the font, which changes with resource packs.
     pub fn clear_names(&mut self) {
         self.names.clear();
     }
@@ -868,12 +868,12 @@ impl Entities {
         &mut self.textures
     }
 
-    /// Os mapas do 0x34 e as texturas juntos (mapa na mão).
+    /// The 0x34 maps and the textures together (map in hand).
     pub fn maps_textures(&mut self) -> (&mut crate::maps::Maps, &mut Textures) {
         (&mut self.cache.maps, &mut self.textures)
     }
 
-    /// Esquece as entidades (mundo novo); a lista de jogadores continua.
+    /// Forgets the entities (new world); the player list stays.
     pub fn clear(&mut self) {
         self.list.clear();
     }
@@ -883,14 +883,14 @@ impl Entities {
         self.list.retain(|_, e| !e.obj.expired);
     }
 
-    /// 0x34: muda o `MapData` (a textura é refeita no próximo desenho).
+    /// 0x34: changes the `MapData` (the texture is rebuilt on the next draw).
     pub fn apply_map(&mut self, p: crate::maps::MapPacket) {
         self.cache.maps.entry(p.id).or_default().apply(&p);
     }
 
-    /// `EntityWither.onLivingUpdate`: cada cabeça lateral com alvo (metadado 18 e 19) gira para os olhos dele, a
-    /// partir do próprio ponto (`func_82214_u/v/w`), até 10° de giro e 40° de inclinação por tick (`func_82204_b`).
-    /// `own` é o jogador local (pés e altura dos olhos), que não está na lista.
+    /// `EntityWither.onLivingUpdate`: each side head with a target (metadata 18 and 19) turns toward its eyes, from
+    /// its own point (`func_82214_u/v/w`), up to 10° of turn and 40° of tilt per tick (`func_82204_b`).
+    /// `own` is the local player (feet and eye height), who is not in the list.
     pub fn tick_wither_heads(&mut self, own: (DVec3, f64)) {
         let step = |a: f32, b: f32, max: f32| a + crate::mth::wrap_degrees(b - a).clamp(-max, max);
         let ids: Vec<i32> = self.list.iter().filter(|(_, e)| e.kind == Kind::Mob(64)).map(|(id, _)| *id).collect();
@@ -920,8 +920,8 @@ impl Entities {
         }
     }
 
-    /// `EntityGuardian`: o alvo novo no metadado 17 zera o tempo de ataque (`func_145781_i`), que sobe até
-    /// `func_175464_ck` (80, ou 60 no ancião) enquanto há alvo.
+    /// `EntityGuardian`: the new target in metadata 17 resets the attack time (`func_145781_i`), which rises up to
+    /// `func_175464_ck` (80, or 60 for the elder) while there is a target.
     pub fn tick_guardians(&mut self) {
         for e in self.list.values_mut() {
             if e.kind != Kind::Mob(68) {
@@ -939,8 +939,8 @@ impl Entities {
         }
     }
 
-    /// `EntityPlayer.onUpdate` (contagem do `itemInUse`) e `EntityOtherPlayerMP.onLivingUpdate` (o bit 4 do
-    /// metadado 0 começa e termina o uso) dos outros jogadores, e quem tem anzol na água.
+    /// `EntityPlayer.onUpdate` (the `itemInUse` count) and `EntityOtherPlayerMP.onLivingUpdate` (bit 4 of
+    /// metadata 0 starts and ends the use) of the other players, and whoever has a hook in the water.
     pub fn tick_players(&mut self) {
         let anglers: Vec<i32> = self.list.values().filter_map(|e| match e.kind {
             Kind::Object { kind: crate::naovivas::FISH_HOOK, data } => Some(data),
@@ -951,7 +951,7 @@ impl Entities {
                 continue;
             }
             e.fishing = anglers.contains(&e.id);
-            // EntityOtherPlayerMP.onLivingUpdate: cameraYaw pela velocidade, só no chão e vivo.
+            // EntityOtherPlayerMP.onLivingUpdate: cameraYaw from the speed, only on the ground and alive.
             e.prev_camera_yaw = e.camera_yaw;
             let dead = e.dead || matches!(e.meta.get(&6), Some(MetaValue::Float(h)) if *h <= 0.0);
             let mut f = (e.vel.x * e.vel.x + e.vel.z * e.vel.z).sqrt() as f32;
@@ -989,7 +989,7 @@ impl Entities {
         }
     }
 
-    /// `tick` com o mundo: marca `inWater` dos mobs (`Entity.handleWaterMovement`) antes do tick.
+    /// `tick` with the world: sets `inWater` on mobs (`Entity.handleWaterMovement`) before the tick.
     pub fn tick_in(&mut self, w: &World) {
         // EntityPickupFX.onUpdate: 3 ticks e some.
         for e in self.list.values_mut() {
@@ -1013,15 +1013,15 @@ impl Entities {
             }
             e.tick();
         };
-        // Cada entidade só mexe em si e lê o mundo: com muitas (TNT em massa, animações de vitória) o tick é
-        // dividido entre os núcleos.
+        // Each entity only touches itself and reads the world: with many (mass TNT, victory animations) the tick is
+        // split among the cores.
         if self.list.len() >= PARALLEL_TICK {
             use rayon::prelude::*;
             self.list.par_iter_mut().for_each(|(_, e)| one(e));
         } else {
             self.list.values_mut().for_each(one);
         }
-        // EntityLightningBolt.setDead: o raio que acabou os clarões sai do mundo (antes ficava parado no céu).
+        // EntityLightningBolt.setDead: the bolt that ran out of flashes leaves the world (before, it stayed frozen in the sky).
         self.list.retain(|_, e| !e.obj.expired);
     }
 
@@ -1029,9 +1029,9 @@ impl Entities {
         self.list.insert(e.id, e);
     }
 
-    /// Gancho do mundo de teste (`MINE_RS_TEST_MOBS=id[:meta16][:idx=valor]...,id...`): põe mobs em
-    /// fileiras de 6 à frente do jogador (z = 4, 7, ...), virados para ele, sem rede. `idx=valor`
-    /// grava um metadado: com `.` é float, com `i` no fim é int, com `s` na frente é texto, senão byte.
+    /// Test world hook (`MINE_RS_TEST_MOBS=id[:meta16][:idx=value]...,id...`): places mobs in
+    /// rows of 6 in front of the player (z = 4, 7, ...), facing them, without network. `idx=value`
+    /// writes a metadata entry: with `.` it is a float, with `i` at the end an int, with `s` in front text, otherwise a byte.
     pub fn spawn_test_mobs(&mut self, spec: &str) {
         for (n, item) in spec.split(',').filter(|s| !s.is_empty()).enumerate() {
             let mut parts = item.split(':');
@@ -1042,11 +1042,11 @@ impl Entities {
             let (x, z) = (0.5 + (col - 2.5) * dx, z0 + row * dz);
             let y = knob("MINE_RS_TEST_MOBS_Y", 64.0);
             let fixed = [(x * 32.0) as i32, (y * 32.0) as i32, (z * 32.0) as i32];
-            // Gancho: 250 = armor stand (objeto 78), 251 = cristal do End (objeto 51).
+            // Hook: 250 = armor stand (object 78), 251 = End crystal (object 51).
             let kind = match id {
                 250 => Kind::Object { kind: ARMOR_STAND, data: 0 },
                 251 => Kind::Object { kind: 51, data: 0 },
-                // 249 = outro jogador ("Inimigo<n>", skin padrão).
+                // 249 = another player ("Inimigo<n>", default skin).
                 249 => Kind::Player { uuid: Uuid(1000 + n as u128), name: format!("Inimigo{n}"), skin: None },
                 _ => Kind::Mob(id),
             };
@@ -1069,17 +1069,17 @@ impl Entities {
                     e.meta.insert(16, MetaValue::Byte(m));
                 }
             }
-            // Gancho: `250=1` num golem de ferro liga a rosa (o servidor mandaria o status 11).
+            // Hook: `250=1` on an iron golem turns on the rose (the server would send status 11).
             if id == 99 && e.meta_byte(250) != 0 {
                 e.mob_state.golem_rose = 400;
             }
             e.equipment = crate::test_world::equipment().map(|s| s.map(|s| Slot { id: s.id, count: s.count as i8, damage: s.damage, nbt: (!s.raw_nbt.is_empty()).then_some(s.raw_nbt) }));
-            // MINE_RS_TEST_FX=fogo,dano,nome,invisivel,agachado: efeitos de renderizador em todos os mobs de teste.
+            // MINE_RS_TEST_FX=fogo,dano,nome,invisivel,agachado: renderer effects on all test mobs.
             for fx in crate::test_world::env("FX").unwrap_or_default().split(',') {
                 match fx.trim() {
                     "fogo" => e.meta.insert(0, MetaValue::Byte(e.meta_byte(0) | 1)),
                     "invisivel" => e.meta.insert(0, MetaValue::Byte(e.meta_byte(0) | 0x20)),
-                    // Alguém montado (o próprio jogador de teste, id -2): rédeas do cavalo selado.
+                    // Someone mounted (the test player itself, id -2): reins of the saddled horse.
                     "montado" => {
                         e.ridden_by = Some(-2);
                         None
@@ -1099,8 +1099,8 @@ impl Entities {
         }
     }
 
-    /// Gancho de teste `MINE_RS_TEST_LACO=bx,by,bz`: um nó no bloco dado (a cerca vem de `MINE_RS_TEST_BLOCOS`),
-    /// uma vaca presa ao nó e um porco preso ao próprio jogador (id -2).
+    /// Test hook `MINE_RS_TEST_LACO=bx,by,bz`: a knot at the given block (the fence comes from `MINE_RS_TEST_BLOCOS`),
+    /// a cow tied to the knot and a pig tied to the player itself (id -2).
     pub fn spawn_test_leash(&mut self, spec: &str) {
         let v: Vec<i32> = spec.split(',').filter_map(|s| s.trim().parse().ok()).collect();
         let [bx, by, bz] = v[..] else { return };
@@ -1116,14 +1116,14 @@ impl Entities {
         self.spawn(pig);
     }
 
-    /// Gancho de teste `MINE_RS_TEST_OBJ` (ver `naovivas::test_entities`).
+    /// Test hook `MINE_RS_TEST_OBJ` (see `naovivas::test_entities`).
     pub fn spawn_test_objects(&mut self, spec: &str) {
         for e in crate::naovivas::test_entities(spec) {
             self.spawn(e);
         }
     }
 
-    /// `onUpdate` das entidades não-vivas que olham o mundo (flecha cravada).
+    /// `onUpdate` of non-living entities that look at the world (stuck arrow).
     pub fn tick_objects(&mut self, world: &World, table: &mc_world::blocks::BlockTable) {
         let one = |e: &mut Entity| {
             if e.obj.pickup.is_none() {
@@ -1142,7 +1142,7 @@ impl Entities {
         e.meta.extend(meta);
     }
 
-    /// Aplica um pacote como o `NetHandlerPlayClient`.
+    /// Applies a packet like `NetHandlerPlayClient`.
     pub fn handle(&mut self, p: EntityPacket, player: &mut Player) {
         match p {
             EntityPacket::JoinGame { entity_id } => {
@@ -1166,15 +1166,15 @@ impl Entities {
                     place_knot(&mut e);
                 }
                 if kind == crate::naovivas::ITEM_FRAME {
-                    // O servidor manda o bloco pendurado x32 e a direção em `data`.
+                    // The server sends the hanging block x32 and the direction in `data`.
                     e.obj.hanging = [x.div_euclid(32), y.div_euclid(32), z.div_euclid(32)];
                     e.obj.facing = (data & 3) as u8;
                 }
                 if let Some((vx, vy, vz)) = vel {
                     e.vel = DVec3::new(vx as f64, vy as f64, vz as f64) / 8000.0;
                 }
-                // handleSpawnObject: a bola de fogo usa a velocidade do pacote como aceleração (normalizada para
-                // 0.1, `EntityFireball(world, x, y, z, ax, ay, az)`) e começa parada.
+                // handleSpawnObject: the fireball uses the packet velocity as acceleration (normalized to
+                // 0.1, `EntityFireball(world, x, y, z, ax, ay, az)`) and starts stationary.
                 if matches!(kind, crate::naovivas::LARGE_FIREBALL | crate::naovivas::SMALL_FIREBALL | crate::naovivas::WITHER_SKULL) {
                     let a = e.vel;
                     let len = a.length();
@@ -1184,7 +1184,7 @@ impl Entities {
                 self.spawn(e);
             }
             EntityPacket::SpawnMob { id, kind, x, y, z, yaw, pitch, head_yaw, vel, meta } => {
-                // EntityList.createEntityByID: o 30 é o EntityArmorStand (hologramas chegam assim pelo S0F).
+                // EntityList.createEntityByID: 30 is the EntityArmorStand (holograms arrive this way through S0F).
                 let kind = if kind == 30 { Kind::Object { kind: ARMOR_STAND, data: 0 } } else { Kind::Mob(kind) };
                 let mut e = Entity::new(id, kind, [x, y, z], angle(yaw), angle(pitch));
                 e.body_yaw = angle(head_yaw);
@@ -1196,7 +1196,7 @@ impl Entities {
                 Self::apply_meta(&mut e, meta);
                 self.spawn(e);
             }
-            // Entity.mountEntity: o veículo guarda quem monta; desmontar limpa o anterior.
+            // Entity.mountEntity: the vehicle keeps who rides it; dismounting clears the previous one.
             EntityPacket::Attach { entity, vehicle, leash: false } => {
                 for e in self.list.values_mut() {
                     if e.ridden_by == Some(entity) {
@@ -1210,9 +1210,9 @@ impl Entities {
                     player.riding = (vehicle != -1).then_some(vehicle);
                 }
             }
-            // NetHandlerPlayClient.handleEntityAttach com leash = 1: `setLeashedToEntity` com o vizinho (o próprio
-            // jogador também conta, `getEntityByID`), ou `clearLeashed` se o id é -1 ou não existe. Só `EntityLiving`
-            // (os mobs) recebe a coleira.
+            // NetHandlerPlayClient.handleEntityAttach with leash = 1: `setLeashedToEntity` with the neighbor (the player
+            // itself also counts, `getEntityByID`), or `clearLeashed` if the id is -1 or does not exist. Only `EntityLiving`
+            // (the mobs) receives the leash.
             EntityPacket::Attach { entity, vehicle, leash: true } => {
                 let holder = (Some(vehicle) == self.own_id || self.list.contains_key(&vehicle)).then_some(vehicle);
                 if let Some(e) = self.list.get_mut(&entity).filter(|e| matches!(e.kind, Kind::Mob(_))) {
@@ -1223,7 +1223,7 @@ impl Entities {
                 if ids.iter().any(|id| Some(*id) == player.riding) {
                     player.riding = None;
                 }
-                // O item coletado já saiu do mundo no S0D: a animação de coleta segue até o fim.
+                // The collected item already left the world in S0D: the collection animation continues to the end.
                 for id in ids {
                     if self.list.get(&id).is_some_and(|e| e.obj.pickup.is_none()) {
                         self.list.remove(&id);
@@ -1245,7 +1245,7 @@ impl Entities {
                 if let Some(e) = self.list.get_mut(&id) {
                     e.server = [x, y, z];
                     let t = e.server_pos();
-                    // Diferença menor que a precisão do pacote: só gira.
+                    // Difference smaller than the packet precision: only rotates.
                     let near = (e.pos.x - t.x).abs() < 0.03125 && (e.pos.y - t.y).abs() < 0.015625 && (e.pos.z - t.z).abs() < 0.03125;
                     let target = if near { e.pos } else { t };
                     e.set_target(target, angle(yaw), angle(pitch));
@@ -1274,7 +1274,7 @@ impl Entities {
             EntityPacket::Velocity { id, vx, vy, vz } => {
                 let v = DVec3::new(vx as f64, vy as f64, vz as f64) / 8000.0;
                 if Some(id) == self.own_id {
-                    // Knockback no próprio jogador (`setVelocity`).
+                    // Knockback on the player itself (`setVelocity`).
                     player.vel = v;
                 } else if let Some(e) = self.list.get_mut(&id) {
                     e.vel = v;
@@ -1285,14 +1285,14 @@ impl Entities {
                     if let Some(s) = e.equipment.get_mut(slot as usize) {
                         *s = item;
                     }
-                    // O 0x04 põe outro ItemStack na mão: o `itemInUse` deixa de ser o item atual.
+                    // 0x04 puts another ItemStack in the hand: `itemInUse` stops being the current item.
                     if slot == 0 {
                         e.held_changed = true;
                     }
                 }
             }
             EntityPacket::Status { id, status } if Some(id) == self.own_id => match status {
-                // Dano no próprio jogador (câmera de dano) e fim do uso do item (comer, beber).
+                // Damage to the player itself (damage camera) and end of item use (eating, drinking).
                 2 => player.hurt_status(),
                 9 => player.finish_item_use(),
                 22 => player.reduced_debug = true,
@@ -1325,7 +1325,7 @@ impl Entities {
                 self.spawn(Entity::new(id, Kind::Object { kind: crate::naovivas::XP_ORB, data: value as i32 }, [x, y, z], 0.0, 0.0));
             }
             EntityPacket::SpawnPainting { id, title, pos, facing } => {
-                // `new EntityPainting(world, pos, facing, title)`: a arte pelo título e a caixa pela arte.
+                // `new EntityPainting(world, pos, facing, title)`: the art by title and the box by the art.
                 let idx = crate::naovivas::art_index(&title);
                 let art = crate::gen_paintings::ARTS[idx];
                 let hanging = [pos.0, pos.1, pos.2];
@@ -1372,7 +1372,7 @@ impl Entities {
         }
     }
 
-    /// Geometria do quadro: modelos (por textura) e nomes (translúcidos, no atlas da GUI).
+    /// Frame geometry: models (per texture) and names (translucent, in the GUI atlas).
     #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &mut self,
@@ -1385,7 +1385,7 @@ impl Entities {
         max_dist: f32,
         items: &mut crate::first_person::ItemModels,
         table: &mc_world::blocks::BlockTable,
-        // O próprio jogador, que não está na lista: é o segurador com id `own_id`.
+        // The player itself, who is not in the list: is the holder with id `own_id`.
         own: Option<Anchor>,
     ) -> Vec<DrawItem> {
         let Self { list, players, textures, cache, world_time, viewer_spectator, entity_shadows, rendered, gui_enabled, names, own_id, board, hidden_view, front_view, .. } = self;
@@ -1394,19 +1394,19 @@ impl Entities {
         textures.poll(r);
         let white = textures.white(r);
         let mut opaque: HashMap<Tex, Geometry> = HashMap::new();
-        // (distância², texto, base, agachado).
+        // (distance², text, base, sneaking).
         let mut labels: Vec<(f32, Cow<str>, Vec3, bool)> = Vec::new();
         let t = partial as f64;
         *rendered = 0;
         let planes = frustum_planes(cam, r.size());
-        // TNT e blocos caindo vão para `pure` e são desenhados no fim, sem passar pelo `draw_model` dos vivos.
+        // TNT and falling blocks go to `pure` and are drawn at the end, without passing through the living entities' `draw_model`.
         let shadow_tex = if *entity_shadows { textures.jar(r, jar, "misc/shadow") } else { None };
         let mut pure: Vec<(&Entity, Vec3, DVec3, f32, [u8; 4])> = Vec::new();
         for e in list.values() {
             if Some(e.id) == *hidden_view {
                 continue;
             }
-            // EntityPickupFX.renderParticle: do item até quem coletou (+0.5), com f² de (idade + parcial) / 3.
+            // EntityPickupFX.renderParticle: from the item to whoever collected it (+0.5), with f² of (age + partial) / 3.
             let pos = match e.obj.pickup {
                 Some((by, age)) => {
                     let target = match list.get(&by).filter(|_| Some(by) != *own_id) {
@@ -1423,17 +1423,17 @@ impl Entities {
             if d2 > max_dist * max_dist {
                 continue;
             }
-            // RenderGlobal.renderEntities: `shouldRender` ou o veículo do jogador; fora disso a entidade não é
-            // desenhada (nem o nome nem a sombra).
+            // RenderGlobal.renderEntities: `shouldRender` or the player's vehicle; otherwise the entity is not
+            // drawn (neither the name nor the shadow).
             let carries_player = own_id.is_some() && e.ridden_by == *own_id;
-            // Quem segura a coleira (`getLeashedToEntity`), se ainda está na lista ou é o próprio jogador.
+            // Who holds the leash (`getLeashedToEntity`), if it is still in the list or is the player itself.
             let holder = e.leash_to.and_then(|id| holder_of(list, *own_id, own, id));
             if !carries_player && !planes.as_ref().map_or(true, |pl| should_render(pl, e, list, holder.as_ref())) {
                 continue;
             }
             *rendered += 1;
             let burning = e.meta_byte(0) & 1 != 0;
-            // RenderManager: entidade em chamas usa a luz máxima (15728880).
+            // RenderManager: a burning entity uses maximum light (15728880).
             let light = if burning { FULL_LIGHT } else { light_at(world, pos + DVec3::new(0.0, e.eye_height() as f64, 0.0)) };
             if let Kind::Object { kind, .. } = e.kind {
                 if crate::naovivas::is_pure(kind) && !e.invisible() && holder.is_none() && e.label().is_none() && crate::fx::tint_code(e, partial).is_none() {
@@ -1442,19 +1442,19 @@ impl Entities {
                 }
             }
             let living = matches!(e.kind, Kind::Player { .. } | Kind::Mob(_)) || matches!(e.kind, Kind::Object { kind: ARMOR_STAND, .. });
-            // A tinta só precisa saber o que este desenho acrescentou: o instantâneo só é tirado quando há tinta.
+            // The tint only needs to know what this draw added: the snapshot is only taken when there is tint.
             let tint = crate::fx::tint_code(e, partial);
             let before = tint.map(|_| crate::fx::snapshot(&opaque));
-            // Invisível: sumido; só o espectador vê, com alfa 0,15 (`renderModel` com `isInvisibleToPlayer` falso).
+            // Invisible: gone; only the spectator sees it, with alpha 0.15 (`renderModel` with `isInvisibleToPlayer` false).
             let ghost = e.invisible() && living && *viewer_spectator;
-            // RendererLivingEntity.doRender: invisível pula só o renderModel; as camadas (cabeça no capacete,
-            // armadura, item na mão) continuam. É assim que os lobbies fazem as cabeças 3D girando (suportes de
-            // armadura invisíveis com uma cabeça) e os itens flutuando.
+            // RendererLivingEntity.doRender: invisible skips only renderModel; the layers (head in the helmet,
+            // armor, held item) continue. This is how lobbies make spinning 3D heads (invisible armor
+            // stands with a head) and floating items.
             let layers_only = e.invisible() && !ghost && matches!(e.kind, Kind::Player { .. } | Kind::Object { kind: ARMOR_STAND, .. });
             if !e.invisible() || ghost || layers_only {
                 let mut scratch: HashMap<Tex, Geometry> = HashMap::new();
                 let target = if ghost { &mut scratch } else { &mut opaque };
-                // `Entity.getBrightness`: luz no ponto dos olhos com o escurecimento do dia (light = [céu, bloco]).
+                // `Entity.getBrightness`: light at the eye point with the daylight darkening (light = [sky, block]).
                 let brightness = crate::hud_stats::brightness_at((light[1] / 17) as i32, (light[0] / 17) as i32, time);
                 draw_model(e, &mut crate::naovivas::Fx { cam, world, glow: &mut glow, time, cache, body: !layers_only }, p, partial, light, brightness, textures, r, jar, players, white, items, table, crate::models::WORLD_LIGHTS, target);
                 if ghost {
@@ -1474,8 +1474,8 @@ impl Entities {
             if let (Some((code, all)), Some(before)) = (tint, before) {
                 crate::fx::apply_tint(&mut opaque, &before, code, all);
             }
-            // RenderLiving.doRender: a corda sai depois do modelo e fora da tinta de dano; sai também com o bicho
-            // invisível (o modelo é que some).
+            // RenderLiving.doRender: the leash is drawn after the model and outside the damage tint; it is also drawn with the
+            // invisible mob (it is the model that disappears).
             if let Some(h) = holder {
                 crate::naovivas::leash_rope(opaque.entry(Tex::Custom(white)).or_default(), e, &h, partial, [0.5, 0.5]);
             }
@@ -1495,10 +1495,10 @@ impl Entities {
                     crate::fx::fire(opaque.entry(Tex::Blocks).or_default(), table, p, w, h, cam.yaw);
                 }
             }
-            // RendererLivingEntity.canRenderName pede isGuiEnabled; o suporte de armadura tem o seu.
+            // RendererLivingEntity.canRenderName asks for isGuiEnabled; the armor stand has its own.
             let living_name = matches!(e.kind, Kind::Player { .. } | Kind::Mob(_));
-            // Jogadores: RendererLivingEntity.canRenderName com o time (ALWAYS mostra até invisível) e o texto
-            // getDisplayName (prefixo + nome + sufixo); RenderPlayer põe o placar abaixo do nome a menos de 10 blocos.
+            // Players: RendererLivingEntity.canRenderName with the team (ALWAYS shows even invisible) and the text
+            // getDisplayName (prefix + name + suffix); RenderPlayer puts the scoreboard below the name within 10 blocks.
             let player_label = match &e.kind {
                 Kind::Player { name, .. } if !name.is_empty() => {
                     let team = board.player_team.get(name).and_then(|t| board.teams.get(t).map(|tt| (t, tt)));
@@ -1551,19 +1551,19 @@ impl Entities {
             .into_iter()
             .map(|(tex, geo)| match tex {
                 Tex::Custom(id) if id & crate::mobs::TRANSLUCENT != 0 => DrawItem { tex: Tex::Custom(id & !crate::mobs::TRANSLUCENT), geo, translucent: true },
-                // O renderer lê o bit aditivo no id e usa o pipeline `blendFunc(1, 1)`.
+                // The renderer reads the additive bit in the id and uses the `blendFunc(1, 1)` pipeline.
                 Tex::Custom(id) if id & crate::mobs::ADDITIVE != 0 => DrawItem { tex, geo, translucent: true },
                 _ => DrawItem { tex, geo, translucent: false },
             })
             .collect();
         if !labels.is_empty() {
             labels.sort_by(|a, b| b.0.total_cmp(&a.0));
-            // renderLivingLabel: fundo e texto fraco sem profundidade (`overlay`), depois o texto branco com profundidade.
-            // Agachado (RendererLivingEntity.renderName): só fundo e texto fraco, com teste de profundidade.
+            // renderLivingLabel: faint background and text without depth (`overlay`), then the white text with depth.
+            // Sneaking (RendererLivingEntity.renderName): only faint background and text, with depth test.
             let (mut near, mut through) = (Geometry::default(), Geometry::default());
             for (_, text, at, sneak) in &labels {
                 let q = name_quads(names, ui, text.as_ref());
-                // RenderManager.cacheActiveRenderInfo: na visão de frente (F5 duas vezes) playerViewY += 180.
+                // RenderManager.cacheActiveRenderInfo: in front view (F5 twice) playerViewY += 180.
                 let vy = cam.yaw + if *front_view { 180.0 } else { 0.0 };
                 if *sneak {
                     name_tag(&mut near, &q.bg, *at, vy, cam.pitch, 1.0);
@@ -1583,7 +1583,7 @@ impl Entities {
     }
 }
 
-/// O segurador pelo id: o próprio jogador (fora da lista) ou uma entidade da lista (`getEntityByID`).
+/// The holder by id: the player itself (outside the list) or an entity from the list (`getEntityByID`).
 fn holder_of(list: &HashMap<i32, Entity>, own_id: Option<i32>, own: Option<Anchor>, id: i32) -> Option<Anchor> {
     if Some(id) == own_id {
         own
@@ -1592,7 +1592,7 @@ fn holder_of(list: &HashMap<i32, Entity>, own_id: Option<i32>, own: Option<Ancho
     }
 }
 
-/// Planos do frustum da câmera, como `Renderer::render` (visão vezes projeção); `None` sem janela válida.
+/// Camera frustum planes, like `Renderer::render` (view times projection); `None` without a valid window.
 fn frustum_planes(cam: &Camera, (w, h): (u32, u32)) -> Option<[Vec4; 6]> {
     if h == 0 {
         return None;
@@ -1605,8 +1605,8 @@ fn frustum_planes(cam: &Camera, (w, h): (u32, u32)) -> Option<[Vec4; 6]> {
     planes.iter().all(|p| p.is_finite()).then_some(planes)
 }
 
-/// `Render.shouldRender` e as variantes: `ignoreFrustumCheck` (dragão e anzol) sempre desenha; o guardião
-/// também desenha quando o raio até o alvo cruza o frustum (`RenderGuardian.shouldRender`).
+/// `Render.shouldRender` and variants: `ignoreFrustumCheck` (dragon and hook) always draws; the guardian
+/// also draws when the ray to the target crosses the frustum (`RenderGuardian.shouldRender`).
 fn should_render(planes: &[Vec4; 6], e: &Entity, list: &HashMap<i32, Entity>, holder: Option<&Anchor>) -> bool {
     if matches!(e.kind, Kind::Mob(63) | Kind::Object { kind: crate::naovivas::FISH_HOOK, .. }) {
         return true;
@@ -1614,8 +1614,8 @@ fn should_render(planes: &[Vec4; 6], e: &Entity, list: &HashMap<i32, Entity>, ho
     if in_frustum(planes, e) {
         return true;
     }
-    // RenderLiving.shouldRender: fora do frustum, um bicho preso à coleira ainda desenha quando a caixa de quem
-    // segura aparece.
+    // RenderLiving.shouldRender: outside the frustum, a leashed mob still draws when the box of whoever
+    // holding shows up.
     if holder.is_some_and(|h| box_in(planes, h.bb.0.as_vec3(), h.bb.1.as_vec3())) {
         return true;
     }
@@ -1628,9 +1628,9 @@ fn should_render(planes: &[Vec4; 6], e: &Entity, list: &HashMap<i32, Entity>, ho
     a.is_finite() && b.is_finite() && box_in(planes, a.min(b), a.max(b))
 }
 
-/// A caixa da entidade (`getEntityBoundingBox`, posição atual, não a interpolada) cruza o frustum. Ela vai
-/// alargada 0,5 em X e Z, uma folga a mais que o jogo: a posição aqui é a do servidor, à frente da desenhada.
-/// Caixa sem tamanho vira ±2 em volta da posição, como no `Render.shouldRender`; sem números válidos, desenha.
+/// The entity's box (`getEntityBoundingBox`, current position, not interpolated) crosses the frustum. It is
+/// widened by 0.5 in X and Z, one more margin than the game: the position here is the server's, ahead of the drawn one.
+/// A box with no size becomes ±2 around the position, as in `Render.shouldRender`; without valid numbers, it draws.
 fn in_frustum(planes: &[Vec4; 6], e: &Entity) -> bool {
     let (w, h) = e.size();
     let c = e.pos.as_vec3();
@@ -1644,7 +1644,7 @@ fn in_frustum(planes: &[Vec4; 6], e: &Entity) -> bool {
     box_in(planes, Vec3::new(c.x - hw, c.y, c.z - hw), Vec3::new(c.x + hw, c.y + h, c.z + hw))
 }
 
-/// `ClippingHelper.isBoxInFrustum`: algum canto da caixa fica do lado de dentro de cada plano.
+/// `ClippingHelper.isBoxInFrustum`: some corner of the box is on the inner side of each plane.
 fn box_in(planes: &[Vec4; 6], min: Vec3, max: Vec3) -> bool {
     planes.iter().all(|p| {
         let v = Vec3::new(
@@ -1656,7 +1656,7 @@ fn box_in(planes: &[Vec4; 6], min: Vec3, max: Vec3) -> bool {
     })
 }
 
-/// Cor das caixas dos mobs ainda sem modelo próprio.
+/// Color of the mob boxes that do not have their own model yet.
 fn mob_color(id: u8) -> [f32; 3] {
     match id {
         50 => [0.35, 0.75, 0.3],
@@ -1686,15 +1686,15 @@ fn mob_color(id: u8) -> [f32; 3] {
 }
 
 #[allow(clippy::too_many_arguments)]
-/// Peça que um biped veste ou segura: id, dano, cor do couro (`display.color`) e o arco/bloqueio.
+/// Piece a biped wears or holds: id, damage, leather color (`display.color`) and the bow/block.
 #[derive(Clone, Copy, Debug)]
 pub struct Worn {
     pub id: i16,
     pub damage: i16,
-    /// Modelo trocado (`first_person::entity_override`), só no item da mão.
+    /// Swapped model (`first_person::entity_override`), only on the held item.
     pub model: Option<&'static str>,
     pub color: Option<u32>,
-    /// Variante de ícone (`tile_entities::entity_variant`) se o item é `builtin/entity` (baú, cabeça, estandarte).
+    /// Icon variant (`tile_entities::entity_variant`) if the item is `builtin/entity` (chest, head, banner).
     pub entity: Option<u32>,
 }
 
@@ -1713,8 +1713,8 @@ impl Worn {
     }
 }
 
-/// `LayerCustomHead`: o capacete que não é armadura — bloco (`ItemBlock`, `TransformType.HEAD`) ou cabeça
-/// (`Items.skull`, `renderSkull` virado 180°) — preso no `postRender` da cabeça do modelo.
+/// `LayerCustomHead`: the helmet that is not armor — block (`ItemBlock`, `TransformType.HEAD`) or head
+/// (`Items.skull`, `renderSkull` turned 180°) — attached in the model head's `postRender`.
 #[allow(clippy::too_many_arguments)]
 fn custom_head(
     head: &crate::models::Part,
@@ -1769,8 +1769,8 @@ fn custom_head(
     }
 }
 
-/// `LayerBipedArmor` (capacete, peito, calça, botas), `LayerCustomHead` e `LayerHeldItem` sobre o modelo já posado.
-/// `armor[i]`: 0 botas .. 3 capacete, como `getCurrentArmor`.
+/// `LayerBipedArmor` (helmet, chest, leggings, boots), `LayerCustomHead` and `LayerHeldItem` over the already posed model.
+/// `armor[i]`: 0 boots .. 3 helmet, like `getCurrentArmor`.
 #[allow(clippy::too_many_arguments)]
 pub fn biped_layers(
     model: &Biped,
@@ -1792,14 +1792,14 @@ pub fn biped_layers(
     out: &mut HashMap<Tex, Geometry>,
 ) {
     use crate::item_use::{ARMOR, LEATHER_DEFAULT_COLOR};
-    // doRenderLayer: capacete (4), peito (3), calça (2), botas (1).
+    // doRenderLayer: helmet (4), chestplate (3), leggings (2), boots (1).
     for slot in (1..=4).rev() {
         let Some(w) = armor[slot - 1] else { continue };
         let Some(&(_, material, kind)) = ARMOR.iter().find(|a| a.0 == w.id) else { continue };
         let layer = if kind == 2 { 2 } else { 1 };
         let mut m = Biped::armor(kind);
         m.pose(anim);
-        // ModelArmorStandArmor: no suporte de armadura os ângulos vêm do metadado.
+        // ModelArmorStandArmor: on the armor stand the angles come from the metadata.
         if let Some(f) = repose {
             f(&mut m);
         }
@@ -1810,7 +1810,7 @@ pub fn biped_layers(
             m.emit(&mut sink, mat, anim);
         };
         if material == "leather" {
-            // ItemArmor.getColor: a cor tinge a base; o overlay vai sem tinta.
+            // ItemArmor.getColor: the color tints the base; the overlay goes untinted.
             draw(format!("models/armor/{material}_layer_{layer}"), w.color.unwrap_or(LEATHER_DEFAULT_COLOR));
             draw(format!("models/armor/{material}_layer_{layer}_overlay"), 0xFFFFFF);
         } else {
@@ -1822,7 +1822,7 @@ pub fn biped_layers(
     }
     let Some(w) = held else { return };
     let Some(item) = items.get_for(w.id, w.damage, w.model, jar, table, r) else { return };
-    // postRenderArm: no braço fino o ponto de giro vai 1 px para fora.
+    // postRenderArm: on the slim arm the pivot point moves 1 px outward.
     let mut arm = model.right_arm.clone();
     if slim {
         arm.pivot.x += 1.0;
@@ -1835,7 +1835,7 @@ pub fn biped_layers(
         m *= Mat4::from_translation(Vec3::new(0.0, 0.203125, 0.0));
     }
     if item.entity {
-        // `renderByItem`: o tile entity do item, com a textura do NBT (estandarte, dono da cabeça).
+        // `renderByItem`: the item's tile entity, with the NBT texture (banner, head owner).
         let Some(ent) = w.entity.and_then(crate::tile_entities::entity_from_variant) else { return };
         let Some(tex) = crate::tile_entities::item_texture(&ent, textures, r, jar) else { return };
         item.emit_entity(&ent, m, true, &lights, light, out.entry(Tex::Custom(tex)).or_default());
@@ -1845,7 +1845,7 @@ pub fn biped_layers(
 }
 
 #[allow(clippy::too_many_arguments)]
-/// O que o `LayerCape` lê do jogador, já no tempo parcial.
+/// What `LayerCape` reads from the player, already in partial time.
 pub struct Cape {
     /// `chasingPos - pos` interpolados.
     pub chase: DVec3,
@@ -1857,8 +1857,8 @@ pub struct Cape {
     pub sneak: bool,
 }
 
-/// `LayerCape.doRenderLayer` + `ModelPlayer.renderCape`: a capa de 10x16x1 (textura de 64x32) presa às costas,
-/// inclinada pelo atraso do `chasingPos`, pelo balanço da caminhada e pelo agachar.
+/// `LayerCape.doRenderLayer` + `ModelPlayer.renderCape`: the 10x16x1 cape (64x32 texture) attached to the back,
+/// tilted by the `chasingPos` lag, by the walking sway and by sneaking.
 pub fn emit_cape(geo: &mut Geometry, mat: &Mat4, c: &Cape, light: [u8; 4], tint: [f32; 3], lights: [Vec3; 2]) {
     let (dx, dy, dz) = (c.chase.x, c.chase.y, c.chase.z);
     let a = c.body * std::f32::consts::PI / 180.0;
@@ -1876,7 +1876,7 @@ pub fn emit_cape(geo: &mut Geometry, mat: &Mat4, c: &Cape, light: [u8; 4], tint:
         * Mat4::from_rotation_z((f2 / 2.0).to_radians())
         * Mat4::from_rotation_y((-f2 / 2.0).to_radians())
         * Mat4::from_rotation_y(std::f32::consts::PI);
-    // ModelPlayer.setRotationAngles: o ponto de giro desce 2 com o agachar.
+    // ModelPlayer.setRotationAngles: the pivot point goes down 2 when sneaking.
     let part = crate::models::Part::new([0.0, if c.sneak { 2.0 } else { 0.0 }, 0.0]).cube((0, 0), [-5.0, 0.0, -1.0], [10, 16, 1], 0.0, false);
     let mut sink = Sink { geo, tex: (64.0, 32.0), tint, alpha: 255, light, lights };
     sink.part(&part, &m);
@@ -1900,7 +1900,7 @@ fn draw_model(
     out: &mut HashMap<Tex, Geometry>,
 ) {
     let hurt = e.hurt_time > 0 || e.death_time > 0;
-    // A tinta vermelha do dano é a mistura do shader (`fx::apply_tint`), não um multiplicador.
+    // The red damage tint is the shader's blend (`fx::apply_tint`), not a multiplier.
     let _ = hurt;
     let tint = [1.0; 3];
     let body = lerp_rot(e.prev_body_yaw, e.body_yaw, t);
@@ -1938,7 +1938,7 @@ fn draw_model(
                     (id, slim)
                 }
             };
-            // RenderPlayer.setModelVisibilities: defendendo (3) e arco puxado pelo `getItemInUseCount`.
+            // RenderPlayer.setModelVisibilities: blocking (3) and bow drawn by `getItemInUseCount`.
             let using = e.item_use.filter(|u| u.2 > 0 && e.equipment[0].is_some());
             if let Some((Some(action), _, _)) = using {
                 match action {
@@ -1963,7 +1963,7 @@ fn draw_model(
                 let held = worn(0).map(|w| Worn { model: crate::first_person::entity_override(w.id, e.fishing, e.item_use.map(|u| u.1 - u.2)), ..w });
                 biped_layers(&m, slim, &anim, &mat, held, [worn(1), worn(2), worn(3), worn(4)], light, tint, lights, false, None, items, table, textures, r, jar, out);
             }
-            // LayerCape: com a entrada no tab, visível, com a parte CAPE ligada e a capa baixada.
+            // LayerCape: with the tab entry, visible, with the CAPE part on and the cape lowered.
             let cape = skin.and_then(|s| s.cape.as_ref()).filter(|_| players.contains_key(uuid) && !e.invisible() && e.meta_byte(10) & 1 != 0);
             if let Some(tex) = cape.and_then(|u| textures.cape(u)) {
                 let td = t as f64;
@@ -1994,7 +1994,7 @@ fn draw_model(
                 _ => Biped::zombie(),
             };
             anim.held_right = 0;
-            // ModelSkeleton liga o arco armado para o tipo 1.
+            // ModelSkeleton turns on the drawn bow for type 1.
             anim.aimed_bow = wither;
             m.pose(&anim);
             if *id != 51 {
@@ -2050,7 +2050,7 @@ fn draw_model(
             let mut s = sink_for(out, white, tint, light, lights);
             let age = e.age as f32 + t;
             let mat = if *kind == ITEM {
-                // RenderEntityItem: sobe e desce e gira devagar.
+                // RenderEntityItem: bobs up and down and spins slowly.
                 let hover = (e.id as u32).wrapping_mul(2654435761) as f32 / u32::MAX as f32 * std::f32::consts::TAU;
                 let bob = (age / 10.0 + hover).sin() * 0.1 + 0.1;
                 let item = match &e.meta.get(&10) {
@@ -2069,9 +2069,9 @@ fn draw_model(
     }
 }
 
-/// `Render.renderLivingLabel`: texto virado para a câmera, fundo preto a 25%, escala 0.016666668 * 1.6.
-/// Usa a fonte do atlas da GUI: escreve no `UiBatch`, copia os quadros para o mundo e desfaz.
-/// Parte do rótulo: fundo + texto fraco (0x20FFFFFF) ou só o texto branco.
+/// `Render.renderLivingLabel`: text facing the camera, 25% black background, scale 0.016666668 * 1.6.
+/// Uses the GUI atlas font: writes to the `UiBatch`, copies the frames into the world and undoes it.
+/// Label part: background + faint text (0x20FFFFFF) or just the white text.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum NameLayer {
     Bg,
@@ -2079,7 +2079,7 @@ pub enum NameLayer {
     Bright,
 }
 
-/// Quadros de um rótulo no espaço do texto, antes da câmera: camada fraca (fundo e texto) e camada clara.
+/// Frames of a label in text space, before the camera: faint layer (background and text) and light layer.
 #[derive(Clone, Default)]
 pub struct NameQuads {
     bg: Vec<[UiVertex; 4]>,
@@ -2087,8 +2087,8 @@ pub struct NameQuads {
     bright: Vec<[UiVertex; 4]>,
 }
 
-/// Quadros de um nome, guardados por texto. O texto com `§k` sorteia caracteres a cada desenho (o
-/// `fontRandom` avança), então esse não é guardado.
+/// Frames of a name, stored by text. Text with `§k` draws random characters on every draw (the
+/// `fontRandom` advances), so that one is not stored.
 fn name_quads<'a>(names: &'a mut HashMap<String, NameQuads>, ui: &mut UiBatch, text: &str) -> Cow<'a, NameQuads> {
     let build = |ui: &mut UiBatch| NameQuads {
         bg: name_layer(ui, text, NameLayer::Bg),
@@ -2103,7 +2103,7 @@ fn name_quads<'a>(names: &'a mut HashMap<String, NameQuads>, ui: &mut UiBatch, t
     }
     if !names.contains_key(text) {
         let q = build(ui);
-        // Glifo de página unicode ainda fora do atlas: o quadro dele não saiu; guardar perderia a letra.
+        // Unicode page glyph still outside the atlas: its frame did not come out; storing would lose the letter.
         if !ui.font.wanted.is_empty() {
             return Cow::Owned(q);
         }
@@ -2112,7 +2112,7 @@ fn name_quads<'a>(names: &'a mut HashMap<String, NameQuads>, ui: &mut UiBatch, t
     Cow::Borrowed(&names[text])
 }
 
-/// Uma camada do rótulo pelo layout do `UiBatch`; o batch volta ao tamanho que tinha.
+/// One layer of the label by the `UiBatch` layout; the batch returns to the size it had.
 fn name_layer(ui: &mut UiBatch, text: &str, layer: NameLayer) -> Vec<[UiVertex; 4]> {
     let (v0, i0) = (ui.vertices.len(), ui.indices.len());
     let half = (ui.text_width(text) as i32 / 2) as f32;
@@ -2132,8 +2132,8 @@ fn name_layer(ui: &mut UiBatch, text: &str, layer: NameLayer) -> Vec<[UiVertex; 
     quads
 }
 
-/// Põe os quadros de um rótulo no `geo`, virados para a câmera (`renderLivingLabel`).
-/// `yaw`/`pitch`: `RenderManager.playerViewY` / `playerViewX` (na visão de frente o yaw ganha 180°).
+/// Puts a label's frames into `geo`, facing the camera (`renderLivingLabel`).
+/// `yaw`/`pitch`: `RenderManager.playerViewY` / `playerViewX` (in front view the yaw gains 180°).
 pub fn name_tag(geo: &mut Geometry, quads: &[[UiVertex; 4]], at: Vec3, yaw: f32, pitch: f32, scale: f32) {
     let s = 0.016666668 * 1.6 * scale;
     let m = Mat4::from_translation(at)
@@ -2164,7 +2164,7 @@ mod tests {
         let mut ents = Entities::default();
         let mut me = Player::default();
         ents.handle(EntityPacket::SpawnMob { id: 5, kind: 54, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, head_yaw: 0, vel: (0, 0, 0), meta: vec![] }, &mut me);
-        // Anda 3 blocos em x (96/32) e gira 90°.
+        // Walks 3 blocks in x (96/32) and turns 90°.
         ents.handle(EntityPacket::Teleport { id: 5, x: 96, y: 0, z: 0, yaw: 64, pitch: 0, on_ground: true }, &mut me);
         let xs: Vec<f64> = (0..4)
             .map(|_| {
@@ -2172,7 +2172,7 @@ mod tests {
                 ents.list[&5].pos.x
             })
             .collect();
-        // 1/3 do resto, depois 1/2, depois tudo: 1, 2, 3 e para.
+        // 1/3 of the rest, then 1/2, then everything: 1, 2, 3 and stops.
         assert!((xs[0] - 1.0).abs() < 1e-9 && (xs[1] - 2.0).abs() < 1e-9 && (xs[2] - 3.0).abs() < 1e-9 && xs[3] == 3.0, "{xs:?}");
         let e = &ents.list[&5];
         assert!((e.yaw - 90.0).abs() < 1e-4);
@@ -2195,7 +2195,7 @@ mod tests {
 
     #[test]
     fn raio_some_no_tick_do_jogo() {
-        // O jogo usa o `tick_in`: o raio que terminou os clarões (setDead) tem de sair da lista.
+        // The game uses `tick_in`: the bolt that finished its flashes (setDead) has to leave the list.
         let mut ents = Entities::default();
         let mut me = Player::default();
         ents.handle(EntityPacket::SpawnGlobal { id: 42, kind: 1, x: 0, y: 64 * 32, z: 0 }, &mut me);
@@ -2218,7 +2218,7 @@ mod tests {
         let e = &ents.list[&9];
         assert_eq!(e.server, [64, 0, -64]);
         assert_eq!(e.target, DVec3::new(2.0, 0.0, -2.0));
-        // Teleporte para menos de 1/32 de distância não mexe na posição.
+        // Teleport by less than 1/32 distance does not move the position.
         ents.handle(EntityPacket::Teleport { id: 9, x: 32, y: 0, z: 0, yaw: -64, pitch: 0, on_ground: true }, &mut me);
         let e = &ents.list[&9];
         assert_eq!(e.target, DVec3::new(1.0, 0.0, 0.0));
@@ -2231,7 +2231,7 @@ mod tests {
         e.yaw = 170.0;
         e.set_target(e.pos, -170.0, 0.0);
         e.tick();
-        // 20° pelo lado curto, um terço por tick.
+        // 20° the short way, a third per tick.
         assert!((e.yaw - (170.0 + 20.0 / 3.0)).abs() < 1e-3, "{}", e.yaw);
         assert!((lerp_rot(170.0, -170.0, 0.5) - 180.0).abs() < 1e-4);
     }
@@ -2244,10 +2244,10 @@ mod tests {
             e.increments = 1;
             e.tick();
         }
-        // 0.25 bloco/tick * 4 = 1 (o máximo); aproxima 1 a 40% por tick.
+        // 0.25 block/tick * 4 = 1 (the maximum); approaches 1 by 40% per tick.
         assert!(e.limb_amount > 0.99 && e.limb_amount <= 1.0, "{}", e.limb_amount);
         assert!(e.limb_swing > 5.0);
-        // Andando em +X o corpo vira para -90° (yaw do jogo).
+        // Walking along +X the body turns to -90° (game yaw).
         assert!(e.body_yaw < -45.0, "{}", e.body_yaw);
         for _ in 0..30 {
             e.tick();
@@ -2280,7 +2280,7 @@ mod tests {
         assert!((seen[3] - 0.5).abs() < 1e-6);
         assert!((seen[5] - 5.0 / 6.0).abs() < 1e-6);
         assert_eq!(seen[6], 0.0);
-        // Interpolação no meio do tick e na virada (volta a 0 conta como +1).
+        // Interpolation mid-tick and at the wrap (going back to 0 counts as +1).
         let e = &ents.list[&1];
         assert!((e.swing_at(0.5) - (5.0 / 6.0 + 1.0 / 12.0)).abs() < 1e-6);
     }
@@ -2355,14 +2355,14 @@ mod tests {
         assert_eq!((u.0, u.1, u.2), (Some(crate::physics::UseAction::Block), 72000, 72000));
         ents.tick_players();
         assert_eq!(ents.list[&7].item_use.unwrap().2, 71999);
-        // Trocar o item da mão pelo 0x04 encerra o uso até o bit 4 voltar a subir.
+        // Swapping the hand item through 0x04 ends the use until bit 4 rises again.
         ents.list.get_mut(&7).unwrap().held_changed = true;
         ents.tick_players();
         assert!(ents.list[&7].item_use.is_none());
         ents.list.get_mut(&7).unwrap().meta.insert(0, MetaValue::Byte(0));
         ents.tick_players();
         assert!(!ents.list[&7].using_item);
-        // Anzol com data = 7: o jogador está pescando.
+        // Hook with data = 7: the player is fishing.
         ents.list.insert(8, Entity::new(8, Kind::Object { kind: crate::naovivas::FISH_HOOK, data: 7 }, [0; 3], 0.0, 0.0));
         ents.tick_players();
         assert!(ents.list[&7].fishing);
@@ -2384,7 +2384,7 @@ mod tests {
         assert!(e.invisible());
         assert_eq!(e.label(), Some(("§6Loja", 64.0)));
         assert_eq!(e.size(), (0.5, 1.975));
-        // Mob invisível com nome não mostra; sem a flag 3 também não.
+        // An invisible mob with a name does not show it; without flag 3 neither.
         let mut z = Entity::new(5, Kind::Mob(54), [0; 3], 0.0, 0.0);
         z.meta.insert(2, MetaValue::Str("Zé".into()));
         assert_eq!(z.label(), None);
@@ -2408,7 +2408,7 @@ mod tests {
 
     #[test]
     fn frustum_culls_like_should_render() {
-        // Olha para +Z (yaw 0), campo de 70 graus: à frente aparece, atrás e bem de lado não.
+        // Looks toward +Z (yaw 0), 70 degree field: in front shows up, behind and far to the side does not.
         let cam = Camera { eye: Vec3::new(0.0, 64.0, 0.0), yaw: 0.0, pitch: 0.0, fov_deg: 70.0, view_distance: 128.0, view: None, sky_view: None };
         let planes = frustum_planes(&cam, (1280, 720)).unwrap();
         let at = |x: f64, z: f64| {
@@ -2420,8 +2420,8 @@ mod tests {
         assert!(at(0.0, 20.0));
         assert!(!at(0.0, -20.0));
         assert!(!at(60.0, 10.0));
-        // Borda horizontal (~51 graus em 16:9): a 10 blocos o canto da caixa alargada (z ate 10,95) chega a x = 13,6.
-        // O centro em x = 14 so entra por causa da alargada de 0,5; em x = 15 fica de fora.
+        // Horizontal edge (~51 degrees at 16:9): at 10 blocks the corner of the widened box (z up to 10.95) reaches x = 13.6.
+        // The center at x = 14 only gets in because of the 0.5 widening; at x = 15 it is outside.
         assert!(at(14.0, 10.0));
         assert!(!at(15.0, 10.0));
         assert!(frustum_planes(&cam, (1280, 0)).is_none());
@@ -2429,7 +2429,7 @@ mod tests {
 
     #[test]
     fn should_render_exceptions() {
-        // Atrás da câmera: dragão e anzol desenham (ignoreFrustumCheck); o guardião só se o raio até o alvo aparece.
+        // Behind the camera: dragon and hook draw (ignoreFrustumCheck); the guardian only if the ray to the target shows up.
         let cam = Camera { eye: Vec3::new(0.0, 64.0, 0.0), yaw: 0.0, pitch: 0.0, fov_deg: 70.0, view_distance: 128.0, view: None, sky_view: None };
         let planes = frustum_planes(&cam, (1280, 720)).unwrap();
         let put = |id: i32, kind: Kind, x: f64, z: f64| {
@@ -2457,7 +2457,7 @@ mod tests {
     fn leash_packet_binds_mob_to_holder() {
         let mut ents = Entities::default();
         let mut me = Player::default();
-        // Nó (objeto 77) no bloco (1, 64, 2): centro em +0,5, olhos em -0,0625 e caixa de 0,5.
+        // Knot (object 77) at block (1, 64, 2): center at +0.5, eyes at -0.0625 and a 0.5 box.
         ents.handle(EntityPacket::SpawnObject { id: 6, kind: crate::naovivas::LEASH_KNOT, x: 32, y: 64 * 32, z: 2 * 32, pitch: 0, yaw: 0, data: 0, vel: None }, &mut me);
         assert_eq!(ents.list[&6].pos, DVec3::new(1.5, 64.5, 2.5));
         assert!((ents.list[&6].eye_height() + 0.0625).abs() < 1e-6);
@@ -2465,22 +2465,22 @@ mod tests {
         ents.list.insert(5, Entity::new(5, Kind::Mob(92), [0; 3], 0.0, 0.0));
         ents.handle(EntityPacket::Attach { entity: 5, vehicle: 6, leash: true }, &mut me);
         assert_eq!(ents.list[&5].leash_to, Some(6));
-        // Vizinho que não existe: `clearLeashed`.
+        // Neighbor that does not exist: `clearLeashed`.
         ents.handle(EntityPacket::Attach { entity: 5, vehicle: 99, leash: true }, &mut me);
         assert_eq!(ents.list[&5].leash_to, None);
-        // O próprio jogador (fora da lista) também segura.
+        // The player itself (outside the list) also holds.
         ents.own_id = Some(-2);
         ents.handle(EntityPacket::Attach { entity: 5, vehicle: -2, leash: true }, &mut me);
         assert_eq!(ents.list[&5].leash_to, Some(-2));
         ents.handle(EntityPacket::Attach { entity: 5, vehicle: -1, leash: true }, &mut me);
         assert_eq!(ents.list[&5].leash_to, None);
-        // Só EntityLiving (mob) recebe coleira: nó e jogador não.
+        // Only EntityLiving (mob) gets a leash: knot and player do not.
         ents.handle(EntityPacket::Attach { entity: 6, vehicle: 5, leash: true }, &mut me);
         assert_eq!(ents.list[&6].leash_to, None);
         ents.list.insert(7, Entity::new(7, Kind::Player { uuid: Uuid(3), name: "a".into(), skin: None }, [0; 3], 0.0, 0.0));
         ents.handle(EntityPacket::Attach { entity: 7, vehicle: 6, leash: true }, &mut me);
         assert_eq!(ents.list[&7].leash_to, None);
-        // Montaria (leash = false) não mexe na coleira.
+        // Mount (leash = false) does not touch the leash.
         ents.handle(EntityPacket::Attach { entity: 5, vehicle: 6, leash: true }, &mut me);
         ents.handle(EntityPacket::Attach { entity: 5, vehicle: 6, leash: false }, &mut me);
         assert_eq!(ents.list[&5].leash_to, Some(6));
@@ -2491,7 +2491,7 @@ mod tests {
     fn leashed_mob_is_drawn_when_its_holder_is() {
         let cam = Camera { eye: Vec3::new(0.0, 64.0, 0.0), yaw: 0.0, pitch: 0.0, fov_deg: 70.0, view_distance: 128.0, view: None, sky_view: None };
         let planes = frustum_planes(&cam, (1280, 720)).unwrap();
-        // Vaca atrás da câmera: só desenha quando o nó preso a ela (à frente) aparece.
+        // Cow behind the camera: only draws when the knot tied to it (in front) shows up.
         let mut cow = Entity::new(1, Kind::Mob(92), [0; 3], 0.0, 0.0);
         cow.pos = DVec3::new(0.0, 64.0, -20.0);
         cow.prev = cow.pos;
@@ -2506,7 +2506,7 @@ mod tests {
         assert!(should_render(&planes, &cow, &empty, Some(&knot(20.0))));
         assert!(!should_render(&planes, &cow, &empty, Some(&knot(-30.0))));
         assert!(!should_render(&planes, &cow, &empty, None));
-        // À frente da câmera, a vaca desenha mesmo com quem segura fora da tela.
+        // In front of the camera, the cow draws even with the holder off screen.
         cow.pos = DVec3::new(0.0, 64.0, 20.0);
         assert!(should_render(&planes, &cow, &empty, Some(&knot(-30.0))));
     }
@@ -2522,8 +2522,8 @@ mod tests {
     }
 }
 
-/// `getHurtSound` e `getSoundVolume` da entidade (classes do 1.8.9); `None` para quem não tem som de dano
-/// (lula, bruxa, objetos) ou está silenciosa (`Entity.isSilent`, metadado 4).
+/// The entity's `getHurtSound` and `getSoundVolume` (1.8.9 classes); `None` for those with no hurt sound
+/// (squid, witch, objects) or that are silent (`Entity.isSilent`, metadata 4).
 pub fn hurt_sound(e: &Entity) -> Option<(String, f32)> {
     if e.meta_byte(4) != 0 {
         return None;
@@ -2540,7 +2540,7 @@ pub fn hurt_sound(e: &Entity) -> Option<(String, f32)> {
             53 | 49 => s("game.hostile.hurt", 1.0),
             54 => s("mob.zombie.hurt", 1.0),
             55 | 62 => {
-                // EntitySlime: "mob.slime." + big/small pelo tamanho, volume 0.4 x tamanho.
+                // EntitySlime: "mob.slime." + big/small by size, volume 0.4 x size.
                 let size = (e.meta_byte(16) as i32).max(1);
                 s(if size > 1 { "mob.slime.big" } else { "mob.slime.small" }, 0.4 * size as f32)
             }
@@ -2562,7 +2562,7 @@ pub fn hurt_sound(e: &Entity) -> Option<(String, f32)> {
             92 | 96 => s("mob.cow.hurt", 0.4),
             93 => s("mob.chicken.hurt", 1.0),
             95 => s("mob.wolf.hurt", 0.4),
-            // EntityGolem.getHurtSound devolve "none" (sem som).
+            // EntityGolem.getHurtSound returns "none" (no sound).
             97 => None,
             98 => s("mob.cat.hitt", 0.4),
             99 => s("mob.irongolem.hit", 1.0),

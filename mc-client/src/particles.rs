@@ -1,5 +1,5 @@
-//! Partículas da 1.8.9: `EffectRenderer` e as subclasses de `EntityFX`, com os números do Java
-//! (`net.minecraft.client.particle.*`), mais os pacotes S2A/S27/S28/S0B e o `randomDisplayTick`.
+//! 1.8.9 particles: `EffectRenderer` and the `EntityFX` subclasses, with Java's numbers
+//! (`net.minecraft.client.particle.*`), plus the S2A/S27/S28/S0B packets and `randomDisplayTick`.
 
 use std::collections::{HashMap, VecDeque};
 
@@ -14,10 +14,10 @@ use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use rayon::prelude::*;
 
-/// A partir de quantas partículas por camada o tick e a montagem do quadro rodam em paralelo.
+/// From how many particles per layer the tick and the frame assembly run in parallel.
 const PAR_MIN: usize = 256;
 
-/// Literal `float` do Java promovido a `double` (`0.98F` vira `0.9800000190734863D`).
+/// Java `float` literal promoted to `double` (`0.98F` becomes `0.9800000190734863D`).
 const fn d(x: f32) -> f64 {
     x as f64
 }
@@ -25,10 +25,10 @@ const F07: f64 = d(0.7);
 const F098: f64 = d(0.98);
 const F096: f64 = d(0.96);
 
-/// Blocos com `getRenderType() == -1` (ar, pistão em movimento, placas, portal do fim, cabeças, barreira, bandeiras).
+/// Blocks with `getRenderType() == -1` (air, moving piston, signs, end portal, heads, barrier, banners).
 const NO_RENDER: [u16; 9] = [0, 36, 63, 68, 119, 144, 166, 176, 177];
 
-/// `EnumParticleTypes`: (id, ignora distância, quantidade de argumentos).
+/// `EnumParticleTypes`: (id, ignores distance, number of arguments).
 pub fn particle_info(id: i32) -> (bool, usize) {
     match id {
         0..=2 | 41 => (true, 0),
@@ -39,7 +39,7 @@ pub fn particle_info(id: i32) -> (bool, usize) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Caixas e colisão (`Entity.moveEntity`, sem degrau: `stepHeight` das partículas é 0)
+// Boxes and collision (`Entity.moveEntity`, without stepping: particles' `stepHeight` is 0)
 // ---------------------------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -90,7 +90,7 @@ impl Aabb {
     }
 }
 
-/// Entidade vista pelas partículas (emissores de crítico).
+/// Entity as seen by the particles (critical emitters).
 #[derive(Clone, Copy)]
 pub struct EntView {
     pub pos: DVec3,
@@ -98,11 +98,11 @@ pub struct EntView {
     pub height: f32,
 }
 
-/// O que as partículas enxergam do jogo.
+/// What the particles see of the game.
 pub struct Env<'a> {
     pub world: &'a World,
     pub table: &'a BlockTable,
-    /// Jogador local: pés e velocidade (`RenderViewEntity`).
+    /// Local player: feet and velocity (`RenderViewEntity`).
     pub player: (DVec3, DVec3),
     pub entity: &'a dyn Fn(i32) -> Option<EntView>,
 }
@@ -116,7 +116,7 @@ impl Env<'_> {
         self.world.block(x, y, z)
     }
 
-    /// `World.getCollidingBoundingBoxes` só com blocos.
+    /// `World.getCollidingBoundingBoxes` with blocks only.
     fn colliding(&self, area: &Aabb) -> Vec<Aabb> {
         let mut out = Vec::new();
         let mut tmp: Vec<[f64; 6]> = Vec::new();
@@ -194,14 +194,14 @@ impl Env<'_> {
         }
     }
 
-    /// `World.getCombinedLight(pos, 0)` como (céu, bloco), de 0 a 15.
+    /// `World.getCombinedLight(pos, 0)` as (sky, block), from 0 to 15.
     pub fn combined(&self, x: i32, y: i32, z: i32) -> (i32, i32) {
         (self.light_nb(true, x, y, z), self.light_nb(false, x, y, z))
     }
 }
 
 // ---------------------------------------------------------------------------------------------
-// A partícula
+// The particle
 // ---------------------------------------------------------------------------------------------
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -232,7 +232,7 @@ pub enum K {
 }
 
 impl K {
-    /// Classes cujo `onUpdate` sorteia (`rand`): no tick paralelo elas rodam em ordem, com o gerador comum.
+    /// Classes whose `onUpdate` rolls (`rand`): in the parallel tick they run in order, with the shared generator.
     fn uses_rng(self) -> bool {
         matches!(self, K::Rain | K::Lava | K::Huge)
     }
@@ -241,13 +241,13 @@ impl K {
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Icon {
     None,
-    /// Textura do atlas de blocos.
+    /// Block atlas texture.
     Atlas(u16),
-    /// Textura própria (índice em `Particles::sprites`).
+    /// Own texture (index into `Particles::sprites`).
     Sprite(u32),
 }
 
-/// Partícula a criar (`World.spawnParticle`).
+/// Particle to create (`World.spawnParticle`).
 struct Spawn {
     id: i32,
     pos: DVec3,
@@ -269,7 +269,7 @@ pub struct Fx {
     pub age: i32,
     pub max_age: i32,
     pub scale: f32,
-    /// `smokeParticleScale`, `flameScale`... conforme a classe.
+    /// `smokeParticleScale`, `flameScale`... depending on the class.
     base_scale: f32,
     pub gravity: f32,
     pub rgb: [f32; 3],
@@ -278,10 +278,10 @@ pub struct Fx {
     jit: [f32; 2],
     layer: u8,
     icon: Icon,
-    /// Portal e mesa de encantamento: ponto de origem.
+    /// Portal and enchanting table: origin point.
     origin: DVec3,
     src: Option<[i32; 3]>,
-    /// Gota: contador de balanço; Huge: tempo; Large: quadros.
+    /// Drip: sway counter; Huge: time; Large: frames.
     counter: i32,
     water: bool,
 }
@@ -295,7 +295,7 @@ fn rf<G: Rng + ?Sized>(r: &mut G) -> f32 {
     r.gen::<f32>()
 }
 
-/// Gerador das partículas que não sorteiam nada no `onUpdate` (tick paralelo): nunca é lido.
+/// Generator of the particles that roll nothing in `onUpdate` (parallel tick): never read.
 struct NoRng;
 
 impl rand::RngCore for NoRng {
@@ -314,7 +314,7 @@ impl rand::RngCore for NoRng {
 }
 
 impl Fx {
-    /// `Entity.setSize`: a caixa fica ancorada no canto mínimo.
+    /// `Entity.setSize`: the box stays anchored at the minimum corner.
     fn set_size(&mut self, w: f32, h: f32) {
         if w != self.w || h != self.h {
             self.w = w;
@@ -402,7 +402,7 @@ impl Fx {
         self.pos = DVec3::new((self.bb.min.x + self.bb.max.x) / 2.0, self.bb.min.y, (self.bb.min.z + self.bb.max.z) / 2.0);
     }
 
-    /// `Entity.moveEntity` para partículas.
+    /// `Entity.moveEntity` for particles.
     fn move_by(&mut self, env: &Env, v: DVec3) {
         if self.no_clip {
             self.bb = self.bb.offset(v);
@@ -460,7 +460,7 @@ impl Fx {
         self.age += 1;
     }
 
-    /// `particleMaxAge-- <= 0` (as partículas que contam para trás).
+    /// `particleMaxAge-- <= 0` (the particles that count down).
     fn countdown(&mut self) {
         if self.max_age <= 0 {
             self.dead = true;
@@ -472,7 +472,7 @@ impl Fx {
         (self.age as f32 + pt) / self.max_age as f32
     }
 
-    /// `onUpdate` de cada classe.
+    /// Each class's `onUpdate`.
     fn update<G: Rng + ?Sized>(&mut self, env: &Env, r: &mut G, out: &mut Vec<Spawn>) {
         let in_water = |p: DVec3| matches!(env.st(fl(p.x), fl(p.y), fl(p.z)) >> 4, 8 | 9);
         match self.k {
@@ -718,7 +718,7 @@ impl Fx {
         }
     }
 
-    /// Luz (céu, bloco) em 0..240 como `getBrightnessForRender`, depois do ajuste de cada classe.
+    /// Light (sky, block) in 0..240 like `getBrightnessForRender`, after each class's adjustment.
     fn light16(&self, env: &Env, pt: f32) -> (i32, i32) {
         if self.k == K::Large {
             return (240, 240);
@@ -762,7 +762,7 @@ impl Fx {
         (s, b)
     }
 
-    /// Escala do quadro (`renderParticle` de cada classe).
+    /// Frame scale (each class's `renderParticle`).
     fn render_scale(&self, pt: f32) -> f32 {
         let f = self.frac(pt);
         let grow = (f * 32.0).clamp(0.0, 1.0);
@@ -790,16 +790,16 @@ fn block_max_y(env: &Env, st: u16, x: i32, y: i32, z: i32) -> f64 {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Fábricas (`EffectRenderer.registerVanillaParticles`)
+// Factories (`EffectRenderer.registerVanillaParticles`)
 // ---------------------------------------------------------------------------------------------
 
-/// `Block.getStateById` -> estado do mundo (`id << 4 | meta`).
+/// `Block.getStateById` -> world state (`id << 4 | meta`).
 pub fn state_from_arg(a: i32) -> u16 {
     (((a & 0xFFF) << 4) | ((a >> 12) & 15)) as u16
 }
 
 impl Particles {
-    /// Textura "particle" do estado (`BlockModelShapes.getTexture`).
+    /// The state's "particle" texture (`BlockModelShapes.getTexture`).
     fn block_icon(env: &Env, st: u16) -> Icon {
         match env.table.models.as_ref().and_then(|m| m.get(st, 0)) {
             Some(w) => Icon::Atlas(w.models[0].1.particle),
@@ -837,7 +837,7 @@ impl Particles {
         f
     }
 
-    /// `EntityBreakingFX` com o ícone do item.
+    /// `EntityBreakingFX` with the item's icon.
     fn breaking(&mut self, pos: DVec3, v: Option<DVec3>, icon: Icon) -> Fx {
         let r = &mut self.rng;
         let mut f = Fx::base7(r, K::Breaking, pos, DVec3::ZERO);
@@ -846,14 +846,14 @@ impl Particles {
         f.rgb = [1.0; 3];
         f.gravity = 1.0;
         f.scale /= 2.0;
-        // Os construtores de 6 argumentos chamam `EntityFX(world, x, y, z, 0, 0, 0)`.
+        // The 6-argument constructors call `EntityFX(world, x, y, z, 0, 0, 0)`.
         if let Some(v) = v {
             f.vel = f.vel * d(0.1) + v;
         }
         f
     }
 
-    /// Cria a partícula do tipo `id` (sem registrar).
+    /// Creates the particle of type `id` (without registering it).
     fn make(&mut self, env: &Env, id: i32, pos: DVec3, v: DVec3, args: &[i32]) -> Option<Fx> {
         let z = DVec3::ZERO;
         let r = &mut self.rng;
@@ -1112,7 +1112,7 @@ impl Particles {
                 self.breaking(pos, None, icon)
             }
             36 => {
-                // `getParticleIcon(item, dano)`: textura "particle" do modelo do item (resolvida em `prepare_item_sprite`).
+                // `getParticleIcon(item, damage)`: the item model's "particle" texture (resolved in `prepare_item_sprite`).
                 let name = self.item_sprite.take()?;
                 let icon = self.sprite_id(&name);
                 self.breaking(pos, Some(v), icon)
@@ -1152,7 +1152,7 @@ impl Particles {
         f.base_scale = f.scale;
         f.max_age = (6.0 / (rd(r) * 0.8 + 0.6)) as i32;
         f.set_tex(65);
-        // O construtor termina com um `onUpdate()`.
+        // The constructor ends with an `onUpdate()`.
         let mut sink = Vec::new();
         f.crit_first_update(&mut sink);
         f
@@ -1173,7 +1173,7 @@ impl Particles {
 }
 
 impl Fx {
-    /// `onUpdate()` do construtor do crítico: roda sem mundo (a partícula ainda não colide com nada).
+    /// The critical constructor's `onUpdate()`: runs without a world (the particle does not collide with anything yet).
     fn crit_first_update(&mut self, _out: &mut Vec<Spawn>) {
         self.prev = self.pos;
         self.age_tick();
@@ -1201,16 +1201,16 @@ pub struct Particles {
     layers: [[VecDeque<Fx>; 2]; 4],
     emitters: Vec<Emitter>,
     rng: StdRng,
-    /// `GameSettings.particleSetting` (0 todas, 1 diminuídas, 2 mínimas).
+    /// `GameSettings.particleSetting` (0 all, 1 decreased, 2 minimal).
     pub setting: i32,
     sprites: Vec<String>,
     tex_ids: HashMap<String, Option<u32>>,
-    /// Textura de partícula do item do S2A 36, preparada antes de `handle_particles`.
+    /// Item particle texture of the S2A 36, prepared before `handle_particles`.
     item_sprite: Option<String>,
     item_lib: mc_world::model::ModelLib,
-    /// Quantas saíram do começo de cada camada pelo limite de 4000 (o tick paralelo acha os índices por aqui).
+    /// How many were removed from the start of each layer by the 4000 limit (the parallel tick finds the indices through this).
     pops: [[u64; 2]; 4],
-    /// Reaproveitado entre quadros por `draw`.
+    /// Reused between frames by `draw`.
     draw_scratch: Vec<Option<(Tex, ParticleInstance)>>,
 }
 
@@ -1251,7 +1251,7 @@ impl Particles {
         self.layers[layer][alpha_layer].len()
     }
 
-    /// `EffectRenderer.addEffect`: no máximo 4000 por camada, a mais antiga sai.
+    /// `EffectRenderer.addEffect`: at most 4000 per layer, the oldest leaves.
     pub fn add_effect(&mut self, f: Fx) {
         let j = if f.alpha != 1.0 { 0 } else { 1 };
         let list = &mut self.layers[f.layer as usize][j];
@@ -1262,8 +1262,8 @@ impl Particles {
         list.push_back(f);
     }
 
-    /// `RenderGlobal.spawnEntityFX`: filtros de opção e distância, depois a fábrica.
-    /// Devolve onde a partícula ficou, para ajustes depois (cor, velocidade).
+    /// `RenderGlobal.spawnEntityFX`: option and distance filters, then the factory.
+    /// Returns where the particle ended up, for later adjustments (color, velocity).
     pub fn spawn(&mut self, env: &Env, id: i32, long: bool, pos: DVec3, vel: DVec3, args: &[i32]) -> Option<(usize, usize)> {
         let mut setting = self.setting;
         if setting == 1 && self.rng.gen_range(0..3) == 0 {
@@ -1281,7 +1281,7 @@ impl Particles {
         Some((l, j))
     }
 
-    /// Atalho para `World.spawnParticle(tipo, ...)`.
+    /// Shortcut for `World.spawnParticle(type, ...)`.
     pub fn spawn_type(&mut self, env: &Env, id: i32, pos: DVec3, vel: DVec3) {
         self.spawn(env, id, particle_info(id).0, pos, vel, &[]);
     }
@@ -1289,7 +1289,7 @@ impl Particles {
     pub fn tick(&mut self, env: &Env) {
         for l in 0..4 {
             for j in 0..2 {
-                // `onUpdate` das que não sorteiam nada, adiantado em paralelo sobre cópias (o mundo é só leitura).
+                // `onUpdate` of those that roll nothing, advanced in parallel over copies (the world is read-only).
                 let mut pre: Vec<Option<(Fx, Vec<Spawn>)>> = Vec::new();
                 if self.layers[l][j].len() >= PAR_MIN {
                     let (world, table, player) = (env.world, env.table, env.player);
@@ -1309,9 +1309,9 @@ impl Particles {
                         )
                         .collect_into_vec(&mut pre);
                 }
-                // O laço do Java, em ordem: o que nasce entra no fim e é atualizado no mesmo laço; passando
-                // de 4000, a mais antiga sai (`remove(0)`) e a seguinte fica sem atualizar neste tick.
-                // `seq` é a posição contada desde o começo do tick, para achar o resultado adiantado.
+                // Java's loop, in order: what spawns goes in at the end and is updated in the same loop; going
+                // past 4000, the oldest leaves (`remove(0)`) and the next one is left without an update on this tick.
+                // `seq` is the position counted from the start of the tick, to find the advanced result.
                 let pops0 = self.pops[l][j];
                 let mut i = 0;
                 while i < self.layers[l][j].len() {
@@ -1364,9 +1364,9 @@ impl Particles {
         e.age += 1;
     }
 
-    /// Gancho de carga `MINE_RS_TEST_PARTICULAS=n[@t]`: n partículas por tick na frente do jogador do
-    /// `--test-world` (metade de vários tipos na camada 0, metade em blocos quebrados na camada 1); no tick t
-    /// tudo para e o desenho usa pt = 0,5, para prints iguais entre execuções.
+    /// Load hook `MINE_RS_TEST_PARTICULAS=n[@t]`: n particles per tick in front of the `--test-world`
+    /// player (half of various types on layer 0, half on broken blocks on layer 1); at tick t
+    /// everything stops and drawing uses pt = 0.5, for identical screenshots between runs.
     pub fn test_fill(&mut self, env: &Env, n: usize, tick: u64) {
         const MIX: [i32; 13] = [26, 11, 27, 30, 9, 23, 13, 24, 29, 0, 19, 34, 37];
         let h = |i: u64| {
@@ -1400,16 +1400,16 @@ impl Particles {
         })
     }
 
-    /// `emitParticleAtEntity` (S0B 4 = crítico, 5 = crítico mágico). O construtor já roda um `onUpdate`.
+    /// `emitParticleAtEntity` (S0B 4 = critical, 5 = magic critical). The constructor already runs an `onUpdate`.
     pub fn emit_at_entity(&mut self, env: &Env, entity: i32, kind: i32) {
         let mut e = Emitter { entity, age: 0, kind };
         self.emitter_update(env, &mut e);
         self.emitters.push(e);
     }
 
-    // --- blocos -------------------------------------------------------------------------------
+    // --- blocks -------------------------------------------------------------------------------
 
-    /// `addBlockDestroyEffects`: 4x4x4 partículas do bloco.
+    /// `addBlockDestroyEffects`: 4x4x4 particles of the block.
     pub fn block_destroy(&mut self, env: &Env, (x, y, z): (i32, i32, i32), st: u16) {
         if st >> 4 == 0 {
             return;
@@ -1427,7 +1427,7 @@ impl Particles {
         }
     }
 
-    /// `addBlockHitEffects(pos, face)`; `face` na ordem baixo, cima, norte, sul, oeste, leste.
+    /// `addBlockHitEffects(pos, face)`; `face` in the order down, up, north, south, west, east.
     pub fn block_hit(&mut self, env: &Env, (x, y, z): (i32, i32, i32), face: usize) {
         let st = env.world.block(x, y, z);
         if NO_RENDER.contains(&(st >> 4)) {
@@ -1468,7 +1468,7 @@ impl Particles {
         self.spawn(env, 37, false, p, DVec3::new(-vel.x * 4.0, 1.5, -vel.z * 4.0), &[arg]);
     }
 
-    /// Partículas de poção no corpo (`EntityLivingBase.updatePotionEffects`, metadados 7 e 8).
+    /// Potion particles on the body (`EntityLivingBase.updatePotionEffects`, metadata 7 and 8).
     pub fn potion_swirls(&mut self, env: &Env, color: i32, ambient: bool, invisible: bool, pos: DVec3, w: f32, h: f32) {
         if color <= 0 {
             return;
@@ -1485,11 +1485,11 @@ impl Particles {
         }
     }
 
-    // --- pacotes ------------------------------------------------------------------------------
+    // --- packets ------------------------------------------------------------------------------
 
     /// S2A: `NetHandlerPlayClient.handleParticles`.
-    /// `ItemModelMesher.getParticleIcon`: `ModelBlock.resolveTextureName("particle")` do modelo do item;
-    /// o `ItemModelGenerator` usa `layer0` quando o JSON não traz `particle`.
+    /// `ItemModelMesher.getParticleIcon`: the item model's `ModelBlock.resolveTextureName("particle")`;
+    /// `ItemModelGenerator` uses `layer0` when the JSON has no `particle`.
     pub fn prepare_item_sprite(&mut self, jar: &mut mc_render::Jar, p: &ParticlePacket) {
         self.item_sprite = None;
         if p.id != 36 {
@@ -1525,7 +1525,7 @@ impl Particles {
         }
     }
 
-    /// S27: `Explosion.doExplosionB(true)`. Os blocos afetados somem no mundo (feito por quem chama).
+    /// S27: `Explosion.doExplosionB(true)`. The affected blocks vanish from the world (done by the caller).
     pub fn explosion(&mut self, env: &Env, e: &ExplosionPacket) {
         let c = e.pos;
         if e.strength >= 2.0 {
@@ -1547,7 +1547,7 @@ impl Particles {
         }
     }
 
-    /// S28: `RenderGlobal.playAuxSFX`, só a parte visual.
+    /// S28: `RenderGlobal.playAuxSFX`, only the visual part.
     pub fn effect(&mut self, env: &Env, kind: i32, (x, y, z): (i32, i32, i32), data: i32) {
         let v = DVec3::ZERO;
         match kind {
@@ -1623,7 +1623,7 @@ impl Particles {
         }
     }
 
-    /// `WorldClient.doVoidFogParticles`: 1000 posições em volta do jogador chamam `randomDisplayTick`.
+    /// `WorldClient.doVoidFogParticles`: 1000 positions around the player call `randomDisplayTick`.
     pub fn random_display_ticks(&mut self, env: &Env, (px, py, pz): (i32, i32, i32)) {
         for _ in 0..1000 {
             let r = &mut self.rng;
@@ -1635,12 +1635,12 @@ impl Particles {
         }
     }
 
-    /// `Block.randomDisplayTick` dos blocos portados.
+    /// `Block.randomDisplayTick` of the ported blocks.
     pub fn random_display_tick(&mut self, env: &Env, (x, y, z): (i32, i32, i32), st: u16) {
         let (bx, by, bz) = (x as f64, y as f64, z as f64);
         let z0 = DVec3::ZERO;
         match st >> 4 {
-            // Tocha: FACING pelo meta (1 leste, 2 oeste, 3 sul, 4 norte, resto em pé).
+            // Torch: FACING from the meta (1 east, 2 west, 3 south, 4 north, rest standing).
             50 | 76 => {
                 let m = st & 15;
                 let (ox, oz, horiz) = match m {
@@ -1666,7 +1666,7 @@ impl Particles {
                     self.spawn(env, 26, false, p, z0, &[]);
                 }
             }
-            // Fornalha acesa.
+            // Lit furnace.
             62 => {
                 let r = &mut self.rng;
                 let d8 = by + rd(r) * 6.0 / 16.0;
@@ -1722,7 +1722,7 @@ impl Particles {
                     }
                 }
             }
-            // Micélio.
+            // Mycelium.
             110 => {
                 if self.rng.gen_range(0..10) == 0 {
                     let r = &mut self.rng;
@@ -1730,7 +1730,7 @@ impl Particles {
                     self.spawn(env, 22, false, p, z0, &[]);
                 }
             }
-            // Água e lava (`BlockLiquid`).
+            // Water and lava (`BlockLiquid`).
             8 | 9 => {
                 let level = st & 15;
                 if !(level > 0 && level < 8) && self.rng.gen_range(0..10) == 0 {
@@ -1751,15 +1751,15 @@ impl Particles {
         }
     }
 
-    // --- desenho ------------------------------------------------------------------------------
+    // --- drawing ------------------------------------------------------------------------------
 
-    /// Textura própria pelo nome (`particle/particles`, `entity/explosion`, `items/...`).
+    /// Own texture by name (`particle/particles`, `entity/explosion`, `items/...`).
     fn custom_tex(&mut self, name: &str, load: &mut dyn FnMut(&str) -> Option<u32>) -> Option<u32> {
         *self.tex_ids.entry(name.to_string()).or_insert_with(|| load(name))
     }
 
-    /// Instâncias do quadro, na ordem do `EffectRenderer.renderParticles`; com muitas partículas cada
-    /// camada é montada em paralelo (só leitura do mundo) e a ordem se mantém.
+    /// Frame instances, in `EffectRenderer.renderParticles` order; with many particles each
+    /// layer is assembled in parallel (read-only world access) and the order is kept.
     pub fn draw(&mut self, env: &Env, cam: &Camera, partial: f32, load: &mut dyn FnMut(&str) -> Option<u32>) -> ParticleBatch {
         let (yaw, pitch) = (cam.yaw * std::f32::consts::PI / 180.0, cam.pitch * std::f32::consts::PI / 180.0);
         let mut batch = ParticleBatch {
@@ -1824,7 +1824,7 @@ fn no_entity(_: i32) -> Option<EntView> {
     None
 }
 
-/// UV do trecho 1/4 x 1/4 do ícone no atlas de blocos (`getInterpolatedU/V`).
+/// UV of the 1/4 x 1/4 piece of the icon in the block atlas (`getInterpolatedU/V`).
 fn atlas_uv(tex: u16, jit: [f32; 2]) -> [f32; 4] {
     let n = ATLAS_COLS as f32;
     let (c, r) = ((tex as u32 % ATLAS_COLS) as f32, (tex as u32 / ATLAS_COLS) as f32);
@@ -1836,8 +1836,8 @@ fn sprite_uv(jit: [f32; 2]) -> [f32; 4] {
 }
 
 impl Fx {
-    /// `renderParticle`: o quadrado virado para a câmera vira uma instância; os cantos
-    /// (`interpPos` +/- `rotationX/XZ/Z/YZ/XY` vezes o tamanho) saem no vertex shader.
+    /// `renderParticle`: the camera-facing square becomes an instance; the corners
+    /// (`interpPos` +/- `rotationX/XZ/Z/YZ/XY` times the size) come out in the vertex shader.
     fn instance(&self, env: &Env, pt: f32, icon_uv: Option<[f32; 4]>) -> Option<ParticleInstance> {
         let p = self.prev + (self.pos - self.prev) * pt as f64;
         let c = [p.x as f32, p.y as f32, p.z as f32];
@@ -1847,7 +1847,7 @@ impl Fx {
         let col = |v: f32| (v.clamp(0.0, 1.0) * 255.0) as u8;
         let alpha = if icon_uv.is_some() { 1.0 } else { self.alpha };
         let color = [col(self.rgb[0]), col(self.rgb[1]), col(self.rgb[2]), col(alpha)];
-        // Em camada 3 (explosão grande) a tela inteira é a textura 4x4 de quadros.
+        // On layer 3 (large explosion) the whole screen is the 4x4 texture of frames.
         let (u0, u1, v0, v1, s) = if self.k == K::Large {
             let n = (((self.counter as f32 + pt) * 15.0 / self.max_age as f32) as i32).max(0);
             if n > 15 {
@@ -1869,10 +1869,10 @@ impl Fx {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Pacotes
+// Packets
 // ---------------------------------------------------------------------------------------------
 
-/// Gaussiana padrão (`Random.nextGaussian`, método polar).
+/// Standard Gaussian (`Random.nextGaussian`, polar method).
 pub fn gaussian(r: &mut impl Rng) -> f64 {
     loop {
         let (a, b) = (2.0 * r.gen::<f64>() - 1.0, 2.0 * r.gen::<f64>() - 1.0);
@@ -1898,7 +1898,7 @@ pub struct ParticlePacket {
 pub fn parse_particles(body: &[u8]) -> mc_protocol::Result<ParticlePacket> {
     let mut r = mc_protocol::Reader::new(body);
     let raw = r.i32()?;
-    // Id desconhecido vira BARRIER (35), como em `readPacketData`.
+    // Unknown id becomes BARRIER (35), as in `readPacketData`.
     let id = if (0..=41).contains(&raw) { raw } else { 35 };
     let long = r.bool()?;
     let pos = DVec3::new(r.f32()? as f64, r.f32()? as f64, r.f32()? as f64);
@@ -1917,7 +1917,7 @@ pub struct ExplosionPacket {
     pub pos: DVec3,
     pub strength: f32,
     pub blocks: Vec<(i32, i32, i32)>,
-    /// Empurrão no jogador.
+    /// Push on the player.
     pub push: [f32; 3],
 }
 
@@ -1973,7 +1973,7 @@ mod tests {
             p.block_destroy(env, (3, 64, 3), 1 << 4);
             assert_eq!(p.count(), 64);
             assert_eq!(p.layer_len(1, 1), 64);
-            // ar não gera nada
+            // air generates nothing
             p.block_destroy(env, (3, 64, 3), 0);
             assert_eq!(p.count(), 64);
         });
@@ -1987,7 +1987,7 @@ mod tests {
             p.block_destroy(env, (0, 10, 0), 1 << 4);
             let f = &p.layers[1][1][0];
             assert_eq!(f.pos, DVec3::new(0.125, 10.125, 0.125));
-            // 0.6 * (cor do bloco = branco)
+            // 0.6 * (block color = white)
             assert_eq!(f.rgb, [0.6, 0.6, 0.6]);
             assert_eq!(f.gravity, 1.0);
             assert!(f.scale > 0.0);
@@ -2030,7 +2030,7 @@ mod tests {
                 vy += 0.004;
                 vy *= 0.9599999785423279;
                 assert!((f.vel.y - vy).abs() < 1e-12);
-                // 7 - age * 8 / maxAge com divisão inteira
+                // 7 - age * 8 / maxAge with integer division
                 assert_eq!(f.tex_idx, 7 - n * 8 / 1000);
             }
         });
@@ -2047,7 +2047,7 @@ mod tests {
             assert!((fl.vel.y - 0.05 * 0.9599999785423279).abs() < 1e-12);
             assert!((fl.pos.y - 70.05).abs() < 1e-12);
 
-            // Crítico: green * 0.96, blue * 0.9, motionY -= 0.02, * 0.7.
+            // Critical: green * 0.96, blue * 0.9, motionY -= 0.02, * 0.7.
             let mut c = fx(K::Crit2, DVec3::new(0.5, 70.0, 0.5), DVec3::new(0.0, 0.2, 0.0));
             c.rgb = [1.0; 3];
             c.update(env, &mut r, &mut Vec::new());
@@ -2058,7 +2058,7 @@ mod tests {
 
     #[test]
     fn particle_stops_on_floor() {
-        // Um bloco de pedra em y=63: a partícula cai e fica em cima.
+        // A stone block at y=63: the particle falls and stays on top.
         let mut w = open_world();
         w.set_block(0, 63, 0, 1 << 4);
         let t = BlockTable::new();
@@ -2079,15 +2079,15 @@ mod tests {
         let w = open_world();
         with_env(&w, |env| {
             let mut p = Particles::new(1);
-            // Perto: entra. Longe (> 16 blocos): não entra, a não ser que ignore a distância.
+            // Near: goes in. Far (> 16 blocks): does not go in, unless it ignores distance.
             assert!(p.spawn(env, 11, false, DVec3::new(1.0, 1.0, 1.0), DVec3::ZERO, &[]).is_some());
             assert!(p.spawn(env, 11, false, DVec3::new(20.0, 0.0, 0.0), DVec3::ZERO, &[]).is_none());
             assert!(p.spawn(env, 11, true, DVec3::new(20.0, 0.0, 0.0), DVec3::ZERO, &[]).is_some());
-            // Mínimas: só as de longa distância.
+            // Minimal: only the long-distance ones.
             p.setting = 2;
             assert!(p.spawn(env, 11, false, DVec3::new(1.0, 1.0, 1.0), DVec3::ZERO, &[]).is_none());
             assert!(p.spawn(env, 11, true, DVec3::new(1.0, 1.0, 1.0), DVec3::ZERO, &[]).is_some());
-            // Diminuídas: cerca de 2/3 passam.
+            // Decreased: about 2/3 pass.
             p.setting = 1;
             p.clear();
             for _ in 0..3000 {
@@ -2098,7 +2098,7 @@ mod tests {
         });
     }
 
-    /// O laço do `updateEffectLayer` todo em série: a referência do tick paralelo.
+    /// The whole `updateEffectLayer` loop in series: the reference for the parallel tick.
     fn tick_serial(p: &mut Particles, env: &Env) {
         for l in 0..4 {
             for j in 0..2 {
@@ -2128,7 +2128,7 @@ mod tests {
             }
         }
         with_env(&w, |env| {
-            // Camada 0 cheia, com lava soltando fumaça nela mesma (`remove(0)` no meio do laço) e chuva.
+            // Layer 0 full, with lava emitting smoke into itself (`remove(0)` in the middle of the loop) and rain.
             let fill = |p: &mut Particles, n: usize, t: usize| {
                 for i in 0..n {
                     let id = [26, 11, 27, 30, 9, 23, 13, 29, 0, 19, 34, 39][(i + t) % 12];
@@ -2188,7 +2188,7 @@ mod tests {
         assert_eq!(p.args, vec![145]);
         assert_eq!(state_from_arg(145), 145 << 4);
         assert_eq!(state_from_arg(9 | 3 << 12), 9 << 4 | 3);
-        // id desconhecido vira barreira
+        // unknown id becomes a barrier
         b[..4].copy_from_slice(&99i32.to_be_bytes());
         assert_eq!(parse_particles(&b).unwrap().id, 35);
     }
@@ -2217,7 +2217,7 @@ mod tests {
             let mut p = Particles::new(5);
             let e = ExplosionPacket { pos: DVec3::new(2.0, 2.0, 2.0), strength: 4.0, blocks: vec![(2, 1, 2), (3, 1, 2)], push: [0.0; 3] };
             p.explosion(env, &e);
-            // 1 explosão enorme + por bloco: 1 explode + 1 fumaça
+            // 1 huge explosion + per block: 1 explodes + 1 smoke
             assert_eq!(p.count(), 1 + 2 * 2);
             p.clear();
             p.effect(env, 2004, (2, 2, 2), 0);

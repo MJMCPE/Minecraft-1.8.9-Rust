@@ -1,4 +1,4 @@
-//! Armor stand (`ArmorStandRenderer` + `ModelArmorStand`) e cristal do End (`RenderEnderCrystal`).
+//! Armor stand (`ArmorStandRenderer` + `ModelArmorStand`) and End crystal (`RenderEnderCrystal`).
 
 use glam::{Mat4, Vec3};
 
@@ -12,7 +12,7 @@ use crate::mth::sin;
 
 const RAD: f32 = 0.017453292;
 
-/// `Rotations` do metadado (x, y, z em graus) ou o padrão do `EntityArmorStand`.
+/// Metadata `Rotations` (x, y, z in degrees) or the `EntityArmorStand` default.
 fn rotation(e: &Entity, index: u8, default: [f32; 3]) -> Vec3 {
     match e.meta.get(&index) {
         Some(MetaValue::Rot(x, y, z)) => Vec3::new(*x, *y, *z),
@@ -41,7 +41,7 @@ pub fn pose_stand(rig: &mut Rig, e: &Entity) {
     rig.pivot[rl] = Vec3::new(-1.9, 11.0, 0.0);
     rig.rot[hw] = rig.rot[head];
     rig.pivot[hw] = rig.pivot[head];
-    // ModelArmorStand: braços só com `ShowArms` (0x04), a base some com `NoBasePlate` (0x08).
+    // ModelArmorStand: arms only with `ShowArms` (0x04), the base vanishes with `NoBasePlate` (0x08).
     let (la, ra, sb) = (rig.i("bipedLeftArm"), rig.i("bipedRightArm"), rig.i("standBase"));
     rig.show[la] = flags & 0x04 != 0;
     rig.show[ra] = flags & 0x04 != 0;
@@ -54,7 +54,7 @@ pub fn pose_stand(rig: &mut Rig, e: &Entity) {
     rig.rot[sb] = Vec3::new(0.0, RAD * -e.yaw, 0.0);
 }
 
-/// Armor stand: a matriz de `RendererLivingEntity` com `rotateCorpse` só de giro (sem a inclinação da morte).
+/// Armor stand: the `RendererLivingEntity` matrix with a turn-only `rotateCorpse` (without the death tilt).
 pub fn armor_stand(e: &Entity, pos: Vec3, body: f32, cx: &mut Ctx) -> bool {
     let Some(tex) = cx.textures.jar(cx.r, cx.jar, "entity/armorstand/wood") else { return true };
     let m = Mat4::from_translation(pos) * Mat4::from_rotation_y((180.0 - body).to_radians()) * Mat4::from_scale(Vec3::new(-1.0, -1.0, 1.0)) * Mat4::from_translation(Vec3::new(0.0, -1.5078125, 0.0));
@@ -69,9 +69,9 @@ pub fn armor_stand(e: &Entity, pos: Vec3, body: f32, cx: &mut Ctx) -> bool {
     let (head, hw) = (rig.i("bipedHead"), rig.i("bipedHeadwear"));
     let rest = ["bipedBody", "bipedRightArm", "bipedLeftArm", "bipedRightLeg", "bipedLeftLeg"].map(|n| rig.i(n));
     if !show_body {
-        // Invisível: só as camadas (abaixo).
+        // Invisible: only the layers (below).
     } else if small {
-        // ModelBiped.render do filhote e depois as peças do suporte pela metade.
+        // ModelBiped.render of the baby and then the stand's parts at half size.
         rig.emit(&mut sink, &(m * Mat4::from_scale(Vec3::splat(0.75)) * tr(1.0)), &[head]);
         let half = m * Mat4::from_scale(Vec3::splat(0.5)) * tr(1.5);
         rig.emit(&mut sink, &half, &rest);
@@ -94,7 +94,7 @@ pub fn armor_stand(e: &Entity, pos: Vec3, body: f32, cx: &mut Ctx) -> bool {
     true
 }
 
-/// `ModelArmorStandArmor.setRotationAngles`: cabeça, corpo, braços e pernas com os ângulos do metadado.
+/// `ModelArmorStandArmor.setRotationAngles`: head, body, arms and legs with the metadata angles.
 fn pose_armor(b: &mut crate::models::Biped, e: &Entity) {
     b.head.rot = rotation(e, 11, [0.0; 3]) * RAD;
     b.head.pivot = Vec3::new(0.0, 1.0, 0.0);
@@ -109,10 +109,10 @@ fn pose_armor(b: &mut crate::models::Biped, e: &Entity) {
     b.hat.pivot = b.head.pivot;
 }
 
-/// `RenderEnderCrystal` com `ModelEnderCrystal(0.0F, true)`.
+/// `RenderEnderCrystal` with `ModelEnderCrystal(0.0F, true)`.
 pub fn crystal(e: &Entity, pos: Vec3, t: f32, cx: &mut Ctx) -> bool {
     let Some(tex) = cx.textures.jar(cx.r, cx.jar, "entity/endercrystal/endercrystal") else { return true };
-    // `innerRotation` começa num `nextInt(100000)` por entidade.
+    // `innerRotation` starts at a `nextInt(100000)` per entity.
     let inner = (e.id as u32).wrapping_mul(2654435761) % 100000;
     let f = (inner as f32 + e.age as f32) + t;
     let bob = {

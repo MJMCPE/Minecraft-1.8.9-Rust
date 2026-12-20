@@ -1,14 +1,14 @@
-//! Pacotes de entidades do protocolo 47: spawn, movimento, metadados (DataWatcher),
-//! equipamento, animação e lista de jogadores.
+//! Protocol 47 entity packets: spawn, movement, metadata (DataWatcher),
+//! equipment, animation and player list.
 //!
-//! Posições chegam em ponto fixo (x32) e ângulos em byte (256 = volta inteira);
-//! a conversão fica para o estado (`entities.rs`), como no cliente original.
+//! Positions arrive in fixed point (x32) and angles in a byte (256 = full turn);
+//! the conversion is left to the state (`entities.rs`), as in the original client.
 
 use std::fmt;
 
 use mc_protocol::{ProtocolError, Reader, Result};
 
-/// UUID de 128 bits (mais significativo primeiro, como no fio).
+/// 128-bit UUID (most significant first, as on the wire).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, PartialOrd, Ord)]
 pub struct Uuid(pub u128);
 
@@ -17,7 +17,7 @@ impl Uuid {
         Self(((msb as u128) << 64) | lsb as u128)
     }
 
-    /// `UUID.hashCode()` do Java (decide Steve ou Alex na skin padrão).
+    /// Java's `UUID.hashCode()` (decides Steve or Alex for the default skin).
     pub fn java_hash(self) -> i32 {
         let hilo = (self.0 >> 64) as u64 ^ self.0 as u64;
         ((hilo >> 32) as i32) ^ (hilo as i32)
@@ -31,7 +31,7 @@ impl fmt::Display for Uuid {
     }
 }
 
-/// Pilha de itens como vem no fio. A NBT fica crua.
+/// Item stack as it comes on the wire. The NBT stays raw.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Slot {
     pub id: i16,
@@ -40,7 +40,7 @@ pub struct Slot {
     pub nbt: Option<Vec<u8>>,
 }
 
-/// Valor de metadado (tipos 0 a 7 do DataWatcher).
+/// Metadata value (DataWatcher types 0 to 7).
 #[derive(Clone, Debug, PartialEq)]
 pub enum MetaValue {
     Byte(i8),
@@ -70,7 +70,7 @@ pub enum PlayerListAction {
         properties: Vec<ProfileProperty>,
         gamemode: i32,
         ping: i32,
-        /// Componente de chat em JSON.
+        /// Chat component in JSON.
         display_name: Option<String>,
     },
     GameMode { uuid: Uuid, gamemode: i32 },
@@ -81,11 +81,11 @@ pub enum PlayerListAction {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum EntityPacket {
-    /// Id do próprio jogador (do Join Game, 0x01).
+    /// The player's own id (from Join Game, 0x01).
     JoinGame { entity_id: i32 },
     /// 0x0C
     SpawnPlayer { id: i32, uuid: Uuid, x: i32, y: i32, z: i32, yaw: i8, pitch: i8, item: i16, meta: Metadata },
-    /// 0x0E. `data` é o campo extra (dono da flecha, bloco que cai...); a velocidade só vem com `data > 0`.
+    /// 0x0E. `data` is the extra field (arrow owner, falling block...); the velocity only comes with `data > 0`.
     SpawnObject { id: i32, kind: u8, x: i32, y: i32, z: i32, pitch: i8, yaw: i8, data: i32, vel: Option<(i16, i16, i16)> },
     /// 0x0F
     SpawnMob {
@@ -100,15 +100,15 @@ pub enum EntityPacket {
         vel: (i16, i16, i16),
         meta: Metadata,
     },
-    /// 0x10 (`S10PacketSpawnPainting`): título, posição do bloco pendurado e direção horizontal (0 sul, 1 oeste, 2 norte, 3 leste).
+    /// 0x10 (`S10PacketSpawnPainting`): title, hanging block position and horizontal direction (0 south, 1 west, 2 north, 3 east).
     SpawnPainting { id: i32, title: String, pos: (i32, i32, i32), facing: u8 },
-    /// 0x11 (`S11PacketSpawnExperienceOrb`): posição em ponto fixo (x32) e valor de XP.
+    /// 0x11 (`S11PacketSpawnExperienceOrb`): position in fixed point (x32) and XP value.
     SpawnXpOrb { id: i32, x: i32, y: i32, z: i32, value: i16 },
-    /// 0x2C (`S2CPacketSpawnGlobalEntity`): só o tipo 1 (raio) existe.
+    /// 0x2C (`S2CPacketSpawnGlobalEntity`): only type 1 (lightning) exists.
     SpawnGlobal { id: i32, kind: u8, x: i32, y: i32, z: i32 },
     /// 0x13
     Destroy(Vec<i32>),
-    /// 0x14 a 0x17: deslocamento relativo (x32) e, se veio, a rotação nova.
+    /// 0x14 to 0x17: relative displacement (x32) and, if present, the new rotation.
     Move { id: i32, dx: i8, dy: i8, dz: i8, rot: Option<(i8, i8)>, on_ground: bool },
     /// 0x18
     Teleport { id: i32, x: i32, y: i32, z: i32, yaw: i8, pitch: i8, on_ground: bool },
@@ -116,21 +116,21 @@ pub enum EntityPacket {
     HeadLook { id: i32, yaw: i8 },
     /// 0x1C
     Metadata { id: i32, meta: Metadata },
-    /// 0x0B: 0 balança o braço, 1 dano, 2 sai da cama, 4/5 partículas de crítico.
+    /// 0x0B: 0 swings the arm, 1 damage, 2 leaves the bed, 4/5 critical particles.
     Animation { id: i32, kind: u8 },
-    /// 0x12, em 1/8000 de bloco por tick.
+    /// 0x12, in 1/8000 of a block per tick.
     Velocity { id: i32, vx: i16, vy: i16, vz: i16 },
-    /// 0x04: 0 = mão, 1 a 4 = botas, calça, peito, capacete.
+    /// 0x04: 0 = hand, 1 to 4 = boots, leggings, chestplate, helmet.
     Equipment { id: i32, slot: i16, item: Option<Slot> },
-    /// 0x1A: 2 = dano, 3 = morte.
+    /// 0x1A: 2 = hurt, 3 = death.
     Status { id: i32, status: i8 },
     /// 0x38
     PlayerList(Vec<PlayerListAction>),
-    /// 0x1B: `vehicle` -1 = desmontou; `leash` = coleira em vez de montaria.
+    /// 0x1B: `vehicle` -1 = dismounted; `leash` = leash instead of mount.
     Attach { entity: i32, vehicle: i32, leash: bool },
 }
 
-/// Pacotes (estado Play) que este módulo entende.
+/// Packets (Play state) this module understands.
 pub fn handles(id: i32) -> bool {
     matches!(id, 0x04 | 0x0B | 0x0C | 0x0E | 0x0F | 0x10 | 0x11 | 0x12 | 0x13 | 0x14..=0x19 | 0x1A | 0x1B | 0x1C | 0x2C | 0x38)
 }
@@ -153,7 +153,7 @@ impl ReadExt for Reader<'_> {
     }
 }
 
-/// Lê o corpo de um pacote já identificado por `handles`.
+/// Reads the body of a packet already identified by `handles`.
 pub fn parse(id: i32, body: &[u8]) -> Result<EntityPacket> {
     let mut r = Reader::new(body);
     let r = &mut r;
@@ -230,7 +230,7 @@ pub fn parse(id: i32, body: &[u8]) -> Result<EntityPacket> {
     })
 }
 
-/// Lista do DataWatcher: byte `tipo << 5 | índice`, valor, ..., terminada em 127.
+/// DataWatcher list: byte `type << 5 | index`, value, ..., terminated by 127.
 pub fn read_metadata(r: &mut Reader) -> Result<Metadata> {
     let mut out = Vec::new();
     loop {
@@ -253,7 +253,7 @@ pub fn read_metadata(r: &mut Reader) -> Result<Metadata> {
     }
 }
 
-/// ItemStack: id (-1 = vazio), quantidade, dano e NBT (0 = sem NBT).
+/// ItemStack: id (-1 = empty), count, damage and NBT (0 = no NBT).
 pub fn read_slot(r: &mut Reader) -> Result<Option<Slot>> {
     let id = r.i16()?;
     if id < 0 {
@@ -264,7 +264,7 @@ pub fn read_slot(r: &mut Reader) -> Result<Option<Slot>> {
     let nbt = if r.u8()? == 0 {
         None
     } else {
-        // Já leu o tipo (deve ser compound); falta o nome e o conteúdo.
+        // Already read the type (must be a compound); the name and contents are still missing.
         let tag = start[0];
         let name_len = r.u16()? as usize;
         r.bytes(name_len)?;
@@ -274,7 +274,7 @@ pub fn read_slot(r: &mut Reader) -> Result<Option<Slot>> {
     Ok(Some(Slot { id, count, damage, nbt }))
 }
 
-/// Pula o conteúdo de uma tag NBT do tipo `tag`.
+/// Skips the contents of an NBT tag of type `tag`.
 fn skip_nbt(r: &mut Reader, tag: u8, depth: u32) -> Result<()> {
     if depth > 512 {
         return Err(ProtocolError::BadLength(depth as i32));
@@ -404,16 +404,16 @@ mod tests {
 
     const U: Uuid = Uuid(0x069a79f4_44e9_4726_a5be_fca90e38aaf5);
 
-    /// Metadados com um valor de cada tipo, terminados em 127.
+    /// Metadata with one value of each type, terminated by 127.
     fn all_meta() -> Vec<u8> {
         let mut b = Vec::new();
-        b.b(0x00).b(0x20); // 0: byte (invisível)
+        b.b(0x00).b(0x20); // 0: byte (invisible)
         b.b(0x21).i16(300); // 1: short
         b.b(0x82).s("§aOlá"); // 2: string
         b.b(0x03).b(1); // 3: byte
         b.b(0x66).f(20.0); // 6: float
         b.b(0x47).i32(-5); // 7: int
-        // 10: slot com NBT {display:{Name:"x"}, list:[1,2]}
+        // 10: slot with NBT {display:{Name:"x"}, list:[1,2]}
         b.b(0xAA).i16(276).b(1).i16(0);
         b.b(10).extend_from_slice(&0u16.to_be_bytes());
         b.b(10).extend_from_slice(&7u16.to_be_bytes());
@@ -422,14 +422,14 @@ mod tests {
         b.extend_from_slice(b"Name");
         b.extend_from_slice(&1u16.to_be_bytes());
         b.push(b'x');
-        b.b(0); // fim de display
+        b.b(0); // end of display
         b.b(9).extend_from_slice(&4u16.to_be_bytes());
         b.extend_from_slice(b"list");
         b.b(3).i32(2).i32(1).i32(2);
-        b.b(0); // fim da raiz
-        b.b(0xAB).i16(-1); // 11: slot vazio
-        b.b(0xCC).i32(1).i32(64).i32(-3); // 12: posição
-        b.b(0xED).f(1.0).f(2.0).f(3.0); // 13: rotação
+        b.b(0); // end of root
+        b.b(0xAB).i16(-1); // 11: empty slot
+        b.b(0xCC).i32(1).i32(64).i32(-3); // 12: position
+        b.b(0xED).f(1.0).f(2.0).f(3.0); // 13: rotation
         b.b(127);
         b
     }
@@ -462,7 +462,7 @@ mod tests {
     fn spawn_player() {
         let mut b = Vec::new();
         b.vi(42).uuid(U).i32(32 * 100 + 16).i32(64 * 32).i32(-32 * 5).b(64).b(0xE0).i16(276);
-        b.b(0x0A).b(0x7F).b(127); // metadado 10 = partes da skin
+        b.b(0x0A).b(0x7F).b(127); // metadata 10 = skin parts
         let p = parse(0x0C, &b).unwrap();
         assert_eq!(
             p,
@@ -495,7 +495,7 @@ mod tests {
 
     #[test]
     fn spawn_painting_orb_and_lightning() {
-        // Position: x 26 bits, y 12 bits, z 26 bits (aqui x = -3, y = 70, z = 12).
+        // Position: x 26 bits, y 12 bits, z 26 bits (here x = -3, y = 70, z = 12).
         let packed: i64 = (((-3i64) & 0x3FF_FFFF) << 38) | ((70i64 & 0xFFF) << 26) | (12i64 & 0x3FF_FFFF);
         let mut b = Vec::new();
         b.vi(40).s("Kebab");
@@ -515,7 +515,7 @@ mod tests {
     fn spawn_mob() {
         let mut b = Vec::new();
         b.vi(300).b(120).i32(1).i32(2).i32(3).b(10).b(20).b(30).i16(0).i16(-8000).i16(0);
-        b.b(0x50).i32(2).b(127); // 16: profissão
+        b.b(0x50).i32(2).b(127); // 16: profession
         assert_eq!(
             parse(0x0F, &b).unwrap(),
             EntityPacket::SpawnMob {
@@ -625,7 +625,7 @@ mod tests {
     #[test]
     fn uuid_format_and_hash() {
         assert_eq!(U.to_string(), "069a79f4-44e9-4726-a5be-fca90e38aaf5");
-        // UUID.hashCode() do Java: (int)(hilo >> 32) ^ (int)hilo, hilo = msb ^ lsb.
+        // Java's UUID.hashCode(): (int)(hilo >> 32) ^ (int)hilo, hilo = msb ^ lsb.
         let hilo = 0x069a79f4_44e9_4726u64 ^ 0xa5be_fca90e38aaf5u64;
         assert_eq!(U.java_hash(), ((hilo >> 32) as i32) ^ (hilo as i32));
         assert_eq!(Uuid(1).java_hash(), 1);

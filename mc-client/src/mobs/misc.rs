@@ -1,4 +1,4 @@
-//! Lula, morcego, golem de ferro, boneco de neve e bruxa.
+//! Squid, bat, iron golem, snow golem and witch.
 
 use glam::{Mat4, Vec3};
 use mc_render::Tex;
@@ -10,7 +10,7 @@ use crate::mob_rig::Rig;
 use crate::models::Anim;
 use crate::mth::{cos, sin, PI};
 
-/// `RenderSquid.rotateCorpse` (sem a inclinação da morte) + escala -1 e o -1.5078125.
+/// `RenderSquid.rotateCorpse` (without the death tilt) + scale -1 and the -1.5078125.
 fn squid_matrix(pos: Vec3, body: f32, e: &Entity, t: f32) -> Mat4 {
     let s = &e.mob_state;
     let pitch = s.squid_pitch_prev + (s.squid_pitch - s.squid_pitch_prev) * t;
@@ -25,7 +25,7 @@ fn squid_matrix(pos: Vec3, body: f32, e: &Entity, t: f32) -> Mat4 {
         * Mat4::from_translation(Vec3::new(0.0, -1.5078125, 0.0))
 }
 
-/// `ModelSquid.setRotationAngles`: todos os tentáculos giram com o ângulo de `handleRotationFloat`.
+/// `ModelSquid.setRotationAngles`: all the tentacles rotate with the angle from `handleRotationFloat`.
 pub fn pose_squid(rig: &mut Rig, tentacle: f32) {
     for i in 0..8 {
         let p = rig.i(&format!("squidTentacles_{i}"));
@@ -45,8 +45,8 @@ pub fn squid(e: &Entity, pos: Vec3, t: f32, _anim: &Anim, body: f32, _death: f32
     true
 }
 
-/// `LayerHeldItemWitch`: o item preso no nariz (`villagerNose.postRender`, que só aplica o ponto de giro e o
-/// giro do próprio nariz) com os ajustes de baú, arco, item 3D e item plano, e o `renderItem(THIRD_PERSON)`.
+/// `LayerHeldItemWitch`: the item stuck to the nose (`villagerNose.postRender`, which only applies the pivot point and the
+/// rotation of the nose itself) with the chest, bow, 3D item and flat item adjustments, and the `renderItem(THIRD_PERSON)`.
 fn witch_held(rig: &Rig, m: &Mat4, s: &crate::entity_net::Slot, cx: &mut Ctx) {
     use crate::camera::{rot, tr};
     use crate::gen_item_flags::{FULL_3D, ROTATE_AROUND};
@@ -113,7 +113,7 @@ pub fn pose_bat(rig: &mut Rig, hanging: bool, a: &Anim) {
     }
 }
 
-/// `RenderBat`: escala 0.35 e o balanço vertical de `rotateCorpse`.
+/// `RenderBat`: scale 0.35 and the vertical sway of `rotateCorpse`.
 pub fn bat(e: &Entity, pos: Vec3, _t: f32, anim: &Anim, body: f32, death: f32, cx: &mut Ctx) -> bool {
     let Some(tex) = cx.textures.jar(cx.r, cx.jar, "entity/bat") else { return true };
     let hanging = e.meta_byte(16) & 1 != 0;
@@ -127,7 +127,7 @@ pub fn bat(e: &Entity, pos: Vec3, _t: f32, anim: &Anim, body: f32, death: f32, c
     true
 }
 
-/// `ModelIronGolem.func_78172_a`: onda triangular.
+/// `ModelIronGolem.func_78172_a`: triangle wave.
 fn tri(x: f32, p: f32) -> f32 {
     ((x % p - p * 0.5).abs() - p * 0.25) / (p * 0.25)
 }
@@ -155,7 +155,7 @@ pub fn pose_golem(rig: &mut Rig, e: &Entity, t: f32, a: &Anim) {
     rig.rot[rl].y = 0.0;
 }
 
-/// `RenderIronGolem`: balanço lateral ao andar.
+/// `RenderIronGolem`: lateral sway when walking.
 pub fn golem(e: &Entity, pos: Vec3, t: f32, anim: &Anim, body: f32, death: f32, cx: &mut Ctx) -> bool {
     let Some(tex) = cx.textures.jar(cx.r, cx.jar, "entity/iron_golem") else { return true };
     let mut tilt = 0.0;
@@ -171,7 +171,7 @@ pub fn golem(e: &Entity, pos: Vec3, t: f32, anim: &Anim, body: f32, death: f32, 
     let (tint, light) = (cx.tint, cx.light);
     rig.emit(&mut cx.sink(tex, tint, 255, light), &m, &roots);
     if e.mob_state.golem_rose != 0 {
-        // LayerIronGolemFlower: a papoula (vermelha, id 38) na mão direita.
+        // LayerIronGolemFlower: the poppy (red, id 38) in the right hand.
         use crate::camera::{rot, tr};
         let fm = m * rot(5.0 + 180.0 * rig.rot[rig.i("ironGolemRightArm")].x / PI, 1.0, 0.0, 0.0) * rot(90.0, 1.0, 0.0, 0.0) * tr(-0.9375, -0.625, -0.9375) * Mat4::from_scale(Vec3::new(0.5, -0.5, 0.5));
         super::emit_block(cx, 38 << 4, &fm, light);
@@ -205,7 +205,7 @@ pub fn snowman(e: &Entity, pos: Vec3, _t: f32, anim: &Anim, body: f32, death: f3
     let (tint, light) = (cx.tint, cx.light);
     rig.emit(&mut cx.sink(tex, tint, 255, light), &m, &roots);
     if !e.invisible() {
-        // LayerSnowmanHead: a abóbora (id 86) com a transformação HEAD do item (identidade) e o -0.5 do item.
+        // LayerSnowmanHead: the pumpkin (id 86) with the item's HEAD transform (identity) and the item's -0.5.
         use crate::camera::{rot, tr};
         let head = rig.part(rig.i("head")).matrix(&m);
         let hm = head * tr(0.0, -0.34375, 0.0) * rot(180.0, 0.0, 1.0, 0.0) * Mat4::from_scale(Vec3::new(0.625, -0.625, -0.625)) * tr(-0.5, -0.5, -0.5);
@@ -214,7 +214,7 @@ pub fn snowman(e: &Entity, pos: Vec3, _t: f32, anim: &Anim, body: f32, death: f3
     true
 }
 
-/// `ModelWitch.setRotationAngles` sobre o `ModelVillager` (o nariz balança pelo id e pelo tempo de vida).
+/// `ModelWitch.setRotationAngles` over `ModelVillager` (the nose sways by id and by lifetime).
 pub fn pose_witch(rig: &mut Rig, e: &Entity, holding: bool, a: &Anim) {
     let (head, nose, arms, rl, ll) = (rig.i("villagerHead"), rig.i("villagerNose"), rig.i("villagerArms"), rig.i("rightVillagerLeg"), rig.i("leftVillagerLeg"));
     rig.rot[head].y = a.head_yaw / DEG;
@@ -232,14 +232,14 @@ pub fn pose_witch(rig: &mut Rig, e: &Entity, holding: bool, a: &Anim) {
     rig.rot[nose].y = 0.0;
     rig.rot[nose].z = cos(ticks * f) * 2.5 * PI / 180.0;
     if holding {
-        // offsetY/Z do ModelRenderer vão em blocos: somam 16 vezes ao ponto de giro.
+        // ModelRenderer's offsetY/Z are in blocks: they add 16 times to the pivot point.
         rig.rot[nose].x = -0.9;
         rig.pivot[nose].z += -0.09375 * 16.0;
         rig.pivot[nose].y += 0.1875 * 16.0;
     }
 }
 
-/// `RenderWitch`: escala 0.9375 e o nariz erguido quando segura algo.
+/// `RenderWitch`: scale 0.9375 and the nose raised when holding something.
 pub fn witch(e: &Entity, pos: Vec3, _t: f32, anim: &Anim, body: f32, death: f32, cx: &mut Ctx) -> bool {
     let Some(tex) = cx.textures.jar(cx.r, cx.jar, "entity/witch") else { return true };
     let m = living(pos, body, death, Vec3::splat(0.9375));

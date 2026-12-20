@@ -1,10 +1,10 @@
-//! Efeitos de renderizador comuns a todas as entidades: tinta de dano (`RendererLivingEntity.setBrightness`),
-//! piscar do creeper (`RenderCreeper.getColorMultiplier`), sombra (`Render.renderShadow`) e fogo
+//! Renderer effects common to all entities: damage tint (`RendererLivingEntity.setBrightness`),
+//! creeper flash (`RenderCreeper.getColorMultiplier`), shadow (`Render.renderShadow`) and fire
 //! (`Render.renderEntityOnFire`).
 //!
-//! A tinta do Java é uma mistura `lerp(textura x cor do vértice, cor, a)` antes do mapa de luz (combinadores
-//! de textura). O shader faz a mesma conta lendo o byte `light[3]` do vértice: bit 7 = branco (senão vermelho)
-//! e os 7 bits baixos = `a * 127`.
+//! Java's tint is a `lerp(texture x vertex color, color, a)` mix before the light map (texture
+//! combiners). The shader does the same computation reading the vertex's `light[3]` byte: bit 7 = white (otherwise red)
+//! and the low 7 bits = `a * 127`.
 
 use std::collections::HashMap;
 
@@ -18,17 +18,17 @@ use crate::entities::{Entity, Kind};
 use crate::gen_shadows as sh;
 use crate::mobs::TRANSLUCENT;
 
-/// Byte de `light[3]`: mistura `a` (0..1) com vermelho (dano) ou branco (creeper).
+/// `light[3]` byte: mixes `a` (0..1) with red (damage) or white (creeper).
 pub fn overlay_code(white: bool, a: f32) -> u8 {
     ((a.clamp(0.0, 1.0) * 127.0).round() as u8) | if white { 0x80 } else { 0 }
 }
 
-/// Inverso do código, como o shader o lê: (branco, a).
+/// Inverse of the code, as the shader reads it: (white, a).
 pub fn overlay_decode(b: u8) -> (bool, f32) {
     (b >= 128, (b & 0x7F) as f32 / 127.0)
 }
 
-/// `RenderCreeper.getColorMultiplier`: a mistura com branco (`1 - alfa`) nas décimas ímpares do piscar.
+/// `RenderCreeper.getColorMultiplier`: the blend with white (`1 - alpha`) on the odd tenths of the flash.
 pub fn creeper_flash(swell_prev: i32, swell: i32, t: f32) -> Option<f32> {
     let f = (swell_prev as f32 + (swell - swell_prev) as f32 * t) / 28.0;
     if (f * 10.0) as i32 % 2 == 0 {
@@ -38,7 +38,7 @@ pub fn creeper_flash(swell_prev: i32, swell: i32, t: f32) -> Option<f32> {
     Some(1.0 - i as f32 / 255.0)
 }
 
-/// Código da tinta de um mob/jogador neste quadro, ou `None`. Dano (`hurtTime`/`deathTime`) tem prioridade.
+/// Tint code of a mob/player in this frame, or `None`. Damage (`hurtTime`/`deathTime`) takes priority.
 pub fn tint_code(e: &Entity, t: f32) -> Option<(u8, bool)> {
     let flash = match e.kind {
         Kind::Mob(50) => creeper_flash(e.mob_state.swell_prev, e.mob_state.swell, t),
@@ -51,8 +51,8 @@ pub fn tint_code(e: &Entity, t: f32) -> Option<(u8, bool)> {
     }
 }
 
-/// Aplica a tinta aos vértices acrescentados desde `before`. Camadas sem `shouldCombineTextures`
-/// (marcadas como translúcidas pelos mobs) só recebem o piscar do creeper, não o vermelho do dano.
+/// Applies the tint to the vertices added since `before`. Layers without `shouldCombineTextures`
+/// (marked translucent by the mobs) only get the creeper flash, not the damage red.
 pub fn apply_tint(out: &mut HashMap<Tex, Geometry>, before: &HashMap<Tex, usize>, code: u8, all_layers: bool) {
     for (tex, geo) in out.iter_mut() {
         if !all_layers && matches!(tex, Tex::Custom(id) if id & TRANSLUCENT != 0) {
@@ -65,12 +65,12 @@ pub fn apply_tint(out: &mut HashMap<Tex, Geometry>, before: &HashMap<Tex, usize>
     }
 }
 
-/// Tamanhos dos vértices por textura (para saber o que um desenho acrescentou).
+/// Vertex sizes per texture (to know what a draw added).
 pub fn snapshot(out: &HashMap<Tex, Geometry>) -> HashMap<Tex, usize> {
     out.iter().map(|(k, g)| (*k, g.vertices.len())).collect()
 }
 
-/// `Render.shadowSize` e `shadowOpaque` da entidade (tabelas geradas dos construtores dos `Render*`).
+/// The entity's `Render.shadowSize` and `shadowOpaque` (tables generated from the `Render*` constructors).
 pub fn shadow_of(e: &Entity) -> (f32, f32) {
     let (mut size, opaque) = match e.kind {
         Kind::Player { .. } => sh::PLAYER_SHADOW,
@@ -78,14 +78,14 @@ pub fn shadow_of(e: &Entity) -> (f32, f32) {
         Kind::Object { kind, .. } if kind == crate::naovivas::XP_ORB => sh::XP_ORB_SHADOW,
         Kind::Object { kind, .. } => sh::OBJECT_SHADOW.iter().find(|r| r.0 == kind).map_or((0.0, 1.0), |r| (r.2, r.3)),
     };
-    // doRender troca o tamanho: lesma = 0,25 x tamanho; aldeão filhote começa em 0,25 (RenderVillager).
+    // doRender changes the size: slime = 0.25 x size; baby villager starts at 0.25 (RenderVillager).
     if matches!(e.kind, Kind::Mob(55)) {
         size = 0.25 * e.meta_byte(16).max(1) as f32;
     }
     if matches!(e.kind, Kind::Mob(120)) && e.child() {
         size = 0.25;
     }
-    // Render.renderShadow: EntityLiving filhote reduz à metade (getRenderSizeModifier = 1).
+    // Render.renderShadow: a baby EntityLiving halves it (getRenderSizeModifier = 1).
     if matches!(e.kind, Kind::Mob(_)) && (e.child() || (90..=101).contains(&mob_id(e)) && e.meta_byte(12) < 0) {
         size *= 0.5;
     }
@@ -99,12 +99,12 @@ fn mob_id(e: &Entity) -> u8 {
     }
 }
 
-/// Opacidade base da sombra: `(1 - distância ao quadrado / 256) * shadowOpaque`.
+/// Base shadow opacity: `(1 - distance squared / 256) * shadowOpaque`.
 pub fn shadow_strength(dist2: f64, opaque: f32) -> f32 {
     ((1.0 - dist2 / 256.0) * opaque as f64) as f32
 }
 
-/// Nível de luz (`getLightFromNeighbors` sem a regra dos vizinhos) de uma célula: céu menos o escurecimento do dia, ou bloco.
+/// Light level (`getLightFromNeighbors` without the neighbor rule) of a cell: sky minus the daylight darkening, or block.
 fn light_level(world: &World, x: i32, y: i32, z: i32, time: i64) -> i32 {
     let l = cell_light(world, x, y, z);
     ((l & 15) as i32).max((l >> 4) as i32 - crate::hud_stats::skylight_subtracted(time))
@@ -122,7 +122,7 @@ fn cell_light(world: &World, x: i32, y: i32, z: i32) -> u8 {
     }
 }
 
-/// `Render.renderShadow`: um quad por bloco inteiro abaixo da entidade, preto com alfa pela altura e luz.
+/// `Render.renderShadow`: one quad per whole block below the entity, black with alpha by height and light.
 #[allow(clippy::too_many_arguments)]
 pub fn shadow(geo: &mut Geometry, world: &World, table: &BlockTable, pos: DVec3, size: f32, strength: f32, time: i64, light: [u8; 4]) {
     let s = size as f64;
@@ -155,7 +155,7 @@ pub fn shadow(geo: &mut Geometry, world: &World, table: &BlockTable, pos: DVec3,
     }
 }
 
-/// `Render.renderEntityOnFire`: camadas de chama (`fire_layer_0/1` do atlas), viradas para a câmera em Y.
+/// `Render.renderEntityOnFire`: flame layers (`fire_layer_0/1` of the atlas), turned toward the camera around Y.
 pub fn fire(geo: &mut Geometry, table: &BlockTable, pos: Vec3, width: f32, height: f32, view_yaw: f32) {
     let tile = |n: &str| table.textures.iter().position(|t| t == n).map(|i| i as u16);
     let (Some(t0), Some(t1)) = (tile("fire_layer_0"), tile("fire_layer_1")) else { return };
@@ -180,8 +180,8 @@ pub fn fire(geo: &mut Geometry, table: &BlockTable, pos: Vec3, width: f32, heigh
     }
 }
 
-/// `ItemRenderer.renderFireInFirstPerson`: duas camadas de `fire_layer_1` no espaço da câmera, sem o balanço
-/// da caminhada, com alfa 0,9 e sem luz (o lightmap já foi desligado).
+/// `ItemRenderer.renderFireInFirstPerson`: two layers of `fire_layer_1` in camera space, without the walking
+/// sway, with alpha 0.9 and no light (the lightmap has already been turned off).
 pub fn first_person_fire(table: &BlockTable) -> Option<Geometry> {
     let t = table.textures.iter().position(|t| t == "fire_layer_1")? as u16;
     let mut geo = Geometry::default();
@@ -210,12 +210,12 @@ mod tests {
 
     #[test]
     fn creeper_flashes_on_odd_tenths_only() {
-        // f = swell / 28: 3/28 ~ 0.107 -> (int)(1.07) = 1 (ímpar): pisca; 6/28 -> 2 (par): não.
+        // f = swell / 28: 3/28 ~ 0.107 -> (int)(1.07) = 1 (odd): flashes; 6/28 -> 2 (even): does not.
         let a = creeper_flash(3, 3, 0.0).unwrap();
         assert!(a > 0.9 && a < 1.0, "{a}");
         assert!(creeper_flash(6, 6, 0.0).is_none());
         assert!(creeper_flash(0, 0, 0.0).is_none());
-        // Perto de explodir (f ~ 1): (int)(10.7) = 10 par; 30/28 -> 10 par; 27/28 -> 9 ímpar, a = 1 - 51/255 = 0,8.
+        // Close to exploding (f ~ 1): (int)(10.7) = 10 even; 30/28 -> 10 even; 27/28 -> 9 odd, a = 1 - 51/255 = 0.8.
         assert!((creeper_flash(27, 27, 0.0).unwrap() - 0.8).abs() < 0.02);
     }
 

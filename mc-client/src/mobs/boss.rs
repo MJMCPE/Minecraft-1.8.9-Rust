@@ -1,4 +1,4 @@
-//! Guardião (+ancião) e wither (+aura).
+//! Guardian (+elder) and wither (+aura).
 
 use glam::{Mat4, Vec3};
 
@@ -20,7 +20,7 @@ fn meta_int(e: &Entity, i: u8) -> i32 {
     }
 }
 
-/// `ModelGuardian.setRotationAngles` (o olho que segue o alvo e o raio ficam pendentes).
+/// `ModelGuardian.setRotationAngles` (the eye that follows the target and the beam are pending).
 pub fn pose_guardian(rig: &mut Rig, e: &Entity, t: f32, a: &Anim) {
     let body = rig.i("guardianBody");
     let age = a.age;
@@ -53,7 +53,7 @@ pub fn pose_guardian(rig: &mut Rig, e: &Entity, t: f32, a: &Anim) {
     rig.pivot[t2] = Vec3::new(0.5, 0.5, 6.0);
 }
 
-/// `RenderGuardian`: textura do ancião e escala 2.35.
+/// `RenderGuardian`: elder texture and scale 2.35.
 pub fn guardian(e: &Entity, pos: Vec3, t: f32, anim: &Anim, body: f32, death: f32, cx: &mut Ctx) -> bool {
     let elder = meta_int(e, 16) & 4 != 0;
     let Some(tex) = cx.textures.jar(cx.r, cx.jar, if elder { "entity/guardian_elder" } else { "entity/guardian" }) else { return true };
@@ -98,7 +98,7 @@ pub fn wither(e: &Entity, pos: Vec3, t: f32, anim: &Anim, body: f32, death: f32,
     let roots = rig.roots();
     let (tint, light) = (cx.tint, cx.light);
     rig.emit(&mut cx.sink(tex, tint, 255, light), &m, &roots);
-    // isArmored: vida <= metade da máxima (300).
+    // isArmored: health <= half of the maximum (300).
     let health = match e.meta.get(&6) {
         Some(MetaValue::Float(h)) => *h,
         _ => 300.0,
@@ -128,7 +128,7 @@ pub fn wither(e: &Entity, pos: Vec3, t: f32, anim: &Anim, body: f32, death: f32,
     true
 }
 
-/// `ModelDragon.updateRotations`: leva o ângulo para [-180, 180).
+/// `ModelDragon.updateRotations`: brings the angle to [-180, 180).
 fn wrap(mut d: f64) -> f32 {
     while d >= 180.0 {
         d -= 360.0;
@@ -139,8 +139,8 @@ fn wrap(mut d: f64) -> f32 {
     d as f32
 }
 
-/// `ModelDragon.render`: coluna, cabeça, corpo, asas e pernas dos dois lados e a cauda, com o anel de
-/// movimento de `EntityDragon.getMovementOffsets`. `m` é a matriz depois do `rotateCorpse`.
+/// `ModelDragon.render`: spine, head, body, wings and legs on both sides and the tail, with the movement
+/// ring of `EntityDragon.getMovementOffsets`. `m` is the matrix after `rotateCorpse`.
 pub fn emit_dragon(rig: &mut Rig, e: &Entity, t: f32, m: &Mat4, sink: &mut Sink) {
     let s = &e.mob_state;
     let dead = matches!(e.meta.get(&6), Some(MetaValue::Float(h)) if *h <= 0.0);
@@ -151,7 +151,7 @@ pub fn emit_dragon(rig: &mut Rig, e: &Entity, t: f32, m: &Mat4, sink: &mut Sink)
     let mut f10 = (((anim * PI * 2.0 - 1.0) as f64).sin() + 1.0) as f32;
     f10 = (f10 * f10 * 1.0 + f10 * 2.0) * 0.05;
     let m1 = *m * Mat4::from_translation(Vec3::new(0.0, (f10 - 2.0) / 1.0, -3.0)) * Mat4::from_rotation_x((f10 * 2.0).to_radians());
-    let mut p = [0.0f32, 20.0, -12.0]; // x, y, z do ponto de giro acumulado
+    let mut p = [0.0f32, 20.0, -12.0]; // x, y, z of the accumulated pivot point
     let off6 = off(6);
     let f16 = wrap(off(5)[0] - off(10)[0]);
     let f17 = wrap(off(5)[0] + (f16 / 2.0) as f64);
@@ -206,7 +206,7 @@ pub fn emit_dragon(rig: &mut Rig, e: &Entity, t: f32, m: &Mat4, sink: &mut Sink)
         rig.emit(sink, &mw, &[wing, front, rear]);
         mw *= Mat4::from_scale(Vec3::new(-1.0, 1.0, 1.0));
     }
-    // Cauda: 12 segmentos a partir de (0, 10, 60).
+    // Tail: 12 segments starting at (0, 10, 60).
     let mut f20 = -(((anim * PI * 2.0) as f64).sin() as f32) * 0.0;
     let f18 = anim * PI * 2.0;
     p = [0.0, 10.0, 60.0];
@@ -221,7 +221,7 @@ pub fn emit_dragon(rig: &mut Rig, e: &Entity, t: f32, m: &Mat4, sink: &mut Sink)
     }
 }
 
-/// `RenderDragon` (+ `LayerEnderDragonEyes`); a morte (explosão, raio) e o raio de recarga ficam pendentes.
+/// `RenderDragon` (+ `LayerEnderDragonEyes`); the death (explosion, beam) and the recharge beam are pending.
 pub fn dragon(e: &Entity, pos: Vec3, t: f32, death: f32, cx: &mut Ctx) -> bool {
     let Some(tex) = cx.textures.jar(cx.r, cx.jar, "entity/enderdragon/dragon") else { return true };
     let s = &e.mob_state;

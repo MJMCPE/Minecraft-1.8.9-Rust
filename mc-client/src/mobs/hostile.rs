@@ -1,4 +1,4 @@
-//! Slime e cubo de magma (`ModelSlime`, `ModelMagmaCube`, `RenderSlime`, `LayerSlimeGel`).
+//! Slime and magma cube (`ModelSlime`, `ModelMagmaCube`, `RenderSlime`, `LayerSlimeGel`).
 
 use glam::Vec3;
 
@@ -12,7 +12,7 @@ use crate::mth::{cos, sin, PI};
 
 use super::DEG;
 
-/// `RenderSlime/RenderMagmaCube.preRenderCallback`: escala pelo tamanho e esmagamento.
+/// `RenderSlime/RenderMagmaCube.preRenderCallback`: scale by size and squish.
 fn squish_scale(e: &Entity, t: f32) -> (f32, Vec3) {
     let size = e.meta_byte(16) as f32;
     let s = &e.mob_state;
@@ -46,7 +46,7 @@ pub fn slime(e: &Entity, id: u8, pos: Vec3, t: f32, anim: &Anim, body: f32, deat
     let roots = inner.roots();
     inner.emit(&mut cx.sink(tex, tint, 255, light), &m, &roots);
     if !e.invisible() {
-        // LayerSlimeGel: ModelSlime(0) com mistura alfa normal.
+        // LayerSlimeGel: ModelSlime(0) with normal alpha blending.
         let outer = Rig::new(&g::SLIME_OUTER);
         let roots = outer.roots();
         outer.emit(&mut cx.sink(tex | TRANSLUCENT, [1.0; 3], 255, light), &m, &roots);
@@ -54,7 +54,7 @@ pub fn slime(e: &Entity, id: u8, pos: Vec3, t: f32, anim: &Anim, body: f32, deat
     true
 }
 
-/// `RenderGhast`: textura de ataque pelo byte 16, escala 4.5 e o corpo 0.6 acima.
+/// `RenderGhast`: attack texture from byte 16, scale 4.5 and the body 0.6 higher.
 pub fn ghast(e: &Entity, pos: Vec3, _t: f32, anim: &Anim, body: f32, death: f32, cx: &mut Ctx) -> bool {
     let path = if e.meta_byte(16) != 0 { "entity/ghast/ghast_shooting" } else { "entity/ghast/ghast" };
     let Some(tex) = cx.textures.jar(cx.r, cx.jar, path) else { return true };
@@ -70,7 +70,7 @@ pub fn ghast(e: &Entity, pos: Vec3, _t: f32, anim: &Anim, body: f32, death: f32,
     true
 }
 
-/// `ModelBlaze.setRotationAngles`: três anéis de hastes girando.
+/// `ModelBlaze.setRotationAngles`: three rings of rotating rods.
 pub fn pose_blaze(rig: &mut Rig, a: &Anim) {
     let age = a.age;
     let mut f = age * PI * -0.1;
@@ -102,7 +102,7 @@ pub fn pose_blaze(rig: &mut Rig, a: &Anim) {
     rig.rot[h].x = a.head_pitch / DEG;
 }
 
-/// `RenderBlaze` (brilho cheio por `getBrightnessForRender`).
+/// `RenderBlaze` (full brightness through `getBrightnessForRender`).
 pub fn blaze(pos: Vec3, anim: &Anim, body: f32, death: f32, cx: &mut Ctx) -> bool {
     let Some(tex) = cx.textures.jar(cx.r, cx.jar, "entity/blaze") else { return true };
     let m = living(pos, body, death, Vec3::ONE);
@@ -153,7 +153,7 @@ pub fn bugs(id: u8, pos: Vec3, anim: &Anim, body: f32, death: f32, cx: &mut Ctx)
     true
 }
 
-/// Gaussiana para o tremor do enderman provocado (`Random.nextGaussian`; xorshift + Box-Muller).
+/// Gaussian for the provoked enderman's shake (`Random.nextGaussian`; xorshift + Box-Muller).
 fn gaussian() -> f64 {
     use std::sync::atomic::{AtomicU64, Ordering};
     static S: AtomicU64 = AtomicU64::new(0x2545F4914F6CDD1D);
@@ -169,7 +169,7 @@ fn gaussian() -> f64 {
     (-2.0 * u.ln()).sqrt() * (2.0 * std::f64::consts::PI * v).cos()
 }
 
-/// `ModelEnderman.setRotationAngles` (sobre o `ModelBiped.setRotationAngles`) e `RenderEnderman`.
+/// `ModelEnderman.setRotationAngles` (over `ModelBiped.setRotationAngles`) and `RenderEnderman`.
 pub fn enderman(e: &Entity, pos: Vec3, _t: f32, anim: &Anim, body: f32, death: f32, cx: &mut Ctx) -> bool {
     let Some(tex) = cx.textures.jar(cx.r, cx.jar, "entity/enderman/enderman") else { return true };
     let carrying = match e.meta.get(&16) {
@@ -233,11 +233,11 @@ pub fn enderman(e: &Entity, pos: Vec3, _t: f32, anim: &Anim, body: f32, death: f
     };
     draw(&mut cx.sink(tex, tint, 255, light));
     if let Some(eyes) = cx.textures.jar(cx.r, cx.jar, "entity/enderman/enderman_eyes") {
-        // LayerEndermanEyes: brilho cheio (0xf0f0). Mistura aditiva: ver `mobs::ADDITIVE`.
+        // LayerEndermanEyes: full brightness (0xf0f0). Additive blending: see `mobs::ADDITIVE`.
         draw(&mut cx.sink(eyes | ADDITIVE, [1.0; 3], 255, FULL_LIGHT));
     }
     if carrying {
-        // LayerHeldBlock: bloco = id (byte baixo do short 16) e meta (byte 17).
+        // LayerHeldBlock: block = id (low byte of short 16) and meta (byte 17).
         let id = match e.meta.get(&16) {
             Some(MetaValue::Short(s)) => (*s & 255) as u16,
             _ => 0,

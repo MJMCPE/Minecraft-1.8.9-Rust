@@ -1,4 +1,4 @@
-//! Testes de geometria, pose e estado dos mobs do grupo `pets`/`hostile`/`misc`.
+//! Geometry, pose and state tests of the `pets`/`hostile`/`misc` group mobs.
 
 use super::*;
 use crate::entities::{Entity, Kind};
@@ -24,7 +24,7 @@ fn tick_in(e: &Entity, in_water: bool) -> TickIn<'_> {
 
 #[test]
 fn model_cube_counts_match_the_java_constructors() {
-    // Número de `addBox` de cada construtor (6 quads cada).
+    // Number of `addBox` in each constructor (6 quads each).
     assert_eq!(quads(&Rig::new(&g::WOLF)), 11 * 6);
     assert_eq!(quads(&Rig::new(&g::OCELOT)), 11 * 6);
     assert_eq!(quads(&Rig::new(&g::RABBIT)), 13 * 6);
@@ -86,7 +86,7 @@ fn wolf_shake_and_wet_state() {
     }
     assert!((e.mob_state.shake - 0.4).abs() < 1e-5 && e.mob_state.wolf_shaking);
     assert!(pets::pose_shake(&e, 0.0, 0.0).abs() > 0.0);
-    // Na água: molhado, sacudida zerada.
+    // In water: wet, shake zeroed.
     let t = tick_in(&e, true);
     let mut s = e.mob_state.clone();
     s.tick(&t);
@@ -104,13 +104,13 @@ fn ocelot_states_move_the_body_and_legs() {
     assert_eq!(r.rot[r.i("ocelotBody")].x, 0.7853982);
     assert_eq!(r.rot[r.i("ocelotBackLeftLeg")].x, -1.5707964);
     assert_eq!(r.rot[r.i("ocelotTail2")].x, 2.670354);
-    // Agachado (bit 0x02 do byte 0): estado 0.
+    // Sneaking (bit 0x02 of byte 0): state 0.
     let sneak = mob(98, &[(0, MetaValue::Byte(2))]);
     let mut r = Rig::new(&g::OCELOT);
     pets::pose_ocelot(&mut r, &sneak, &Anim::default());
     assert_eq!(r.pivot[r.i("ocelotBody")].y, 13.0);
     assert_eq!(r.rot[r.i("ocelotTail")].x, 1.5707964);
-    // Correndo (bit 0x08): pernas defasadas em 0.3.
+    // Sprinting (bit 0x08): legs offset by 0.3.
     let run = mob(98, &[(0, MetaValue::Byte(8))]);
     let mut r = Rig::new(&g::OCELOT);
     let a = Anim { limb_swing: 1.0, limb_amount: 1.0, ..Default::default() };
@@ -132,7 +132,7 @@ fn rabbit_hop_progress() {
     }
     let mut r = Rig::new(&g::RABBIT);
     pets::pose_rabbit(&mut r, &e, 0.0, &Anim::default());
-    // progresso 5/10: sin(pi/2) = 1.
+    // progress 5/10: sin(pi/2) = 1.
     assert!((r.rot[r.i("rabbitLeftThigh")].x - (50.0 - 21.0) * 0.017453292).abs() < 1e-4);
     assert!((r.rot[r.i("rabbitLeftArm")].x - (-40.0 - 11.0) * 0.017453292).abs() < 1e-4);
     for _ in 0..6 {
@@ -154,11 +154,11 @@ fn slime_squish_follows_ground_contact() {
         e.mob_state = s;
     };
     step(&mut e, false);
-    step(&mut e, true); // pousou
+    step(&mut e, true); // landed
     assert!((e.mob_state.squish_amount - (-0.5 * 0.6)).abs() < 1e-6);
-    step(&mut e, false); // pulou
+    step(&mut e, false); // jumped
     assert!((e.mob_state.squish_amount - 0.6).abs() < 1e-6);
-    // Cubo de magma: fator 0.9.
+    // Magma cube: factor 0.9.
     let mut m = mob(62, &[(16, MetaValue::Byte(2))]);
     m.on_ground = true;
     let mut s = m.mob_state.clone();
@@ -175,11 +175,11 @@ fn squid_tentacles_and_pitch() {
         s.tick(&tick_in(&e, false));
         e.mob_state = s;
     }
-    // Fora d'água: tentáculos |sin(rotação)| * pi/4 e o corpo tombando para -90.
+    // Out of water: tentacles |sin(rotation)| * pi/4 and the body tipping to -90.
     let s = &e.mob_state;
     assert!((s.tentacle - sin(s.squid_rot).abs() * PI * 0.25).abs() < 1e-6);
     assert!(s.squid_pitch < 0.0 && s.squid_pitch > -90.0);
-    // Dentro d'água a velocidade de giro cresce quando o ciclo passa de 0.75.
+    // In water the rotation speed grows when the cycle passes 0.75.
     let mut w = mob(94, &[]);
     w.mob_state.squid_init = true;
     w.mob_state.squid_rot_vel = 0.2;
@@ -198,7 +198,7 @@ fn squid_tentacles_and_pitch() {
 
 #[test]
 fn java_random_matches_known_sequence() {
-    // `new Random(42).nextInt(100)` = 0, depois 63 (valores do JDK).
+    // `new Random(42).nextInt(100)` = 0, then 63 (JDK values).
     let mut r = JRandom::new(42);
     assert_eq!(r.next_int(100), 0);
     assert_eq!(r.next_int(100), 63);
@@ -237,7 +237,7 @@ fn golem_arms_swing_and_attack() {
     let mut r = Rig::new(&g::IRON_GOLEM);
     let a = Anim { limb_swing: 3.25, limb_amount: 1.0, ..Default::default() };
     misc::pose_golem(&mut r, &e, 0.0, &a);
-    // 3.25 % 13 = 3.25; |3.25 - 6.5| - 3.25 = 0 -> onda 0.
+    // 3.25 % 13 = 3.25; |3.25 - 6.5| - 3.25 = 0 -> wave 0.
     assert!((r.rot[r.i("ironGolemRightArm")].x - (-0.2)).abs() < 1e-6);
     assert_eq!(r.rot[r.i("ironGolemLeftLeg")].x, 0.0);
     let mut hit = mob(99, &[]);
@@ -277,7 +277,7 @@ fn witch_nose_goes_up_when_holding_an_item() {
 fn silverfish_segments_wave() {
     let g_ = &g::SILVERFISH;
     assert_eq!(g_.parts.len(), 10);
-    // Segmentos do meio quase retos, as pontas torcem mais (fator 1 + |i - 2|).
+    // Middle segments almost straight, the tips twist more (factor 1 + |i - 2|).
     let age = 4.0;
     let y = |i: i32| cos(age * 0.9 + i as f32 * 0.15 * PI) * PI * 0.05 * (1 + (i - 2).abs()) as f32;
     assert!(y(6).abs() > 0.0);
@@ -285,7 +285,7 @@ fn silverfish_segments_wave() {
 
 #[test]
 fn rotation_with_rotation_uses_y_x_z_order() {
-    // `renderWithRotation` gira Y, depois X, depois Z (o `render` comum faz Z, Y, X).
+    // `renderWithRotation` rotates Y, then X, then Z (the plain `render` does Z, Y, X).
     let mut r = Rig::new(&g::WOLF);
     let h = r.i("wolfHeadMain");
     r.rot[h] = Vec3::new(0.3, 0.5, 0.7);
@@ -298,7 +298,7 @@ fn rotation_with_rotation_uses_y_x_z_order() {
     assert_eq!(a.vertices.len(), b.vertices.len());
     let differs = a.vertices.iter().zip(&b.vertices).any(|(x, y)| (Vec3::from(x.pos) - Vec3::from(y.pos)).length() > 1e-4);
     assert!(differs);
-    // Com uma só rotação, as duas ordens coincidem.
+    // With a single rotation, both orders coincide.
     r.rot[h] = Vec3::new(0.0, 0.5, 0.0);
     let (mut a, mut b) = (Geometry::default(), Geometry::default());
     let mut sa = Sink { geo: &mut a, tex: (64.0, 32.0), tint: [1.0; 3], alpha: 255, light: FULL_LIGHT, lights: WORLD_LIGHTS };

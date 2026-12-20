@@ -1,10 +1,10 @@
-//! Mapas (`MapData` do cliente pelo 0x34 `S34PacketMaps` e o `MapItemRenderer`).
+//! Maps (the client's `MapData` from 0x34 `S34PacketMaps` and the `MapItemRenderer`).
 
 use std::collections::HashMap;
 
 use crate::gen_mapcolors::MAP_COLORS;
 
-/// Um 0x34: id, escala, ícones (tipo, x, z, giro) e o retângulo de cores mudado (colunas, linhas, x, z, bytes).
+/// A 0x34: id, scale, icons (type, x, z, rotation) and the changed color rectangle (columns, rows, x, z, bytes).
 #[derive(Clone, Debug, PartialEq)]
 pub struct MapPacket {
     pub id: i32,
@@ -13,7 +13,7 @@ pub struct MapPacket {
     pub patch: Option<(u8, u8, u8, u8, Vec<u8>)>,
 }
 
-/// `MapData` com a textura dele (`MapItemRenderer.Instance`).
+/// `MapData` with its texture (`MapItemRenderer.Instance`).
 pub struct MapData {
     pub colors: Vec<u8>,
     pub icons: Vec<[i8; 4]>,
@@ -46,7 +46,7 @@ impl MapData {
         self.dirty = true;
     }
 
-    /// `Instance.updateMapTexture`: sem cor fica o xadrez de alfa 16/24; o resto é o `getMapColor`.
+    /// `Instance.updateMapTexture`: without color it is the alpha 16/24 checkerboard; the rest is `getMapColor`.
     pub fn rgba(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(16384 * 4);
         for (i, &c) in self.colors.iter().enumerate() {
@@ -59,8 +59,8 @@ impl MapData {
 
 pub type Maps = HashMap<i32, MapData>;
 
-/// `MapItemRenderer.Instance.render`: o mapa de 128x128 em z = -0,01 e os ícones (com `no_overlay`, como na
-/// moldura, só os de tipo 1). `shade` é a luz das faces (1 sem `GL_LIGHTING`); a textura sai do `MapData`.
+/// `MapItemRenderer.Instance.render`: the 128x128 map at z = -0.01 and the icons (with `no_overlay`, as in the
+/// frame, only type 1 ones). `shade` is the faces' light (1 without `GL_LIGHTING`); the texture comes from the `MapData`.
 #[allow(clippy::too_many_arguments)]
 pub fn emit(
     maps: &mut Maps,
@@ -124,7 +124,7 @@ mod tests {
         m.apply(&MapPacket { id: 0, scale: 0, icons: vec![[1, 0, 0, 8]], patch: Some((2, 1, 10, 3, vec![4 * 1 + 2, 0])) });
         assert_eq!(m.colors[10 + 3 * 128], 6);
         let px = m.rgba();
-        // Grama (cor 1) no tom 2 (`getMapColor(2)` = cor cheia); sem cor: alfa 16 ou 24, preto.
+        // Grass (color 1) in shade 2 (`getMapColor(2)` = full color); without color: alpha 16 or 24, black.
         let o = (10 + 3 * 128) * 4;
         assert_eq!(&px[o..o + 4], &[0x7F, 0xB2, 0x38, 0xFF]);
         assert_eq!(&px[0..4], &[0, 0, 0, 16]);

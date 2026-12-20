@@ -1,4 +1,4 @@
-//! Cavalo, burro, mula, cavalo-zumbi e cavalo-esqueleto (`ModelHorse`, `RenderHorse`).
+//! Horse, donkey, mule, zombie horse and skeleton horse (`ModelHorse`, `RenderHorse`).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -25,7 +25,7 @@ fn flag(e: &Entity, bit: i32) -> bool {
     meta_int(e, 16) & bit != 0
 }
 
-/// Estado por tick de `EntityHorse.onUpdate`/`onLivingUpdate` (a parte que o cliente roda).
+/// Per-tick state of `EntityHorse.onUpdate`/`onLivingUpdate` (the part the client runs).
 pub fn tick(s: &mut super::MobState, flags: i32, rng_seed: i64) {
     let rng = s.rng.get_or_insert_with(|| super::JRandom::new(rng_seed));
     if rng.next_int(200) == 0 {
@@ -77,7 +77,7 @@ pub fn tick(s: &mut super::MobState, flags: i32, rng_seed: i64) {
     }
 }
 
-/// `ModelHorse.setLivingAnimations`. `ridden` é `riddenByEntity != null`.
+/// `ModelHorse.setLivingAnimations`. `ridden` is `riddenByEntity != null`.
 pub fn pose_horse(rig: &mut Rig, e: &Entity, t: f32, a: &Anim, ridden: bool) {
     let s = &e.mob_state;
     let (f, f1) = (a.limb_swing, a.limb_amount);
@@ -237,11 +237,11 @@ pub fn pose_horse(rig: &mut Rig, e: &Entity, t: f32, a: &Anim, ridden: bool) {
 }
 
 thread_local! {
-    /// `LayeredTexture` já montadas (chave = camadas), para não recompor a cada quadro.
+    /// Already assembled `LayeredTexture`s (key = layers), so they are not recomposed every frame.
     static LAYERED: RefCell<HashMap<String, Option<u32>>> = RefCell::new(HashMap::new());
 }
 
-/// `LayeredTexture`: as imagens empilhadas com mistura alfa normal (`drawImage`).
+/// `LayeredTexture`: the images stacked with normal alpha blending (`drawImage`).
 fn layered(cx: &mut Ctx, layers: &[&str]) -> Option<u32> {
     let key = layers.join("+");
     if let Some(v) = LAYERED.with(|c| c.borrow().get(&key).copied()) {
@@ -276,7 +276,7 @@ fn layered(cx: &mut Ctx, layers: &[&str]) -> Option<u32> {
     id
 }
 
-/// Caminho das texturas por tipo (`RenderHorse.getEntityTexture`) e a composição do tipo 0.
+/// Texture paths by type (`RenderHorse.getEntityTexture`) and the type 0 composition.
 fn horse_texture(cx: &mut Ctx, e: &Entity) -> Option<u32> {
     let kind = e.meta_byte(19);
     if kind == 0 {

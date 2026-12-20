@@ -1,30 +1,30 @@
-//! Opções gráficas do OptiFine (`optionsof.txt` na pasta de configuração do mine-rs): o que o jogador desliga
-//! para ganhar FPS ou limpar a tela. Sem o arquivo, vale o jogo vanilla.
+//! OptiFine graphics options (`optionsof.txt` in the mine-rs config folder): what the player turns off
+//! to gain FPS or clean the screen. Without the file, vanilla applies.
 
 use std::collections::HashMap;
 
-/// `Default` = o jogo vanilla, tudo ligado.
+/// `Default` = the vanilla game, everything on.
 #[derive(Debug, Clone, Copy)]
 pub struct Visuals {
-    /// Névoa de distância (`ofFogType:3` desliga).
+    /// Distance fog (`ofFogType:3` turns it off).
     pub fog: bool,
-    /// Domo do céu, estrelas, sol e lua (`ofSky`, `ofStars`, `ofSunMoon`).
+    /// Sky dome, stars, sun and moon (`ofSky`, `ofStars`, `ofSunMoon`).
     pub sky: bool,
     pub stars: bool,
     pub sun_moon: bool,
-    /// `ofClouds:3` desliga as nuvens.
+    /// `ofClouds:3` turns the clouds off.
     pub clouds: bool,
-    /// `ofRain:3` não desenha a chuva (nem as gotas e o som).
+    /// `ofRain:3` does not draw the rain (nor the drops and sound).
     pub rain: bool,
-    /// Chuva e trovão no mundo (`ofWeather:false` deixa em 0: o céu não escurece).
+    /// Rain and thunder in the world (`ofWeather:false` leaves it at 0: the sky does not darken).
     pub weather: bool,
-    /// `ofDynamicFov:false`: o FOV não muda com corrida, velocidade e arco.
+    /// `ofDynamicFov:false`: the FOV does not change with sprinting, speed and bow.
     pub dynamic_fov: bool,
-    /// Animação das texturas de água, lava e fogo (`ofAnimatedWater/Lava:2`, `ofAnimatedFire:false`).
+    /// Animation of the water, lava and fire textures (`ofAnimatedWater/Lava:2`, `ofAnimatedFire:false`).
     pub anim_water: bool,
     pub anim_lava: bool,
     pub anim_fire: bool,
-    /// `ofVignette` (Config.isVignetteEnabled): `None` segue os gráficos detalhados, 1 desliga, 2 liga.
+    /// `ofVignette` (Config.isVignetteEnabled): `None` follows the fancy graphics, 1 turns it off, 2 turns it on.
     pub vignette: Option<bool>,
 }
 
@@ -48,7 +48,7 @@ impl Default for Visuals {
 }
 
 impl Visuals {
-    /// Do optionsof.txt da pasta de configuração.
+    /// From the optionsof.txt in the config folder.
     pub fn load() -> Self {
         let of = std::fs::read_to_string(crate::settings::config_dir().join("optionsof.txt")).unwrap_or_default();
         Self::from(&of)

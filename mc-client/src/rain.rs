@@ -1,5 +1,5 @@
-//! `EntityRenderer.addRainParticles` (1.8.9): gotas e respingos da chuva sobre o chão e a água,
-//! fumaça sobre a lava e o som `ambient.weather.rain`. Roda uma vez por tick, logo depois do
+//! `EntityRenderer.addRainParticles` (1.8.9): raindrops and splashes on the ground and water,
+//! smoke over lava and the `ambient.weather.rain` sound. Runs once per tick, right after the
 //! `++rendererUpdateCount` de `updateRenderer`.
 
 use mc_render::sky::{biome_can_rain, float_temperature};
@@ -10,23 +10,23 @@ use mc_world::World;
 /// `EnumParticleTypes.WATER_DROP` (39) e `SMOKE_NORMAL` (11).
 pub const WATER_DROP: i32 = 39;
 pub const SMOKE_NORMAL: i32 = 11;
-/// Som tocado quando sobra uma gota (`world.playSound(..., "ambient.weather.rain", ...)`).
+/// Sound played when a drop is left over (`world.playSound(..., "ambient.weather.rain", ...)`).
 pub const RAIN_SOUND: &str = "ambient.weather.rain";
 
-/// O que o tick da chuva pede ao jogo, na ordem do Java.
+/// What the rain tick asks of the game, in Java's order.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RainFx {
     Particle { id: i32, pos: [f64; 3] },
     Sound { volume: f32, pitch: f32, pos: [f64; 3] },
 }
 
-/// O que `addRainParticles` pergunta ao mundo.
+/// What `addRainParticles` asks the world.
 pub trait RainWorld {
-    /// `World.getBiomeGenForCoords`: id do bioma da coluna.
+    /// `World.getBiomeGenForCoords`: biome id of the column.
     fn biome(&self, x: i32, z: i32) -> u8;
     /// `World.getPrecipitationHeight(pos).getY()`.
     fn precipitation_height(&self, x: i32, z: i32) -> i32;
-    /// Estado do bloco (id << 4 | metadado).
+    /// Block state (id << 4 | metadata).
     fn block(&self, x: i32, y: i32, z: i32) -> u16;
 }
 
@@ -44,8 +44,8 @@ impl RainWorld for World {
     }
 }
 
-/// `Block.getBlockBoundsMinY/MaxY` depois de `setBlockBoundsBasedOnState`. Aproximado pelas caixas
-/// de colisão sem vizinhos; sem caixa vale o bloco cheio, o padrão do Java.
+/// `Block.getBlockBoundsMinY/MaxY` after `setBlockBoundsBasedOnState`. Approximated by the boxes
+/// collision without neighbors; without a box the full block applies, Java's default.
 fn y_bounds(table: &BlockTable, st: u16) -> (f64, f64) {
     let mut boxes = Vec::new();
     table.collision(st, &|_: i32, _: i32, _: i32| 0u16, &mut boxes);
@@ -57,9 +57,9 @@ fn y_bounds(table: &BlockTable, st: u16) -> (f64, f64) {
     (lo, hi)
 }
 
-/// `EntityRenderer.addRainParticles`. `pos` são os pés do jogador (`entity.posX/Y/Z`, sem
-/// interpolar); `strength` é `getRainStrength(1.0)`; `setting` é `particleSetting` (0 todas,
-/// 1 diminuídas, 2 mínimas); `counter` é `rainSoundCounter`.
+/// `EntityRenderer.addRainParticles`. `pos` is the player's feet (`entity.posX/Y/Z`, not
+/// interpolated); `strength` is `getRainStrength(1.0)`; `setting` is `particleSetting` (0 all,
+/// 1 decreased, 2 minimal); `counter` is `rainSoundCounter`.
 pub fn add_rain_particles(
     w: &dyn RainWorld,
     table: &BlockTable,
@@ -82,7 +82,7 @@ pub fn add_rain_particles(
     let mut rng = JRandom::new(tick as i64 * 312_987_231);
     let (bx, by, bz) = (pos[0].floor() as i32, pos[1].floor() as i32, pos[2].floor() as i32);
     let range = 10;
-    // `(int)(100.0F * f * f)`, depois a opção de partículas: 1 corta pela metade, 2 zera.
+    // `(int)(100.0F * f * f)`, then the particle option: 1 halves it, 2 zeroes it.
     let mut k = (100.0f32 * f * f) as i32;
     match setting {
         1 => k >>= 1,
@@ -92,11 +92,11 @@ pub fn add_rain_particles(
     let (mut d0, mut d1, mut d2) = (0.0f64, 0.0f64, 0.0f64);
     let mut j = 0;
     for _ in 0..k {
-        // Os argumentos de `BlockPos.add` são avaliados da esquerda para a direita, como no Java.
+        // The arguments of `BlockPos.add` are evaluated left to right, as in Java.
         let dx = rng.next_int(range) - rng.next_int(range);
         let dz = rng.next_int(range) - rng.next_int(range);
         let (x, z) = (bx + dx, bz + dz);
-        // blockpos1 = topo da chuva; blockpos2 = o bloco logo abaixo.
+        // blockpos1 = top of the rain; blockpos2 = the block just below.
         let top = w.precipitation_height(x, z);
         let biome = w.biome(x, z);
         let below = top - 1;
@@ -106,7 +106,7 @@ pub fn add_rain_particles(
             let d4 = rng.next_double();
             let mat = st >> 4;
             if mat == 10 || mat == 11 {
-                // Lava: fumaça na altura do topo (blockpos1), descontando a mínima do bloco.
+                // Lava: smoke at the top height (blockpos1), discounting the block's minimum.
                 let (min_y, _) = y_bounds(table, st);
                 let y = (top as f32 + 0.1f32) as f64 - min_y;
                 out.push(RainFx::Particle { id: SMOKE_NORMAL, pos: [x as f64 + d3, y, z as f64 + d4] });
@@ -123,7 +123,7 @@ pub fn add_rain_particles(
             }
         }
     }
-    // `j > 0 && random.nextInt(3) < rainSoundCounter++`: o contador sobe mesmo quando não toca.
+    // `j > 0 && random.nextInt(3) < rainSoundCounter++`: the counter goes up even when it does not play.
     if j > 0 {
         let r = rng.next_int(3);
         let old = *counter;
@@ -145,7 +145,7 @@ pub fn add_rain_particles(
 mod tests {
     use super::*;
 
-    /// Chuva caindo sobre a planície (bioma 1) com a chuva em `top` e `below` sob ela.
+    /// Rain falling on the plains (biome 1) with the rain at `top` and `below` under it.
     struct Plano {
         top: i32,
         below: u16,
@@ -195,7 +195,7 @@ mod tests {
         for f in &fx {
             if let RainFx::Particle { id, pos } = f {
                 assert_eq!(*id, WATER_DROP);
-                // blockpos2.y = 69: (69 + 0.1) + maxY (1.0, bloco cheio).
+                // blockpos2.y = 69: (69 + 0.1) + maxY (1.0, full block).
                 assert!((pos[1] - 70.1).abs() < 1e-3, "{}", pos[1]);
             }
         }
@@ -209,7 +209,7 @@ mod tests {
         for f in &fx {
             if let RainFx::Particle { id, pos } = f {
                 assert_eq!(*id, SMOKE_NORMAL);
-                // blockpos1.y = 70: (70 + 0.1) - minY (0.0, lava sem caixa).
+                // blockpos1.y = 70: (70 + 0.1) - minY (0.0, lava with no box).
                 assert!((pos[1] - 70.1).abs() < 1e-3);
             }
         }

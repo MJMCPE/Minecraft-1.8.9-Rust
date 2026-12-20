@@ -1,17 +1,17 @@
-//! Modelos de entidade da 1.8: caixas com UV no esquema do `ModelBox`, partes com
-//! ponto de giro e rotação Z·Y·X (como o `ModelRenderer`), e as poses do
+//! 1.8 entity models: boxes with UV in the `ModelBox` scheme, parts with
+//! pivot point and Z·Y·X rotation (like `ModelRenderer`), and the poses of the
 //! `ModelBiped`/`ModelPlayer`, `ModelZombie` e `ModelVillager`.
 //!
-//! Coordenadas de modelo em pixels (1/16 de bloco), Y para baixo e frente em -Z,
-//! como no jogo; quem chama passa a matriz da entidade já com o `scale(-1,-1,1)`.
+//! Model coordinates in pixels (1/16 of a block), Y down and front at -Z,
+//! as in the game; the caller passes the entity matrix already with `scale(-1,-1,1)`.
 
 use glam::{Mat4, Vec3};
 use mc_world::mesh::{Geometry, Vertex};
 
-/// Luz cheia (céu, bloco, AO).
+/// Full light (sky, block, AO).
 pub const FULL_LIGHT: [u8; 4] = [255, 255, 255, 0];
 
-/// Caixa de um modelo: canto, tamanho em pixels, origem da UV, inflação e espelho.
+/// Box of a model: corner, size in pixels, UV origin, inflation and mirror.
 #[derive(Clone, Copy, Debug)]
 pub struct Cuboid {
     pub from: Vec3,
@@ -21,11 +21,11 @@ pub struct Cuboid {
     pub mirror: bool,
 }
 
-/// Uma face: 4 cantos, UV por canto (pixels da textura) e normal para fora.
+/// A face: 4 corners, UV per corner (texture pixels) and outward normal.
 pub type Face = ([Vec3; 4], [[f32; 2]; 4], Vec3);
 
 impl Cuboid {
-    /// As 6 faces na ordem do `ModelBox` (+X, -X, -Y, +Y, -Z, +Z antes do espelho).
+    /// The 6 faces in `ModelBox` order (+X, -X, -Y, +Y, -Z, +Z before the mirror).
     pub fn faces(&self) -> [Face; 6] {
         let [w, h, d] = self.size;
         let (u, v) = self.uv;
@@ -41,7 +41,7 @@ impl Cuboid {
         let p = Vec3::new;
         let (a, b, c, e) = (p(x1, y1, z1), p(x2, y1, z1), p(x2, y2, z1), p(x1, y2, z1));
         let (f, g, k, l) = (p(x1, y1, z2), p(x2, y1, z2), p(x2, y2, z2), p(x1, y2, z2));
-        // Retângulo (u1, v1, u2, v2): o canto 0 recebe (u2, v1), 1 (u1, v1), 2 (u1, v2), 3 (u2, v2).
+        // Rectangle (u1, v1, u2, v2): corner 0 gets (u2, v1), 1 (u1, v1), 2 (u1, v2), 3 (u2, v2).
         let uv = |u1: u32, v1: u32, u2: u32, v2: u32| {
             let (u1, v1, u2, v2) = (u1 as f32, v1 as f32, u2 as f32, v2 as f32);
             [[u2, v1], [u1, v1], [u1, v2], [u2, v2]]
@@ -58,12 +58,12 @@ impl Cuboid {
     }
 }
 
-/// Parte de um modelo (`ModelRenderer`).
+/// Part of a model (`ModelRenderer`).
 #[derive(Clone, Debug)]
 pub struct Part {
     pub cubes: Vec<Cuboid>,
     pub pivot: Vec3,
-    /// Radianos, aplicados na ordem Z, Y, X.
+    /// Radians, applied in Z, Y, X order.
     pub rot: Vec3,
     pub show: bool,
     pub children: Vec<Part>,
@@ -79,17 +79,17 @@ impl Part {
         self
     }
 
-    /// Copia ângulos e ponto de giro (`ModelBase.copyModelAngles`).
+    /// Copies angles and pivot point (`ModelBase.copyModelAngles`).
     pub fn copy_pose(&mut self, from: &Part) {
         self.rot = from.rot;
         self.pivot = from.pivot;
     }
 
-    /// `parent` x translação do ponto de giro x rotação Z x Y x X.
+    /// `parent` x pivot translation x rotation Z x Y x X.
     ///
-    /// Ponto de giro na origem e ângulo zero são a matriz identidade: pulados, a matriz é a mesma (teste
-    /// `matriz_da_parte_pula_as_identidades`) sem o seno e o cosseno nem o produto. É o custo que domina o desenho
-    /// dos jogadores (36 rotações por jogador; parado, 24 delas são zero).
+    /// Pivot at the origin and zero angle are the identity matrix: skipped, the matrix is the same (test
+    /// `matriz_da_parte_pula_as_identidades`) without the sine and cosine or the product. This is the cost that dominates drawing
+    /// players (36 rotations per player; standing still, 24 of them are zero).
     pub fn matrix(&self, parent: &Mat4) -> Mat4 {
         let mut m = *parent;
         if self.pivot != Vec3::ZERO {
@@ -116,31 +116,31 @@ impl Part {
     }
 }
 
-/// Destino dos quadriláteros: textura de `tex` pixels, tinta sRGB e luz da entidade.
+/// Destination of the quadrilaterals: `tex`-pixel texture, sRGB tint and the entity's light.
 pub struct Sink<'a> {
     pub geo: &'a mut Geometry,
     pub tex: (f32, f32),
     pub tint: [f32; 3],
     pub alpha: u8,
     pub light: [u8; 4],
-    /// Direções das duas luzes (`RenderHelper`), já no espaço dos vértices.
+    /// Directions of the two lights (`RenderHelper`), already in vertex space.
     pub lights: [Vec3; 2],
 }
 
-/// As luzes do `RenderHelper.enableStandardLighting` fixas no mundo.
+/// The `RenderHelper.enableStandardLighting` lights fixed in the world.
 pub const WORLD_LIGHTS: [Vec3; 2] = [Vec3::new(0.2, 1.0, -0.7), Vec3::new(-0.2, 1.0, 0.7)];
 
-/// Luz direcional das entidades (`RenderHelper`): duas luzes fixas no mundo, difusa 0.6 e ambiente 0.4.
+/// Entities' directional light (`RenderHelper`): two lights fixed in the world, diffuse 0.6 and ambient 0.4.
 pub fn diffuse(n: Vec3) -> f32 {
     diffuse_with(n, &WORLD_LIGHTS)
 }
 
-/// Difusa 0.6 por luz + ambiente 0.4 (`GL_LIGHTING` com `colorMaterial`), limitada a 1.
+/// Diffuse 0.6 per light + ambient 0.4 (`GL_LIGHTING` with `colorMaterial`), clamped to 1.
 pub fn diffuse_with(n: Vec3, lights: &[Vec3; 2]) -> f32 {
     diffuse_norm(n, &lights.map(Vec3::normalize))
 }
 
-/// `diffuse_with` com as direções das luzes já normalizadas.
+/// `diffuse_with` with the light directions already normalized.
 fn diffuse_norm(n: Vec3, l: &[Vec3; 2]) -> f32 {
     (0.4 + 0.6 * (n.dot(l[0]).max(0.0) + n.dot(l[1]).max(0.0))).min(1.0)
 }
@@ -151,7 +151,7 @@ impl Sink<'_> {
             return;
         }
         let m = part.matrix(parent);
-        // As luzes não mudam entre as faces: normalizadas uma vez por parte, não a cada face.
+        // The lights do not change between faces: normalized once per part, not per face.
         let lights = self.lights.map(Vec3::normalize);
         for c in &part.cubes {
             self.cube(c, &m, &lights);
@@ -161,7 +161,7 @@ impl Sink<'_> {
         }
     }
 
-    /// As 6 faces de uma caixa na matriz `m` da parte; `lights` são as luzes já normalizadas.
+    /// The 6 faces of a box in the part's matrix `m`; `lights` are the already normalized lights.
     pub(crate) fn cube(&mut self, c: &Cuboid, m: &Mat4, lights: &[Vec3; 2]) {
         for (corners, uv, normal) in c.faces() {
             let n = m.transform_vector3(normal).normalize_or_zero();
@@ -182,7 +182,7 @@ impl Sink<'_> {
         }
     }
 
-    /// Caixa simples em coordenadas de bloco (mobs sem modelo, itens), textura inteira em cada face.
+    /// Simple box in block coordinates (mobs without a model, items), whole texture on each face.
     pub fn block_box(&mut self, m: &Mat4, min: Vec3, max: Vec3) {
         let c = Cuboid { from: min * 16.0, size: [1, 1, 1], uv: (0, 0), inflate: 0.0, mirror: false };
         let size = (max - min) * 16.0;
@@ -192,7 +192,7 @@ impl Sink<'_> {
             let color = [(self.tint[0] * k * 255.0) as u8, (self.tint[1] * k * 255.0) as u8, (self.tint[2] * k * 255.0) as u8, self.alpha];
             let uv = [[1.0, 0.0], [0.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
             let vert = |i: usize| {
-                // Estica a caixa unitária até o tamanho pedido.
+                // Stretches the unit box to the requested size.
                 let local = min * 16.0 + (corners[i] - min * 16.0) * size;
                 Vertex { pos: m.transform_point3(local / 16.0).to_array(), uv: uv[i], color, light: self.light }
             };
@@ -201,14 +201,14 @@ impl Sink<'_> {
     }
 }
 
-/// Parâmetros de animação de um quadro (os argumentos de `setRotationAngles`).
+/// Animation parameters of a frame (the arguments of `setRotationAngles`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Anim {
     pub limb_swing: f32,
     pub limb_amount: f32,
-    /// Ticks de vida + fração do tick.
+    /// Life ticks + tick fraction.
     pub age: f32,
-    /// Graus, relativo ao corpo.
+    /// Degrees, relative to the body.
     pub head_yaw: f32,
     /// Graus.
     pub head_pitch: f32,
@@ -216,13 +216,13 @@ pub struct Anim {
     pub swing: f32,
     pub sneak: bool,
     pub riding: bool,
-    /// 0 = mão vazia, 1 = segurando, 3 = defendendo.
+    /// 0 = empty hand, 1 = holding, 3 = blocking.
     pub held_right: i32,
     pub aimed_bow: bool,
     pub child: bool,
 }
 
-/// `ModelBiped` com as camadas externas do `ModelPlayer` quando `wear` existe.
+/// `ModelBiped` with the outer layers of `ModelPlayer` when `wear` exists.
 #[derive(Clone, Debug)]
 pub struct Biped {
     pub head: Part,
@@ -232,13 +232,13 @@ pub struct Biped {
     pub left_arm: Part,
     pub right_leg: Part,
     pub left_leg: Part,
-    /// Jaqueta, manga esquerda, manga direita, calça esquerda, calça direita.
+    /// Jacket, left sleeve, right sleeve, left pants leg, right pants leg.
     pub wear: Option<Box<[Part; 5]>>,
     pub tex: (f32, f32),
 }
 
-/// Biped do jogador emprestado do pool da thread (um por `slim`), já no estado de `Biped::player(slim)`. Devolve ao pool ao
-/// sair de escopo; em pânico descarta (nunca guarda um modelo meio alterado). Se o slot estiver ocupado (reentrância), usa um novo.
+/// Player biped borrowed from the thread's pool (one per `slim`), already in the `Biped::player(slim)` state. Returns to the pool when it
+/// goes out of scope; on panic it is discarded (never keeps a half-modified model). If the slot is taken (reentrancy), uses a new one.
 pub struct PlayerModel {
     slim: bool,
     m: std::mem::ManuallyDrop<Biped>,
@@ -249,8 +249,8 @@ struct PlayerPool {
     livre: [Option<Biped>; 2],
 }
 
-// O pool é por thread e o desenho das entidades roda só na thread principal; se algum dia rodar em várias
-// (rayon), cada thread ganha o próprio molde: continua correto, só gasta memória extra.
+// The pool is per thread and entity drawing only runs on the main thread; if one day it runs on several
+// (rayon), each thread gets its own mold: still correct, just uses extra memory.
 thread_local! {
     static PLAYER_POOL: std::cell::RefCell<PlayerPool> = std::cell::RefCell::new(PlayerPool {
         molde: [Biped::player(false), Biped::player(true)],
@@ -290,13 +290,13 @@ impl std::ops::DerefMut for PlayerModel {
 
 impl Drop for PlayerModel {
     fn drop(&mut self) {
-        // SAFETY: `m` é lido uma única vez, aqui, e `self` não é mais usado depois do Drop.
+        // SAFETY: `m` is read exactly once, here, and `self` is not used after the Drop.
         let m = unsafe { std::mem::ManuallyDrop::take(&mut self.m) };
         if std::thread::panicking() {
             return;
         }
         let i = self.slim as usize;
-        // `try_with`: no encerramento da thread o pool pode já ter sido destruído.
+        // `try_with`: when the thread shuts down the pool may already have been destroyed.
         let _ = PLAYER_POOL.try_with(|p| {
             if let Ok(mut p) = p.try_borrow_mut() {
                 p.livre[i] = Some(m);
@@ -305,7 +305,7 @@ impl Drop for PlayerModel {
     }
 }
 
-/// Bits do metadado 10 do jogador (`EnumPlayerModelParts`).
+/// Player metadata 10 bits (`EnumPlayerModelParts`).
 pub mod skin_parts {
     pub const JACKET: u8 = 0x02;
     pub const LEFT_SLEEVE: u8 = 0x04;
@@ -321,7 +321,7 @@ impl Biped {
         Self::sized(0.0, tex)
     }
 
-    /// `ModelBiped(modelSize, 0, w, h)`: todas as caixas infladas por `s` (o chapéu por `s + 0.5`).
+    /// `ModelBiped(modelSize, 0, w, h)`: all boxes inflated by `s` (the hat by `s + 0.5`).
     pub fn sized(s: f32, tex: (u32, u32)) -> Self {
         Self {
             head: Part::new([0.0, 0.0, 0.0]).cube((0, 0), [-4.0, -8.0, -4.0], [8, 8, 8], s, false),
@@ -336,7 +336,7 @@ impl Biped {
         }
     }
 
-    /// `LayerBipedArmor`: `ModelBiped(0.5)` na calça, `ModelBiped(1.0)` nas outras peças, só as partes da peça.
+    /// `LayerBipedArmor`: `ModelBiped(0.5)` on the leggings, `ModelBiped(1.0)` on the other pieces, only the piece's parts.
     pub fn armor(armor_type: u8) -> Self {
         let mut m = Self::sized(if armor_type == 2 { 0.5 } else { 1.0 }, (64, 32));
         for p in [&mut m.head, &mut m.hat, &mut m.body, &mut m.right_arm, &mut m.left_arm, &mut m.right_leg, &mut m.left_leg] {
@@ -365,7 +365,7 @@ impl Biped {
         m
     }
 
-    /// `ModelPlayer(0, slim)`: textura 64x64, braço e perna esquerdos próprios e camadas externas.
+    /// `ModelPlayer(0, slim)`: 64x64 texture, own left arm and leg and outer layers.
     pub fn player(slim: bool) -> Self {
         let mut m = Self::new((64, 64));
         let aw = if slim { 3 } else { 4 };
@@ -385,8 +385,8 @@ impl Biped {
         m
     }
 
-    /// Devolve pivô, ângulo e visibilidade ao estado do `molde` sem tocar nos cubos: reaproveita o modelo em vez de
-    /// reconstruir 12 `Part` (e seus `Vec`) por jogador por quadro. O molde (`Biped::player`) é a única fonte do estado inicial.
+    /// Returns pivot, angle and visibility to the `mold`'s state without touching the cubes: reuses the model instead of
+    /// rebuilding 12 `Part`s (and their `Vec`s) per player per frame. The mold (`Biped::player`) is the only source of the initial state.
     pub fn reset_from(&mut self, molde: &Biped) {
         fn parte(p: &mut Part, m: &Part) {
             p.pivot = m.pivot;
@@ -414,12 +414,12 @@ impl Biped {
         }
     }
 
-    /// `ModelZombie()`: o biped com textura 64x64 (zumbi e porco-zumbi).
+    /// `ModelZombie()`: the biped with a 64x64 texture (zombie and zombie pigman).
     pub fn zombie() -> Self {
         Self::new((64, 64))
     }
 
-    /// `ModelZombieVillager()`: zumbi com a cabeça comprida e o nariz do aldeão.
+    /// `ModelZombieVillager()`: zombie with the long head and the villager nose.
     pub fn zombie_villager() -> Self {
         let mut m = Self::new((64, 64));
         m.head = Part::new([0.0, 0.0, 0.0])
@@ -428,7 +428,7 @@ impl Biped {
         m
     }
 
-    /// `ModelSkeleton()`: braços e pernas de 2x12x2, textura 64x32.
+    /// `ModelSkeleton()`: 2x12x2 arms and legs, 64x32 texture.
     pub fn skeleton() -> Self {
         let mut m = Self::new((64, 32));
         m.right_arm = Part::new([-5.0, 2.0, 0.0]).cube((40, 16), [-1.0, -2.0, -1.0], [2, 12, 2], 0.0, false);
@@ -438,7 +438,7 @@ impl Biped {
         m
     }
 
-    /// Liga as camadas externas pelos bits do metadado 10.
+    /// Turns on the outer layers by the metadata 10 bits.
     pub fn set_skin_parts(&mut self, bits: u8) {
         use skin_parts::*;
         self.hat.show = bits & HAT != 0;
@@ -449,7 +449,7 @@ impl Biped {
         }
     }
 
-    /// `ModelBiped.setRotationAngles` (+ cópia para as camadas do `ModelPlayer`), com o `MathHelper` do jogo.
+    /// `ModelBiped.setRotationAngles` (+ copy to the `ModelPlayer` layers), with the game's `MathHelper`.
     pub fn pose(&mut self, a: &Anim) {
         use crate::mth::{cos, sin, PI};
         let (ls, la, age) = (a.limb_swing, a.limb_amount, a.age);
@@ -481,7 +481,7 @@ impl Biped {
         }
         self.left_arm.rot.y = 0.0;
 
-        // Soco: o corpo gira e o braço direito desce em arco.
+        // Punch: the body rotates and the right arm comes down in an arc.
         let s = a.swing;
         self.body.rot.y = sin(s.sqrt() * PI * 2.0) * 0.2;
         let by = self.body.rot.y;
@@ -520,7 +520,7 @@ impl Biped {
             self.head.pivot.y = 0.0;
         }
 
-        // Respiração dos braços.
+        // Arm breathing.
         self.idle_arms(age);
         if a.aimed_bow {
             self.right_arm.rot.z = 0.0;
@@ -549,7 +549,7 @@ impl Biped {
         self.left_arm.rot.x -= sin(age * 0.067) * 0.05;
     }
 
-    /// `ModelZombie.setRotationAngles`: braços esticados para a frente.
+    /// `ModelZombie.setRotationAngles`: arms stretched forward.
     pub fn zombie_arms(&mut self, a: &Anim) {
         use crate::mth::{sin, PI};
         let f = sin(a.swing * PI);
@@ -565,7 +565,7 @@ impl Biped {
         self.idle_arms(a.age);
     }
 
-    /// Mostra só a cabeça e o chapéu (espectador).
+    /// Shows only the head and hat (spectator).
     pub fn head_only(&mut self) {
         for p in [&mut self.body, &mut self.right_arm, &mut self.left_arm, &mut self.right_leg, &mut self.left_leg] {
             p.show = false;
@@ -581,7 +581,7 @@ impl Biped {
         base.iter().map(|p| p.quad_count()).sum::<usize>() + self.wear.as_ref().map_or(0, |w| w.iter().map(Part::quad_count).sum())
     }
 
-    /// `ModelBiped.render` (+ `ModelPlayer.render`): filhote com cabeça maior, agachado desce 0.2.
+    /// `ModelBiped.render` (+ `ModelPlayer.render`): baby with a bigger head, sneaking goes down 0.2.
     pub fn emit(&self, sink: &mut Sink, m: &Mat4, a: &Anim) {
         sink.tex = self.tex;
         let body_parts = [&self.body, &self.right_arm, &self.left_arm, &self.right_leg, &self.left_leg];
@@ -601,7 +601,7 @@ impl Biped {
         body_parts.iter().for_each(|p| sink.part(p, &m));
         sink.part(&self.hat, &m);
         if let Some(w) = &self.wear {
-            // Ordem do jogo: calças, mangas, jaqueta.
+            // Game order: pants, sleeves, jacket.
             for i in [3, 4, 1, 2, 0] {
                 sink.part(&w[i], &m);
             }
@@ -609,7 +609,7 @@ impl Biped {
     }
 }
 
-/// `ModelVillager(0)`: cabeça com nariz, túnica, braços cruzados e pernas; textura 64x64.
+/// `ModelVillager(0)`: head with nose, robe, crossed arms and legs; 64x64 texture.
 #[derive(Clone, Debug)]
 pub struct Villager {
     pub head: Part,
@@ -666,8 +666,8 @@ impl Villager {
     }
 }
 
-/// Matriz de `RendererLivingEntity.doRender` até o modelo: posição, giro do corpo,
-/// tombo da morte, `scale(-1,-1,1)`, escala do `preRenderCallback` e o -1.5078125.
+/// `RendererLivingEntity.doRender` matrix up to the model: position, body rotation,
+/// death tumble, `scale(-1,-1,1)`, the `preRenderCallback` scale and the -1.5078125.
 pub fn living_matrix(pos: Vec3, body_yaw: f32, death_tilt_deg: f32, scale: f32) -> Mat4 {
     Mat4::from_translation(pos)
         * Mat4::from_rotation_y((180.0 - body_yaw).to_radians())
@@ -746,7 +746,7 @@ mod tests {
     fn pool_reentrante_e_slim_separados() {
         let a = Anim::default();
         let x = PlayerModel::take(true);
-        let mut y = PlayerModel::take(true); // slot ocupado: modelo novo, sem pânico
+        let mut y = PlayerModel::take(true); // slot taken: new model, no panic
         y.pose(&Anim { sneak: true, ..a });
         let z = PlayerModel::take(false);
         assert_ne!(x.right_arm.cubes[0].size, z.right_arm.cubes[0].size);
@@ -756,7 +756,7 @@ mod tests {
         assert_eq!(format!("{:?}", *w), format!("{:?}", Biped::player(true)));
     }
 
-    /// Devolver os modelos fora de ordem, com poses sujas diferentes, nunca deixa estado para o próximo take.
+    /// Returning the models out of order, with different dirty poses, never leaves state for the next take.
     #[test]
     fn drops_fora_de_ordem_com_poses_sujas_voltam_limpos() {
         let a = Anim::default();
@@ -773,7 +773,7 @@ mod tests {
         }
     }
 
-    /// Em pânico o modelo sujo é descartado e não volta ao pool.
+    /// On panic the dirty model is discarded and does not return to the pool.
     #[test]
     fn panico_descarta_o_modelo_em_uso() {
         let r = std::panic::catch_unwind(|| {
@@ -794,8 +794,8 @@ mod tests {
         geo
     }
 
-    /// Pular o ponto de giro na origem e os ângulos zero dá a mesma matriz do produto completo, em todas as
-    /// combinações de eixos zerados (inclusive o zero negativo).
+    /// Skipping the pivot at the origin and zero angles gives the same matrix as the full product, in all
+    /// combinations of zeroed axes (including negative zero).
     #[test]
     fn matriz_da_parte_pula_as_identidades() {
         fn completa(p: &Part, parent: &Mat4) -> Mat4 {
@@ -830,18 +830,18 @@ mod tests {
     fn head_front_face_uv() {
         let head = Biped::player(false).head;
         let faces = head.cubes[0].faces();
-        // Frente (-Z): u 8..16, v 8..16 no esquema da skin.
+        // Front (-Z): u 8..16, v 8..16 in the skin layout.
         let (_, uv, n) = faces[4];
         assert_eq!(n, -Vec3::Z);
         assert_eq!(uv, [[16.0, 8.0], [8.0, 8.0], [8.0, 16.0], [16.0, 16.0]]);
-        // Topo (-Y no modelo): u 8..16, v 0..8; base: u 16..24 com v invertido.
+        // Top (-Y in the model): u 8..16, v 0..8; bottom: u 16..24 with v inverted.
         assert_eq!(faces[2].1, [[16.0, 0.0], [8.0, 0.0], [8.0, 8.0], [16.0, 8.0]]);
         assert_eq!(faces[3].1, [[24.0, 8.0], [16.0, 8.0], [16.0, 0.0], [24.0, 0.0]]);
-        // Lados e nuca.
+        // Sides and back of the head.
         assert_eq!(faces[1].1[1], [0.0, 8.0]);
         assert_eq!(faces[0].1[1], [16.0, 8.0]);
         assert_eq!(faces[5].1[1], [24.0, 8.0]);
-        // Chapéu: mesma caixa inflada 0.5 a partir de u=32.
+        // Hat: same box inflated 0.5 from u=32.
         let hat = Biped::player(false).hat;
         assert_eq!(hat.cubes[0].faces()[4].1[1], [40.0, 8.0]);
         assert_eq!(hat.cubes[0].faces()[4].0[1], Vec3::new(-4.5, -8.5, -4.5));
@@ -858,7 +858,7 @@ mod tests {
 
     #[test]
     fn quad_counts() {
-        // Jogador: 7 partes do biped + 5 camadas, uma caixa cada.
+        // Player: 7 biped parts + 5 layers, one box each.
         let mut p = Biped::player(false);
         assert_eq!(p.quad_count(), 12 * 6);
         p.set_skin_parts(0);
@@ -896,20 +896,20 @@ mod tests {
             lo = lo.min(v.pos[1]);
             hi = hi.max(v.pos[1]);
         }
-        // Pés quase no chão (a camada de 0.25 px passa um pouco) e cabeça perto de 1.8 * 0.9375 + chapéu.
+        // Feet almost on the ground (the 0.25 px layer goes slightly past) and head near 1.8 * 0.9375 + hat.
         assert!(lo.abs() < 0.03, "pés em {lo}");
         assert!((hi - (1.5078125 + 0.5 + 0.5 / 16.0) * 0.9375).abs() < 0.01, "topo em {hi}");
     }
 
     #[test]
     fn facing_follows_yaw() {
-        // Yaw 0 olha para +Z: o nariz do aldeão (frente, -Z do modelo) fica em +Z no mundo.
+        // Yaw 0 looks toward +Z: the villager nose (front, -Z of the model) ends up at +Z in the world.
         let v = Villager::default();
         let m = living_matrix(Vec3::ZERO, 0.0, 0.0, 1.0);
         let g = sink_geo(|s| s.part(&v.head, &m));
         let max_z = g.vertices.iter().map(|v| v.pos[2]).fold(f32::MIN, f32::max);
         assert!((max_z - 6.0 / 16.0).abs() < 1e-4, "nariz em z={max_z}");
-        // Yaw 90 olha para -X.
+        // Yaw 90 looks toward -X.
         let m = living_matrix(Vec3::ZERO, 90.0, 0.0, 1.0);
         let g = sink_geo(|s| s.part(&v.head, &m));
         let min_x = g.vertices.iter().map(|v| v.pos[0]).fold(f32::MAX, f32::min);
@@ -922,10 +922,10 @@ mod tests {
         let a = Anim { limb_swing: 1.0, limb_amount: 1.0, ..Default::default() };
         p.pose(&a);
         assert!(p.right_leg.rot.x * p.left_leg.rot.x < 0.0);
-        // MathHelper.cos (tabela), como o jogo.
+        // MathHelper.cos (table), like the game.
         assert_eq!(p.right_leg.rot.x, crate::mth::cos(0.6662) * 1.4);
         assert_eq!(p.wear.as_ref().unwrap()[4].rot, p.right_leg.rot);
-        // Soco no meio: o corpo gira e o braço direito sobe.
+        // Punch mid-way: the body rotates and the right arm goes up.
         let mut q = Biped::player(false);
         q.pose(&Anim { swing: 0.5, ..Default::default() });
         assert!(q.right_arm.rot.x < -0.5);

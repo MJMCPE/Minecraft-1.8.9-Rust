@@ -1,4 +1,4 @@
-//! Lobo, jaguatirica e coelho: `ModelWolf`, `ModelOcelot`, `ModelRabbit` com os `Render*` e camadas.
+//! Wolf, ocelot and rabbit: `ModelWolf`, `ModelOcelot`, `ModelRabbit` with the `Render*` and layers.
 
 use glam::{Mat4, Vec3};
 
@@ -17,7 +17,7 @@ fn shake_angle(e: &Entity, t: f32, off: f32) -> f32 {
     sin(f * PI) * sin(f * PI * 11.0) * 0.15 * PI
 }
 
-/// `EntityWolf.getShakeAngle` (para os testes).
+/// `EntityWolf.getShakeAngle` (for the tests).
 #[cfg(test)]
 pub fn pose_shake(e: &Entity, t: f32, off: f32) -> f32 {
     shake_angle(e, t, off)
@@ -39,7 +39,7 @@ fn tail_rotation(e: &Entity) -> f32 {
     }
 }
 
-/// `ModelWolf.setLivingAnimations` + `setRotationAngles` (a rotação do rabo vem de `handleRotationFloat`).
+/// `ModelWolf.setLivingAnimations` + `setRotationAngles` (the tail rotation comes from `handleRotationFloat`).
 pub fn pose_wolf(rig: &mut Rig, e: &Entity, t: f32, a: &Anim) {
     let (head, body, mane, tail) = (rig.i("wolfHeadMain"), rig.i("wolfBody"), rig.i("wolfMane"), rig.i("wolfTail"));
     let l = [rig.i("wolfLeg1"), rig.i("wolfLeg2"), rig.i("wolfLeg3"), rig.i("wolfLeg4")];
@@ -105,7 +105,7 @@ pub fn wolf(e: &Entity, pos: Vec3, t: f32, anim: &Anim, body: f32, death: f32, c
     let (mut tint, light) = (cx.tint, cx.light);
     let st = &e.mob_state;
     if st.wolf_wet {
-        // RenderWolf.doRender: `color(f, f, f)` com `getBrightness(t) * getShadingWhileWet(t)`.
+        // RenderWolf.doRender: `color(f, f, f)` with `getBrightness(t) * getShadingWhileWet(t)`.
         let shading = 0.75 + (st.shake_prev + (st.shake - st.shake_prev) * t) / 2.0 * 0.25;
         let brightness = cx.brightness;
         tint = [brightness * shading; 3];
@@ -122,7 +122,7 @@ pub fn wolf(e: &Entity, pos: Vec3, t: f32, anim: &Anim, body: f32, death: f32, c
     true
 }
 
-/// `ModelWolf.render`: cabeça e rabo com `renderWithRotation`; filhote = cabeça deslocada e o resto pela metade.
+/// `ModelWolf.render`: head and tail with `renderWithRotation`; baby = displaced head and the rest at half size.
 fn emit_wolf(rig: &Rig, sink: &mut crate::models::Sink, m: &Mat4, child: bool) {
     let (head, tail) = (rig.i("wolfHeadMain"), rig.i("wolfTail"));
     let rest = ["wolfBody", "wolfLeg1", "wolfLeg2", "wolfLeg3", "wolfLeg4", "wolfMane"].map(|n| rig.i(n));
@@ -225,7 +225,7 @@ pub fn pose_ocelot(rig: &mut Rig, e: &Entity, a: &Anim) {
     }
 }
 
-/// `RenderOcelot`: 4 pelagens (metadado 18) e escala 0.8 se domesticada.
+/// `RenderOcelot`: 4 coats (metadata 18) and scale 0.8 if tamed.
 pub fn ocelot(e: &Entity, pos: Vec3, _t: f32, anim: &Anim, body: f32, death: f32, cx: &mut Ctx) -> bool {
     let tamed = e.meta_byte(16) & 4 != 0;
     let path = match e.meta_byte(18) {
@@ -254,7 +254,7 @@ pub fn ocelot(e: &Entity, pos: Vec3, _t: f32, anim: &Anim, body: f32, death: f32
     true
 }
 
-/// `ModelRabbit.setRotationAngles` (`partial` é `ageInTicks - ticksExisted`).
+/// `ModelRabbit.setRotationAngles` (`partial` is `ageInTicks - ticksExisted`).
 pub fn pose_rabbit(rig: &mut Rig, e: &Entity, partial: f32, a: &Anim) {
     let (nose, head, rear, lear) = (rig.i("rabbitNose"), rig.i("rabbitHead"), rig.i("rabbitRightEar"), rig.i("rabbitLeftEar"));
     let x = a.head_pitch * 0.017453292;
@@ -278,7 +278,7 @@ pub fn pose_rabbit(rig: &mut Rig, e: &Entity, partial: f32, a: &Anim) {
     rig.rot[ra].x = rig.rot[la].x;
 }
 
-/// `RenderRabbit`: 7 pelagens pelo metadado 18 (99 = coelho assassino) e a textura "Toast" pelo nome.
+/// `RenderRabbit`: 7 coats from metadata 18 (99 = killer bunny) and the "Toast" texture by name.
 pub fn rabbit(e: &Entity, pos: Vec3, t: f32, anim: &Anim, body: f32, death: f32, cx: &mut Ctx) -> bool {
     let path = if strip_formatting(e.meta_str(2)) == "Toast" {
         "entity/rabbit/toast"
@@ -312,7 +312,7 @@ pub fn rabbit(e: &Entity, pos: Vec3, t: f32, anim: &Anim, body: f32, death: f32,
     true
 }
 
-/// `EnumChatFormatting.getTextWithoutFormattingCodes`: tira os `§x`.
+/// `EnumChatFormatting.getTextWithoutFormattingCodes`: strips the `§x`.
 pub fn strip_formatting(s: &str) -> String {
     let mut out = String::new();
     let mut it = s.chars();
