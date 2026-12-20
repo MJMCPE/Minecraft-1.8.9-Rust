@@ -1,8 +1,8 @@
-//! Troca um arquivo temporário pelo destino.
+//! Swaps a temporary file into the destination.
 //!
-//! No Unix, `rename` substitui o destino no mesmo volume. No Windows, `std::fs::rename`
-//! falha se o destino já existe; `MoveFileExW` com `MOVEFILE_REPLACE_EXISTING` faz a troca
-//! (os dois caminhos ficam no mesmo diretório, então é o mesmo volume).
+//! On Unix, `rename` replaces the destination on the same volume. On Windows, `std::fs::rename`
+//! fails if the destination already exists; `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING` does the swap
+//! (both paths are in the same directory, so it is the same volume).
 
 use std::path::Path;
 

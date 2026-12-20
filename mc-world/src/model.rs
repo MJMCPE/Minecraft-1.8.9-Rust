@@ -1,14 +1,14 @@
-//! Modelos de bloco da 1.8: `models/block/*.json` com herança e `blockstates/*.json`
-//! com variantes, assados em quadriláteros prontos (como o `ModelBakery`/`FaceBakery`).
+//! 1.8 block models: `models/block/*.json` with inheritance and `blockstates/*.json`
+//! with variants, baked into ready quadrilaterals (like `ModelBakery`/`FaceBakery`).
 //!
-//! Posições ficam em blocos (0..1, relativas ao canto do bloco) e as UVs em pixels
-//! da textura (0..16); quem desenha converte para o atlas.
+//! Positions are in blocks (0..1, relative to the block corner) and UVs in texture
+//! pixels (0..16); whoever draws converts to the atlas.
 
 use std::collections::HashMap;
 
 use serde_json::Value;
 
-/// Lê um arquivo do jar pelo caminho completo (`assets/minecraft/...`).
+/// Reads a file from the jar by its full path (`assets/minecraft/...`).
 pub type Loader<'a> = dyn FnMut(&str) -> Option<Vec<u8>> + 'a;
 
 const DOWN: usize = 0;
@@ -21,11 +21,11 @@ const EAST: usize = 5;
 const FACE_NAMES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const DIRS: [[f32; 3]; 6] = [[0., -1., 0.], [0., 1., 0.], [0., 0., -1.], [0., 0., 1.], [-1., 0., 0.], [1., 0., 0.]];
 
-/// Brilho fixo de cada face (`FaceBakery.getFaceBrightness`).
+/// Fixed brightness of each face (`FaceBakery.getFaceBrightness`).
 pub const FACE_SHADE: [f32; 6] = [0.5, 1.0, 0.8, 0.8, 0.6, 0.6];
 
-/// Ordem dos cantos de cada face (`EnumFaceDirection`): índices em
-/// `[minY, maxY, minZ, maxZ, minX, maxX]` (o mesmo índice das faces).
+/// Order of each face's corners (`EnumFaceDirection`): indices into
+/// `[minY, maxY, minZ, maxZ, minX, maxX]` (the same index as the faces).
 pub const VERTEX_INFO: [[[usize; 3]; 4]; 6] = [
     [[WEST, DOWN, SOUTH], [WEST, DOWN, NORTH], [EAST, DOWN, NORTH], [EAST, DOWN, SOUTH]],
     [[WEST, UP, NORTH], [WEST, UP, SOUTH], [EAST, UP, SOUTH], [EAST, UP, NORTH]],
@@ -44,13 +44,13 @@ pub struct BakedQuad {
     pub pos: [[f32; 3]; 4],
     pub uv: [[f32; 2]; 4],
     pub tex: u16,
-    /// `tintindex` (-1 = sem tinta).
+    /// `tintindex` (-1 = no tint).
     pub tint: i32,
-    /// Face calculada pela normal (usada na luz).
+    /// Face computed from the normal (used for light).
     pub face: u8,
-    /// Face que esconde o quad quando o vizinho tapa (`cullface` já girada).
+    /// Face that hides the quad when the neighbor covers it (`cullface` already rotated).
     pub cull: Option<u8>,
-    /// Brilho da face (1.0 com `shade: false`).
+    /// Face brightness (1.0 with `shade: false`).
     pub shade: f32,
 }
 
@@ -58,11 +58,11 @@ pub struct BakedQuad {
 pub struct BakedModel {
     pub quads: Vec<BakedQuad>,
     pub ao: bool,
-    /// Textura "particle" do modelo (`IBakedModel.getParticleTexture`), índice no atlas.
+    /// The model's "particle" texture (`IBakedModel.getParticleTexture`), index in the atlas.
     pub particle: u16,
 }
 
-/// Variante da blockstate: uma ou mais opções com peso.
+/// Blockstate variant: one or more weighted options.
 #[derive(Clone, Debug, Default)]
 pub struct Weighted {
     pub models: Vec<(u32, BakedModel)>,
@@ -76,7 +76,7 @@ pub fn position_random(x: i32, y: i32, z: i32) -> i64 {
 }
 
 impl Weighted {
-    /// Escolha por posição como `WeightedBakedModel.getAlternativeModel`.
+    /// Choice by position like `WeightedBakedModel.getAlternativeModel`.
     pub fn pick(&self, x: i32, y: i32, z: i32) -> &BakedModel {
         if self.models.len() == 1 || self.total == 0 {
             return &self.models[0].1;
@@ -125,9 +125,9 @@ struct RawModel {
     ao: bool,
     textures: HashMap<String, String>,
     elements: Vec<Element>,
-    /// `display.gui` (rotation, translation, scale), se o modelo define.
+    /// `display.gui` (rotation, translation, scale), if the model defines it.
     gui: Option<[[f32; 3]; 3]>,
-    /// Demais visões de `display` (`firstperson`, `thirdperson`, ...), no mesmo formato.
+    /// Other `display` views (`firstperson`, `thirdperson`, ...), in the same format.
     display: HashMap<String, [[f32; 3]; 3]>,
 }
 
@@ -157,7 +157,7 @@ fn parse_model(v: &Value) -> RawModel {
             })
         });
         let shade = e.get("shade").and_then(Value::as_bool).unwrap_or(true);
-        // As faces seguem a ordem do EnumFacing (EnumMap no jogo).
+        // The faces follow EnumFacing order (EnumMap in the game).
         let mut faces = Vec::new();
         if let Some(fs) = e.get("faces").and_then(Value::as_object) {
             for (i, name) in FACE_NAMES.iter().enumerate() {
@@ -179,7 +179,7 @@ fn parse_model(v: &Value) -> RawModel {
         }
         elements.push(Element { from, to, rot, shade, faces });
     }
-    // ItemTransformVec3f: ausentes -> rotação 0, translação 0, escala 1; a translação é dividida por 16 e limitada a +-1,5; escala limitada a +-4.
+    // ItemTransformVec3f: absent -> rotation 0, translation 0, scale 1; translation is divided by 16 and clamped to +-1.5; scale clamped to +-4.
     let transform = |g: &Value| {
         let rot = g.get("rotation").and_then(vec3).unwrap_or([0.0; 3]);
         let tr = g.get("translation").and_then(vec3).unwrap_or([0.0; 3]).map(|c| (c / 16.0).clamp(-1.5, 1.5));
@@ -195,22 +195,22 @@ fn parse_model(v: &Value) -> RawModel {
     RawModel { parent, ao, textures, elements, gui, display }
 }
 
-/// Modelo com a herança já resolvida.
+/// Model with inheritance already resolved.
 #[derive(Clone, Debug)]
 pub struct ResolvedModel {
     textures: HashMap<String, String>,
     elements: Vec<Element>,
     pub ao: bool,
-    /// `display.gui` herdado do pai quando o filho não define (`ModelBlock.getTransform`).
+    /// `display.gui` inherited from the parent when the child does not define it (`ModelBlock.getTransform`).
     pub gui: Option<[[f32; 3]; 3]>,
-    /// `display.<visão>` herdado do pai quando o filho não define (rotation, translation/16, scale).
+    /// `display.<view>` inherited from the parent when the child does not define it (rotation, translation/16, scale).
     pub display: HashMap<String, [[f32; 3]; 3]>,
-    /// Último pai `builtin/...` da cadeia (`builtin/generated`, `builtin/entity`, ...).
+    /// Last `builtin/...` parent in the chain (`builtin/generated`, `builtin/entity`, ...).
     pub builtin: Option<String>,
 }
 
 impl ResolvedModel {
-    /// `#ref` -> nome final da textura ("blocks/stone"), ou "missingno".
+    /// `#ref` -> final texture name ("blocks/stone"), or "missingno".
     pub fn texture(&self, name: &str) -> String {
         let mut cur = if name.starts_with('#') { name.to_string() } else { format!("#{name}") };
         for _ in 0..32 {
@@ -230,7 +230,7 @@ impl ResolvedModel {
     }
 }
 
-/// Biblioteca de modelos lidos do jar, com cache.
+/// Library of models read from the jar, with a cache.
 #[derive(Default)]
 pub struct ModelLib {
     raw: HashMap<String, Option<RawModel>>,
@@ -247,8 +247,8 @@ impl ModelLib {
         self.raw.get(name)?.as_ref()
     }
 
-    /// Resolve `block/xxx`: texturas do filho sobrepõem as do pai; elementos e
-    /// oclusão vêm do modelo mais alto da cadeia (como `ModelBlock`).
+    /// Resolves `block/xxx`: the child's textures override the parent's; elements and
+    /// occlusion come from the highest model in the chain (like `ModelBlock`).
     pub fn resolve(&mut self, name: &str, load: &mut Loader) -> Option<ResolvedModel> {
         let mut chain = Vec::new();
         let mut cur = name.to_string();
@@ -279,7 +279,7 @@ impl ModelLib {
     }
 }
 
-/// Rotação da variante em quartos de volta (`ModelRotation`).
+/// Variant rotation in quarter turns (`ModelRotation`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rot {
     pub qx: u8,
@@ -297,7 +297,7 @@ fn rot_x_face(f: usize) -> usize {
     }
 }
 
-/// `EnumFacing.rotateAround(Y)` (horário visto de cima).
+/// `EnumFacing.rotateAround(Y)` (clockwise seen from above).
 fn rot_y_face(f: usize) -> usize {
     match f {
         NORTH => EAST,
@@ -330,7 +330,7 @@ impl Rot {
         f
     }
 
-    /// Novo índice do vértice (`ModelRotation.rotateVertex`).
+    /// New vertex index (`ModelRotation.rotateVertex`).
     pub fn vertex(&self, f: usize, i: usize) -> usize {
         let mut i = i;
         if f == WEST || f == EAST {
@@ -346,7 +346,7 @@ impl Rot {
         i
     }
 
-    /// Gira o ponto em volta do centro: -x em X e depois -y em Y.
+    /// Rotates the point around the center: -x around X and then -y around Y.
     pub fn apply(&self, p: [f32; 3]) -> [f32; 3] {
         let [mut x, mut y, mut z] = [p[0] - 0.5, p[1] - 0.5, p[2] - 0.5];
         for _ in 0..self.qx {
@@ -365,7 +365,7 @@ impl Rot {
     }
 }
 
-/// `BlockFaceUV`: UV do vértice `i` girada por `rotation`.
+/// `BlockFaceUV`: vertex `i`'s UV rotated by `rotation`.
 struct FaceUv {
     uvs: [f32; 4],
     rotation: i32,
@@ -396,7 +396,7 @@ impl FaceUv {
     }
 }
 
-/// UV padrão quando o JSON não traz `uv` (`BlockPart.getFaceUvs`).
+/// Default UV when the JSON has no `uv` (`BlockPart.getFaceUvs`).
 fn default_uv(face: usize, from: [f32; 3], to: [f32; 3]) -> [f32; 4] {
     match face {
         DOWN | UP => [from[0], from[2], to[0], to[2]],
@@ -456,7 +456,7 @@ fn eps_eq(a: f32, b: f32) -> bool {
     (a - b).abs() < 1.0e-5
 }
 
-/// Limites de um quad indexados como as faces: [minY, maxY, minZ, maxZ, minX, maxX].
+/// Bounds of a quad indexed like the faces: [minY, maxY, minZ, maxZ, minX, maxX].
 pub fn quad_bounds(pos: &[[f32; 3]; 4]) -> [f32; 6] {
     let mut b: [f32; 6] = [32.0, -32.0, 32.0, -32.0, 32.0, -32.0];
     for p in pos {
@@ -470,7 +470,7 @@ pub fn quad_bounds(pos: &[[f32; 3]; 4]) -> [f32; 6] {
     b
 }
 
-/// Um quad de um elemento (port do `FaceBakery.makeBakedQuad`).
+/// A quad of an element (port of `FaceBakery.makeBakedQuad`).
 #[allow(clippy::too_many_arguments)]
 fn bake_quad(el: &Element, face: usize, f: &Face, tex: u16, rot: Rot, uvlock: bool) -> BakedQuad {
     let from = el.from;
@@ -516,7 +516,7 @@ fn bake_quad(el: &Element, face: usize, f: &Face, tex: u16, rot: Rot, uvlock: bo
         }
     }
     if el.rot.is_none() {
-        // `applyFacing`: reordena os cantos na ordem padrão da face e leva a UV junto.
+        // `applyFacing`: reorders the corners into the face's default order and carries the UV along.
         let b = quad_bounds(&pos);
         let (old_pos, old_uv) = (pos, uv);
         for i in 0..4 {
@@ -543,7 +543,7 @@ fn bake_quad(el: &Element, face: usize, f: &Face, tex: u16, rot: Rot, uvlock: bo
     }
 }
 
-/// Assa um modelo resolvido com a rotação da variante.
+/// Bakes a resolved model with the variant's rotation.
 pub fn bake(m: &ResolvedModel, rot: Rot, uvlock: bool, tex: &mut dyn FnMut(&str) -> u16) -> BakedModel {
     let mut quads = Vec::new();
     for el in &m.elements {
@@ -556,7 +556,7 @@ pub fn bake(m: &ResolvedModel, rot: Rot, uvlock: bool, tex: &mut dyn FnMut(&str)
     BakedModel { quads, ao: m.ao, particle }
 }
 
-/// Lê `blockstates/<name>.json` e assa todas as variantes.
+/// Reads `blockstates/<name>.json` and bakes all the variants.
 pub fn load_blockstate(
     name: &str,
     lib: &mut ModelLib,
@@ -587,7 +587,7 @@ pub fn load_blockstate(
         if w.models.is_empty() {
             continue;
         }
-        // Peso maior primeiro e, no empate, menos quads (ordem do WeightedBakedModel).
+        // Greater weight first and, on a tie, fewer quads (WeightedBakedModel order).
         w.models.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.quads.len().cmp(&b.1.quads.len())));
         w.total = w.models.iter().map(|m| m.0).sum();
         out.insert(key.clone(), w);
@@ -599,7 +599,7 @@ pub fn load_blockstate(
 pub(crate) mod tests {
     use super::*;
 
-    /// Carregador a partir de arquivos em memória.
+    /// Loader from in-memory files.
     pub fn mem_loader(files: &[(&str, &str)]) -> impl FnMut(&str) -> Option<Vec<u8>> {
         let map: HashMap<String, Vec<u8>> = files.iter().map(|(k, v)| (k.to_string(), v.as_bytes().to_vec())).collect();
         move |p: &str| map.get(p).cloned()
@@ -640,7 +640,7 @@ pub(crate) mod tests {
         });
         assert_eq!(b.quads.len(), 6);
         assert!(names.iter().all(|n| n == "blocks/stone"));
-        // A face de cima fica no topo, com a ordem de cantos do jogo.
+        // The top face sits at the top, with the game's corner order.
         let up = &b.quads[1];
         assert_eq!(up.face as usize, UP);
         assert_eq!(up.cull, Some(UP as u8));
@@ -662,7 +662,7 @@ pub(crate) mod tests {
 
     #[test]
     fn element_rotation_and_rescale() {
-        // Cruz de planta: 45 graus em Y com rescale estica até os cantos do bloco.
+        // Plant cross: 45 degrees around Y with rescale stretches to the block's corners.
         let r = PartRot { origin: [0.5, 0.5, 0.5], axis: 1, angle: 45.0, rescale: true };
         let p = rotate_part([0.8, 0.0, 0.5], &r);
         let d = ((p[0] - 0.5).powi(2) + (p[2] - 0.5).powi(2)).sqrt();
@@ -676,12 +676,12 @@ pub(crate) mod tests {
     #[test]
     fn uv_rotation_and_uvlock() {
         let fuv = FaceUv { uvs: [0.0, 0.0, 16.0, 8.0], rotation: 90 };
-        // Rotação 90: o vértice 0 pega o canto que antes era do vértice 1.
+        // Rotation 90: vertex 0 takes the corner that used to be vertex 1's.
         assert_eq!((fuv.u(0), fuv.v(0)), (0.0, 8.0));
         assert_eq!((fuv.u(3), fuv.v(3)), (0.0, 0.0));
         assert_eq!(fuv.lock_index(0), 3);
 
-        // Laje de baixo girada 90° com uvlock: a UV de cima continua presa ao mundo.
+        // Bottom slab rotated 90° with uvlock: the top UV stays fixed to the world.
         let el = Element {
             from: [0.0, 0.0, 0.0],
             to: [16.0, 8.0, 8.0],
@@ -696,7 +696,7 @@ pub(crate) mod tests {
         }
         let q = bake_quad(&el, UP, &f, 0, Rot::new(0, 90), false);
         assert_eq!(q.face as usize, UP);
-        // Sem uvlock a textura gira junto: o canto (1,·,0.5)->... não segue x*16.
+        // Without uvlock the texture rotates along: the corner (1,·,0.5)->... does not follow x*16.
         assert!(q.pos.iter().zip(q.uv.iter()).any(|(p, uv)| (uv[0] - p[0] * 16.0).abs() > 1e-3));
     }
 

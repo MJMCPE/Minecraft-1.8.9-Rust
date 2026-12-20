@@ -1,37 +1,37 @@
-//! Triângulos do terreno agrupados pela direção para onde olham, como o `ModelQuadFacing` do Sodium.
+//! Terrain triangles grouped by the direction they face, like Sodium's `ModelQuadFacing`.
 //!
-//! O terreno é desenhado com `cull_mode: Back`: uma face cuja frente aponta para longe do olho nunca aparece. Quando
-//! o olho está atrás do plano de TODAS as faces de um grupo (por exemplo, abaixo da face de cima mais baixa da
-//! seção), o grupo inteiro fica de costas e nem precisa ir para a placa. A imagem é a mesma; a placa deixa de
-//! processar os vértices e os triângulos descartados (perto de metade das faces alinhadas de uma seção vista de
-//! fora). Ajuda principalmente placas fracas, onde o terreno é o limite.
+//! The terrain is drawn with `cull_mode: Back`: a face whose front points away from the eye never shows. When
+//! the eye is behind the plane of ALL the faces of a group (for example, below the lowest top face of the
+//! section), the whole group faces away and does not even need to go to the card. The image is the same; the card stops
+//! processing the discarded vertices and triangles (close to half of a section's axis-aligned faces seen from
+//! outside). Helps mainly weak cards, where the terrain is the limit.
 //!
-//! A ordem dentro de cada grupo é a original (partição estável), então faces coplanares que se sobrepõem (a
-//! camada da grama por cima da lateral) continuam saindo na mesma ordem.
+//! The order inside each group is the original (stable partition), so overlapping coplanar faces (the grass
+//! layer over the side) keep coming out in the same order.
 
 use crate::mesh::Geometry;
 
-/// Grupos: as seis direções na ordem do `EnumFacing` (baixo, cima, norte, sul, oeste, leste) e, por último, os
-/// triângulos fora dos eixos (plantas em X, fluidos inclinados), sempre desenhados.
+/// Groups: the six directions in `EnumFacing` order (down, up, north, south, west, east) and, last, the
+/// off-axis triangles (X plants, sloped fluids), always drawn.
 pub const GRUPOS: usize = 7;
 pub const SEM_EIXO: usize = 6;
 
-/// Folga do teste do plano, em blocos. Conservadora: só esconde o grupo com o olho claramente atrás dele, o que
-/// cobre o arredondamento de `f32` em coordenadas grandes.
+/// Plane test slack, in blocks. Conservative: only hides the group with the eye clearly behind it, which
+/// covers `f32` rounding at large coordinates.
 const FOLGA: f32 = 0.125;
 
-/// Faixas de índices de uma geometria agrupada e o plano de corte de cada direção.
+/// Index ranges of a grouped geometry and the cut plane of each direction.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Faces {
-    /// Quantidade de índices de cada grupo; os grupos vêm em sequência, na ordem de `GRUPOS`.
+    /// Number of indices of each group; the groups come in sequence, in `GRUPOS` order.
     pub conta: [u32; GRUPOS],
-    /// Por direção: o plano mais atrás do grupo (o menor para as positivas, o maior para as negativas). O olho
-    /// do lado de trás dele vê o grupo inteiro de costas.
+    /// Per direction: the group's rearmost plane (the smallest for the positive ones, the largest for the negative). An eye
+    /// behind it sees the whole group facing away.
     pub plano: [f32; 6],
 }
 
 impl Faces {
-    /// Se algum triângulo do grupo `g` pode estar de frente para o olho.
+    /// Whether some triangle of group `g` can face the eye.
     #[inline]
     pub fn visivel(&self, g: usize, olho: [f32; 3]) -> bool {
         if g == SEM_EIXO {
@@ -45,8 +45,8 @@ impl Faces {
         }
     }
 
-    /// Faixas (início, contagem) dos índices a desenhar, relativas ao começo da geometria, com os grupos
-    /// visíveis vizinhos juntos numa faixa só. No máximo 4 faixas (7 grupos alternando).
+    /// Ranges (start, count) of the indices to draw, relative to the start of the geometry, with neighboring visible
+    /// groups joined in a single range. At most 4 ranges (7 alternating groups).
     pub fn faixas(&self, olho: [f32; 3], mut f: impl FnMut(u32, u32)) {
         let (mut inicio, mut aberta) = (0u32, None::<u32>);
         for g in 0..GRUPOS {
@@ -66,8 +66,8 @@ impl Faces {
     }
 }
 
-/// Grupo de um triângulo pela normal geométrica (frente anti-horária, a do pipeline): uma das seis direções se ela
-/// estiver alinhada a um eixo, senão `SEM_EIXO`. Devolve também a coordenada do plano no eixo.
+/// Group of a triangle by its geometric normal (counter-clockwise front, the pipeline's): one of the six directions if it
+/// is aligned to an axis, otherwise `SEM_EIXO`. Also returns the plane's coordinate on the axis.
 fn grupo(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> (usize, f32) {
     let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
@@ -76,7 +76,7 @@ fn grupo(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> (usize, f32) {
     if m <= 0.0 {
         return (SEM_EIXO, 0.0);
     }
-    // Alinhado: as outras duas componentes desprezíveis perto da maior.
+    // Aligned: the other two components negligible next to the largest.
     let tol = m * 1e-4;
     for (eixo, base) in [(1usize, 0usize), (2, 2), (0, 4)] {
         let outros = [(eixo + 1) % 3, (eixo + 2) % 3];
@@ -88,9 +88,9 @@ fn grupo(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> (usize, f32) {
     (SEM_EIXO, 0.0)
 }
 
-/// Reordena os triângulos de `geo` por grupo (estável) e devolve as faixas. Os vértices não mudam.
+/// Reorders the triangles of `geo` by group (stable) and returns the ranges. The vertices do not change.
 pub fn agrupar(geo: &mut Geometry) -> Faces {
-    // Negativas (pares) guardam o maior plano; positivas, o menor.
+    // Negative (even) ones keep the largest plane; positive, the smallest.
     let mut plano = [f32::NEG_INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::INFINITY];
     let mut conta = [0u32; GRUPOS];
     let tris = geo.indices.len() / 3;
@@ -99,7 +99,7 @@ pub fn agrupar(geo: &mut Geometry) -> Faces {
         let p = |i: u32| geo.vertices[i as usize].pos;
         let (g, coord) = grupo(p(t[0]), p(t[1]), p(t[2]));
         if g != SEM_EIXO {
-            // Positivas (ímpares): o menor plano; negativas: o maior.
+            // Positive (odd): the smallest plane; negative: the largest.
             plano[g] = if g % 2 == 1 { plano[g].min(coord) } else { plano[g].max(coord) };
         }
         conta[g] += 3;
@@ -128,16 +128,16 @@ mod tests {
         Vertex { pos, uv: [0.0; 2], color: [255; 4], light: [255; 4] }
     }
 
-    /// Cubo unitário em `o` com as faces anti-horárias vistas de fora (a convenção do terreno).
+    /// Unit cube at `o` with counter-clockwise faces seen from outside (the terrain convention).
     fn cubo(geo: &mut Geometry, o: [f32; 3]) {
         let [x, y, z] = o;
         let faces = [
-            [[x, y, z], [x + 1.0, y, z], [x + 1.0, y, z + 1.0], [x, y, z + 1.0]],                         // baixo
-            [[x, y + 1.0, z], [x, y + 1.0, z + 1.0], [x + 1.0, y + 1.0, z + 1.0], [x + 1.0, y + 1.0, z]], // cima
-            [[x, y, z], [x, y + 1.0, z], [x + 1.0, y + 1.0, z], [x + 1.0, y, z]],                         // norte
-            [[x, y, z + 1.0], [x + 1.0, y, z + 1.0], [x + 1.0, y + 1.0, z + 1.0], [x, y + 1.0, z + 1.0]], // sul
-            [[x, y, z], [x, y, z + 1.0], [x, y + 1.0, z + 1.0], [x, y + 1.0, z]],                         // oeste
-            [[x + 1.0, y, z], [x + 1.0, y + 1.0, z], [x + 1.0, y + 1.0, z + 1.0], [x + 1.0, y, z + 1.0]], // leste
+            [[x, y, z], [x + 1.0, y, z], [x + 1.0, y, z + 1.0], [x, y, z + 1.0]],                         // down
+            [[x, y + 1.0, z], [x, y + 1.0, z + 1.0], [x + 1.0, y + 1.0, z + 1.0], [x + 1.0, y + 1.0, z]], // up
+            [[x, y, z], [x, y + 1.0, z], [x + 1.0, y + 1.0, z], [x + 1.0, y, z]],                         // north
+            [[x, y, z + 1.0], [x + 1.0, y, z + 1.0], [x + 1.0, y + 1.0, z + 1.0], [x, y + 1.0, z + 1.0]], // south
+            [[x, y, z], [x, y, z + 1.0], [x, y + 1.0, z + 1.0], [x, y + 1.0, z]],                         // west
+            [[x + 1.0, y, z], [x + 1.0, y + 1.0, z], [x + 1.0, y + 1.0, z + 1.0], [x + 1.0, y, z + 1.0]], // east
         ];
         for f in faces {
             geo.quad_fixed(f.map(v));
@@ -155,7 +155,7 @@ mod tests {
         let f = agrupar(&mut geo);
         assert_eq!(f.conta, [6, 6, 6, 6, 6, 6, 0]);
         assert_eq!(f.plano, [64.0, 65.0, -5.0, -4.0, 10.0, 11.0]);
-        // As normais dos grupos batem com as direções do mesher (DIRS).
+        // The group normals match the mesher's directions (DIRS).
         for g in 0..6 {
             let t = &geo.indices[g * 6..g * 6 + 3];
             let (gg, _) = grupo(geo.vertices[t[0] as usize].pos, geo.vertices[t[1] as usize].pos, geo.vertices[t[2] as usize].pos);
@@ -168,11 +168,11 @@ mod tests {
         let mut geo = Geometry::default();
         cubo(&mut geo, [0.0, 0.0, 0.0]);
         let f = agrupar(&mut geo);
-        // Acima, ao sul e a leste: cima, sul e leste.
+        // Above, to the south and to the east: up, south and east.
         let olho = [5.0, 5.0, 5.0];
         let vis: Vec<usize> = (0..6).filter(|&g| f.visivel(g, olho)).collect();
         assert_eq!(vis, vec![1, 3, 5]);
-        // Encostado na face de cima (dentro da folga): ela ainda conta como visível.
+        // Touching the top face (within the slack): it still counts as visible.
         assert!(f.visivel(1, [0.5, 0.9, 0.5]));
         assert!(!f.visivel(1, [0.5, 0.8, 0.5]));
     }
@@ -185,7 +185,7 @@ mod tests {
         let mut fx = Vec::new();
         f.faixas([5.0, 5.0, 5.0], |a, n| fx.push((a, n)));
         assert_eq!(fx, vec![(6, 6), (18, 6), (30, 6)]);
-        // Olho entre dois cubos afastados: todas as direções têm faces de frente, uma faixa só com tudo.
+        // Eye between two distant cubes: every direction has front-facing faces, a single range with everything.
         let mut geo = Geometry::default();
         cubo(&mut geo, [0.0, 0.0, 0.0]);
         cubo(&mut geo, [10.0, 10.0, 10.0]);
@@ -198,7 +198,7 @@ mod tests {
     #[test]
     fn ordem_dentro_do_grupo_e_preservada_e_fora_do_eixo_sempre_vai() {
         let mut geo = Geometry::default();
-        // Duas faces de cima coplanares (a segunda por cima, como a camada da grama) e um quad em X de planta.
+        // Two coplanar top faces (the second on top, like the grass layer) and an X-plant quad.
         let cima = |geo: &mut Geometry, u: f32| {
             geo.quad_fixed([[0.0, 1.0, 0.0], [0.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, 1.0, 0.0]].map(|p| Vertex { uv: [u; 2], ..v(p) }))
         };
@@ -209,23 +209,23 @@ mod tests {
         let f = agrupar(&mut geo);
         assert_eq!(f.conta[1], 12);
         assert_eq!(f.conta[SEM_EIXO], 6);
-        // Cima: a camada de baixo antes da de cima, como na malha original.
+        // Up: the bottom layer before the top one, as in the original mesh.
         assert_eq!(&geo.indices[..12], &antes[6..18]);
         assert_eq!(&geo.indices[12..], &antes[..6]);
-        // Olho embaixo: o grupo de cima some, o quad em X continua.
+        // Eye below: the top group vanishes, the X quad stays.
         let mut fx = Vec::new();
         f.faixas([0.5, -3.0, 0.5], |a, n| fx.push((a, n)));
         assert_eq!(fx, vec![(12, 6)]);
     }
 
-    /// A convenção da malha de verdade: uma pedra sozinha tem cada face no grupo da sua direção, com o plano dela.
-    /// A garantia que importa: nenhum triângulo de frente para o olho fica fora das faixas. Vale para a malha
-    /// de verdade (blocos variados, com o sentido dos cantos que o mesher usa) e olhos em volta e dentro dela.
+    /// The real mesh convention: a lone stone has each face in its direction's group, with its plane.
+    /// The guarantee that matters: no triangle facing the eye is left out of the ranges. Holds for the real mesh
+    /// (varied blocks, with the corner order the mesher uses) and eyes around and inside it.
     #[test]
     fn faixas_nunca_pulam_triangulo_de_frente_na_malha_real() {
         let t = crate::blocks::BlockTable::new();
         let mut p = crate::mesh::Padded::new(0xF0);
-        // Pedra, folhas, laje, escada, tocha, grama alta, cerca e vidro.
+        // Stone, leaves, slab, stairs, torch, tall grass, fence and glass.
         for (i, st) in [1u16 << 4, 18 << 4, 44 << 4, 53 << 4, 50 << 4 | 5, 31 << 4 | 1, 85 << 4, 20 << 4].into_iter().enumerate() {
             let i = i as i32;
             p.blocks[crate::mesh::Padded::idx(2 + 2 * (i % 4), 4 + 3 * (i / 4), 7)] = st;
@@ -271,7 +271,7 @@ mod tests {
         let mut n = 0;
         f.faixas([0.0; 3], |_, _| n += 1);
         assert_eq!(n, 0);
-        // Triângulo de área zero vai para o grupo sempre desenhado.
+        // A zero-area triangle goes to the always-drawn group.
         geo.quad_fixed([[1.0, 1.0, 1.0]; 4].map(v));
         let f = agrupar(&mut geo);
         assert_eq!(f.conta[SEM_EIXO], 6);

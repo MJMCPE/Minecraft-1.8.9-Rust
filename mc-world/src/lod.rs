@@ -1,11 +1,11 @@
-//! Nível de detalhe (opções "LOD" e "Distância LOD" das Opções de vídeo; não existe no jogo original).
+//! Level of detail ("LOD" and "LOD distance" video options; not in the original game).
 //!
-//! `mesh_section_lod`: a seção vira uma grade de células de `step` blocos (2 ou 4). A célula é sólida quando
-//! pelo menos metade dos blocos dela é sólida e vira um cubo grande com a textura do bloco mais alto dela;
-//! plantas, tochas e afins somem, a água fica só com a superfície. Luz plana do bloco à frente de cada face.
+//! `mesh_section_lod`: the section becomes a grid of cells of `step` blocks (2 or 4). A cell is solid when
+//! at least half of its blocks are solid and becomes a large cube with the texture of its highest block;
+//! plants, torches and the like vanish, water keeps only its surface. Flat block light in front of each face.
 //!
-//! `FarColumn` e `mesh_far_tile`: resumo de uma coluna (para cada x, z os trechos sólidos, a água e a copa) e o
-//! terreno de longe feito desses resumos, em células de `step` blocos.
+//! `FarColumn` and `mesh_far_tile`: summary of a column (for each x, z the solid spans, the water and the canopy) and the
+//! far terrain built from those summaries, in cells of `step` blocks.
 
 use crate::biome;
 use crate::blocks::{BlockTable, Model};
@@ -30,7 +30,7 @@ fn kind(t: &BlockTable, st: u16) -> Kind {
     }
 }
 
-/// Textura da face `f` do bloco e se ela leva a cor do bioma (o maior quad virado para `f` do modelo).
+/// Texture of face `f` of the block and whether it takes the biome color (the model's largest quad facing `f`).
 fn face_look(t: &BlockTable, st: u16, f: usize) -> (u16, bool) {
     if let Some(models) = &t.models {
         if let Some(w) = models.has(st).then(|| models.get(st, 0)).flatten() {
@@ -45,8 +45,8 @@ fn face_look(t: &BlockTable, st: u16, f: usize) -> (u16, bool) {
     (info.tex[f], tint_for(info, f) != 0xFFFFFF)
 }
 
-/// Tipo da célula (`lo` e `size` em coordenadas locais do `Padded`) e o bloco mais alto do tipo dela.
-/// `strict` (vizinha fora da seção, vista só em parte): sólida só se todos os blocos vistos forem sólidos.
+/// Cell type (`lo` and `size` in local `Padded` coordinates) and the highest block of its type.
+/// `strict` (neighbor outside the section, only partly seen): solid only if all the blocks seen are solid.
 fn classify(p: &Padded, t: &BlockTable, lo: [i32; 3], size: [i32; 3], strict: bool) -> (Kind, u16) {
     let (mut solid, mut liquid, mut n) = (0u32, 0u32, 0u32);
     let mut top: [Option<u16>; 2] = [None, None];
@@ -81,7 +81,7 @@ fn classify(p: &Padded, t: &BlockTable, lo: [i32; 3], size: [i32; 3], strict: bo
     }
 }
 
-/// Quadrilátero de uma face de caixa com a textura inteira esticada (coordenadas do mundo).
+/// Quadrilateral of a box face with the whole texture stretched (world coordinates).
 fn big_face(geo: &mut Geometry, f: usize, lo: [f32; 3], hi: [f32; 3], tex: u16, rgba: [u8; 4], light: [u8; 4]) {
     let [x0, y0, z0] = lo;
     let [x1, y1, z1] = hi;
@@ -99,7 +99,7 @@ fn big_face(geo: &mut Geometry, f: usize, lo: [f32; 3], hi: [f32; 3], tex: u16, 
             [[x, y0, z0], [x, y0, z1], [x, y1, z1], [x, y1, z0]]
         }
     };
-    // Sentido anti-horário visto de fora (o terreno descarta as faces de costas).
+    // Counter-clockwise seen from outside (the terrain discards back faces).
     let e1 = [corners[1][0] - corners[0][0], corners[1][1] - corners[0][1], corners[1][2] - corners[0][2]];
     let e2 = [corners[2][0] - corners[0][0], corners[2][1] - corners[0][1], corners[2][2] - corners[0][2]];
     let nrm = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
@@ -118,8 +118,8 @@ fn big_face(geo: &mut Geometry, f: usize, lo: [f32; 3], hi: [f32; 3], tex: u16, 
     }));
 }
 
-/// Malha simplificada da seção (`level` 1 = células de 2 blocos, 2 = de 4). A visibilidade é a mesma da malha
-/// cheia, então o `culling` não muda.
+/// Simplified section mesh (`level` 1 = 2-block cells, 2 = 4-block). Visibility is the same as the full mesh,
+/// so `culling` does not change.
 pub fn mesh_section_lod(p: &Padded, origin: [i32; 3], t: &BlockTable, level: u8) -> MeshData {
     let step = 1i32 << level.clamp(1, 2);
     let n = 16 / step;
@@ -132,8 +132,8 @@ pub fn mesh_section_lod(p: &Padded, origin: [i32; 3], t: &BlockTable, level: u8)
             }
         }
     }
-    // Vizinho fora da seção: os blocos da borda do `Padded` (até `BORDER` de fundo). A seção vizinha decide
-    // sozinha, com a célula inteira; aqui, na dúvida, a face fica (escondida dentro do cubo dela), nunca um buraco.
+    // Neighbor outside the section: the `Padded` border blocks (up to `BORDER` deep). The neighboring section decides
+    // on its own, with the whole cell; here, when in doubt, the face stays (hidden inside its cube), never a hole.
     let at = |c: [i32; 3]| -> Kind {
         if c.iter().all(|v| (0..n).contains(v)) {
             return cells[idx(c)].0;
@@ -169,7 +169,7 @@ pub fn mesh_section_lod(p: &Padded, origin: [i32; 3], t: &BlockTable, level: u8)
                     if !show {
                         continue;
                     }
-                    // Luz do bloco à frente do meio da face.
+                    // Block light in front of the middle of the face.
                     let mut q = [lo[0] + half, lo[1] + half, lo[2] + half];
                     for a in 0..3 {
                         if d[a] < 0 {
@@ -205,8 +205,8 @@ pub fn mesh_section_lod(p: &Padded, origin: [i32; 3], t: &BlockTable, level: u8)
     m
 }
 
-/// Bloco visto pelo terreno de longe: chão (vira trecho sólido), água, folhas (camada da copa) ou nada.
-/// Troncos, cercas, portas, tochas, plantas, trilhos e afins não contam: não viram pilar.
+/// Block seen by the far terrain: ground (becomes a solid span), water, leaves (canopy layer) or nothing.
+/// Logs, fences, doors, torches, plants, rails and the like do not count: they do not become a pillar.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum FarKind {
     Air,
@@ -235,8 +235,8 @@ fn far_kind(t: &BlockTable, st: u16) -> FarKind {
     }
 }
 
-/// Trecho sólido de uma coluna: do bloco `bottom` até `top - 1`; `top_state` é o bloco de cima e `fill_state`
-/// o de 3 blocos abaixo dele (a lateral: grama em cima, terra ou pedra embaixo).
+/// Solid span of a column: from block `bottom` to `top - 1`; `top_state` is the top block and `fill_state`
+/// the one 3 blocks below it (the side: grass on top, dirt or stone underneath).
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub struct Span {
     pub bottom: u8,
@@ -245,12 +245,12 @@ pub struct Span {
     pub fill_state: u16,
 }
 
-/// Trechos guardados por coluna, de cima para baixo; o resto vai junto no último (cavernas fundas somem).
+/// Spans stored per column, from top to bottom; the rest goes along in the last one (deep caves vanish).
 pub const FAR_SPANS: usize = 3;
 
-/// Uma coluna x, z do resumo: os trechos sólidos (sem fundo falso: ilhas no vazio continuam flutuando), a
-/// superfície da água acima do chão (`water` = y + 1, 0 = sem), a copa das árvores acima do chão (`canopy` = y + 1
-/// do topo das folhas, com `canopy_depth` de espessura) e o bioma.
+/// One x, z column of the summary: the solid spans (without a fake bottom: islands in the void stay floating), the
+/// water surface above the ground (`water` = y + 1, 0 = none), the tree canopy above the ground (`canopy` = y + 1
+/// of the leaves' top, with `canopy_depth` thickness) and the biome.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub struct FarCell {
     pub n: u8,
@@ -282,10 +282,10 @@ impl FarCell {
 }
 
 const CELL_BYTES: usize = 1 + FAR_SPANS * 6 + 6;
-/// Bytes por coluna em `FarColumn::to_bytes`.
+/// Bytes per column in `FarColumn::to_bytes`.
 pub const FAR_COLUMN_BYTES: usize = 256 * CELL_BYTES;
 
-/// Resumo de uma coluna de chunk para o terreno de longe (índice z * 16 + x).
+/// Summary of a chunk column for the far terrain (index z * 16 + x).
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct FarColumn {
     pub cells: Box<[FarCell; 256]>,
@@ -391,7 +391,7 @@ impl FarColumn {
     }
 }
 
-/// Cor do bioma para o terreno de longe (o `colorMultiplier` sem a média 3x3).
+/// Biome color for the far terrain (the `colorMultiplier` without the 3x3 average).
 fn far_tint(t: &BlockTable, st: u16, biome_id: u8, wpos: [i32; 3]) -> u32 {
     let b = biome::biome(biome_id);
     let Some(maps) = &t.colormaps else { return t.tint_color(st) };
@@ -408,17 +408,17 @@ fn far_tint(t: &BlockTable, st: u16, biome_id: u8, wpos: [i32; 3]) -> u32 {
     }
 }
 
-/// Lado do bloco de terreno de longe, em chunks.
+/// Side of the far terrain block, in chunks.
 pub const FAR_TILE: i32 = 4;
 
-/// Terreno de longe de um bloco: a parte opaca e a água (translúcida, como a de perto).
+/// Far terrain of a block: the opaque part and the water (translucent, like the near one).
 #[derive(Default)]
 pub struct FarMesh {
     pub opaque: Geometry,
     pub translucent: Geometry,
 }
 
-/// `[lo, hi)` menos os trechos `cover`.
+/// `[lo, hi)` minus the `cover` spans.
 fn uncovered(lo: f32, hi: f32, cover: &[(f32, f32)]) -> Vec<(f32, f32)> {
     let mut out = vec![(lo, hi)];
     for &(a, b) in cover {
@@ -440,16 +440,16 @@ fn uncovered(lo: f32, hi: f32, cover: &[(f32, f32)]) -> Vec<(f32, f32)> {
     out
 }
 
-/// Terreno de longe do bloco de `FAR_TILE` x `FAR_TILE` chunks que começa no chunk `(cx0, cz0)`, em células de
-/// `step` blocos (divisor de 16). Cada célula usa a coluna mais alta dela; paredes só onde o lado fica exposto
-/// (até o trecho da vizinha, ou o fundo do trecho: nada de pilar até y = 0), com a lateral do bloco de cima no
-/// primeiro bloco e a do bloco de dentro no resto. Copa como placa, água translúcida. Luz do céu cheia.
+/// Far terrain of the `FAR_TILE` x `FAR_TILE` chunk block starting at chunk `(cx0, cz0)`, in cells of
+/// `step` blocks (a divisor of 16). Each cell uses its highest column; walls only where the side is exposed
+/// (down to the neighbor's span, or the span's bottom: no pillar down to y = 0), with the side of the top block on the
+/// first block and that of the block inside on the rest. Canopy as a slab, translucent water. Full sky light.
 pub fn mesh_far_tile<'c>(cx0: i32, cz0: i32, step: i32, t: &BlockTable, get: &dyn Fn(i32, i32) -> Option<&'c FarColumn>) -> FarMesh {
     let mut m = FarMesh::default();
     let step = step.clamp(1, 16);
     let per = 16 / step;
-    // Célula: a coluna de chão mais alta (ou, com `low`, a mais baixa: a parede da borda com o terreno de perto
-    // desce até o chão de verdade da coluna vizinha), com a água e a copa mais altas da célula.
+    // Cell: the highest ground column (or, with `low`, the lowest: the edge wall with the near terrain
+    // goes down to the neighboring column's real ground), with the cell's highest water and canopy.
     let cell = |gx: i32, gz: i32, low: bool| -> Option<FarCell> {
         let col = get(gx.div_euclid(per), gz.div_euclid(per))?;
         let (lx, lz) = (gx.rem_euclid(per) * step, gz.rem_euclid(per) * step);
@@ -500,8 +500,8 @@ pub fn mesh_far_tile<'c>(cx0: i32, cz0: i32, step: i32, t: &BlockTable, get: &dy
                 4 => gx.rem_euclid(per) == 0,
                 _ => gx.rem_euclid(per) == per - 1,
             };
-            // Parede vertical de `lo` a `hi` no lado `f`. Na divisa de chunks sai duas vezes, 0,02 bloco para cada
-            // lado: o recorte do terreno de perto (por coluna) mantém a do lado de longe.
+            // Vertical wall from `lo` to `hi` on side `f`. At chunk boundaries it comes out twice, 0.02 block to each
+            // side: the near terrain's cutout (per column) keeps the far side's.
             let wall = |geo: &mut Geometry, f: usize, lo: f32, hi: f32, tex: u16, rgba: [u8; 4]| {
                 let offsets: &[f32] = if edge_of(f) { &[-0.02, 0.02] } else { &[0.0] };
                 for &o in offsets {
@@ -518,8 +518,8 @@ pub fn mesh_far_tile<'c>(cx0: i32, cz0: i32, step: i32, t: &BlockTable, get: &dy
                 let (bot, top) = (sp.bottom as f32, sp.top as f32);
                 let (tex, rgb) = look(sp.top_state, 1, c.biome, wpos(sp.top as i32 - 1));
                 big_face(&mut m.opaque, 1, [x0, top, z0], [x0 + s, top, z0 + s], tex, crate::mesh::tint_rgba(rgb, SHADE[1]), light);
-                // Fundo só onde dá para ver: com vão embaixo na própria coluna (ilha sobre o chão) ou acima do chão de
-                // alguma vizinha (borda de mapa no vazio). O fundo de um chão normal fica escondido e não entra.
+                // Bottom only where it can be seen: with a gap beneath in the column itself (island over the ground) or above the ground of
+                // some neighbor (map edge in the void). The bottom of normal ground stays hidden and does not go in.
                 let gap_below = c.spans().iter().any(|q| q.top <= sp.bottom);
                 let open_below = gap_below || sides.iter().any(|&(_, (dx, dz))| cell(gx + dx, gz + dz, false).is_some_and(|n| n.top() <= sp.bottom as i32));
                 if sp.bottom > 0 && open_below {
@@ -529,11 +529,11 @@ pub fn mesh_far_tile<'c>(cx0: i32, cz0: i32, step: i32, t: &BlockTable, get: &dy
                 for (f, (dx, dz)) in sides {
                     let cover: Vec<(f32, f32)> = match cell(gx + dx, gz + dz, edge_of(f)) {
                         Some(n) => n.spans().iter().map(|q| (q.bottom as f32, q.top as f32)).collect(),
-                        // Sem dados ao lado: um degrau curto, sem parede até o fundo.
+                        // No data beside it: a short step, no wall down to the bottom.
                         None => vec![(bot, (top - 2.0 * s).max(bot))],
                     };
                     for (lo, hi) in uncovered(bot, top, &cover) {
-                        // Bloco de cima com a lateral dele; o resto com a lateral do bloco de dentro.
+                        // Top block with its side; the rest with the side of the block inside.
                         let cut = (top - 1.0).clamp(lo, hi);
                         if hi > cut {
                             let (tex, rgb) = look(sp.top_state, f, c.biome, wpos(sp.top as i32 - 1));
@@ -546,7 +546,7 @@ pub fn mesh_far_tile<'c>(cx0: i32, cz0: i32, step: i32, t: &BlockTable, get: &dy
                     }
                 }
             }
-            // Copa: placa da espessura das folhas, sem nada embaixo.
+            // Canopy: slab the thickness of the leaves, with nothing underneath.
             if c.canopy > 0 && c.canopy as i32 > c.top() {
                 let top = c.canopy as f32;
                 let bot = (top - c.canopy_depth.max(1) as f32).max(c.top() as f32);
@@ -567,7 +567,7 @@ pub fn mesh_far_tile<'c>(cx0: i32, cz0: i32, step: i32, t: &BlockTable, get: &dy
                     }
                 }
             }
-            // Água: só a superfície, translúcida e com a cor do bioma (o fundo aparece embaixo).
+            // Water: only the surface, translucent and with the biome color (the bottom shows underneath).
             if c.water > 0 && c.water as i32 > c.top() {
                 let y = c.water as f32 - 0.125;
                 let rgb = biome::biome(c.biome).water_color;
@@ -598,7 +598,7 @@ mod tests {
     #[test]
     fn chao_plano_vira_poucas_faces() {
         let t = BlockTable::new();
-        // Pedra até y = 7 local, ar em cima: o topo fica no mesmo plano (y = 8).
+        // Stone up to local y = 7, air above: the top stays on the same plane (y = 8).
         let p = padded_with(|_, y, _| if y < 8 { 1 << 4 } else { 0 });
         let full = mesh_section(&p, [0, 0, 0], &t);
         for level in [1u8, 2] {
@@ -621,8 +621,8 @@ mod tests {
         assert!(m.opaque.is_empty() && m.translucent.is_empty());
     }
 
-    /// Coluna com chão até y = 63 (grama no topo), uma árvore em (3, 5) (tronco até 69, copa 68 a 71), um lago
-    /// em (8, 8) (fundo 60, água até 62) e uma ilha flutuante de 90 a 94 em (12, 12).
+    /// Column with ground up to y = 63 (grass on top), a tree at (3, 5) (trunk up to 69, canopy 68 to 71), a lake
+    /// at (8, 8) (bottom 60, water up to 62) and a floating island from 90 to 94 at (12, 12).
     fn coluna() -> Column {
         let mut col = Column::default();
         let mut put = |x: i32, y: i32, z: i32, st: u16| {
@@ -660,7 +660,7 @@ mod tests {
         let at = |x: usize, z: usize| c.cells[z * 16 + x];
         let chao = at(0, 0);
         assert_eq!((chao.n, chao.spans[0].bottom, chao.spans[0].top, chao.spans[0].top_state, chao.spans[0].fill_state), (1, 40, 64, 2 << 4, 1 << 4));
-        // Tronco não vira pilar: a árvore é chão até 64 e copa de 72 com 4 de espessura.
+        // Trunk does not become a pillar: the tree is ground up to 64 and a canopy from 72 with 4 thickness.
         let arvore = at(3, 5);
         assert_eq!((arvore.top(), arvore.canopy, arvore.canopy_depth), (64, 72, 4));
         let lago = at(8, 8);
@@ -680,17 +680,17 @@ mod tests {
         let get = |cx: i32, cz: i32| (cx == 0 && cz == 0).then_some(&c);
         let m = mesh_far_tile(0, 0, 1, &t, &get);
         let quads: Vec<&[Vertex]> = m.opaque.vertices.chunks(4).collect();
-        // Nada da ilha (x 12..13, z 12..13) desce abaixo do fundo dela, e nada sai da copa até o chão.
+        // Nothing of the island (x 12..13, z 12..13) goes below its bottom, and nothing comes out of the canopy down to the ground.
         let ilha = |q: &&&[Vertex]| q.iter().all(|v| (12.0..=13.0).contains(&v.pos[0]) && (12.0..=13.0).contains(&v.pos[2]) && v.pos[1] > 64.5);
         assert!(quads.iter().filter(ilha).count() >= 6);
         assert!(quads.iter().filter(ilha).all(|q| q.iter().all(|v| v.pos[1] >= 90.0)));
         assert!(quads.iter().filter(ilha).any(|q| q.iter().all(|v| v.pos[1] == 90.0)), "ilha sem fundo");
-        // O fundo do chão (y = 40) fica escondido: nenhuma face lá.
+        // The ground's bottom (y = 40) stays hidden: no face there.
         assert!(!quads.iter().any(|q| q.iter().all(|v| v.pos[1] == 40.0)));
         let copa = |q: &&&[Vertex]| q.iter().all(|v| (3.0..=5.0).contains(&v.pos[0]) && (5.0..=6.0).contains(&v.pos[2]) && v.pos[1] > 64.5);
         assert!(quads.iter().filter(copa).count() >= 2);
         assert!(quads.iter().filter(copa).all(|q| q.iter().all(|v| v.pos[1] >= 68.0)));
-        // Água só translúcida, na superfície.
+        // Water only translucent, at the surface.
         assert!(!m.translucent.is_empty() && m.translucent.vertices.iter().all(|v| v.pos[1] == 62.875));
     }
 }

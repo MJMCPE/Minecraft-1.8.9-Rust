@@ -1,8 +1,8 @@
-//! Grafo de visibilidade de uma seção 16x16x16 (`VisGraph` e `SetVisibility` do jogo).
+//! Visibility graph of a 16x16x16 section (the game's `VisGraph` and `SetVisibility`).
 //!
-//! Um caminho de ar liga duas faces da seção; o `RenderGlobal.setupTerrain` só
-//! atravessa uma seção por pares de faces ligados, então seções escondidas atrás
-//! de um bloco inteiro não entram na lista de desenho. Faces na ordem do `EnumFacing`.
+//! An air path connects two faces of the section; `RenderGlobal.setupTerrain` only
+//! crosses a section through connected face pairs, so sections hidden behind
+//! a whole block do not enter the draw list. Faces in `EnumFacing` order.
 
 use std::collections::VecDeque;
 
@@ -15,29 +15,29 @@ pub const SOUTH: usize = 3;
 pub const WEST: usize = 4;
 pub const EAST: usize = 5;
 
-/// Face oposta: os pares são 0-1 (baixo, cima), 2-3 (norte, sul) e 4-5 (oeste, leste).
+/// Opposite face: the pairs are 0-1 (down, up), 2-3 (north, south) and 4-5 (west, east).
 #[inline]
 pub fn opposite(face: usize) -> usize {
     face ^ 1
 }
 
-/// Bloco que bloqueia a visão no grafo: cubo opaco inteiro (`isOpaqueCube`).
+/// Block that blocks the view in the graph: full opaque cube (`isOpaqueCube`).
 #[inline]
 pub fn is_opaque(t: &BlockTable, state: u16) -> bool {
     t.get(state).full_opaque
 }
 
-/// Pares de faces ligados (6x6 bits, `SetVisibility`): o bit `a + b * 6` vale para o par (a, b).
+/// Connected face pairs (6x6 bits, `SetVisibility`): bit `a + b * 6` holds for the pair (a, b).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SetVisibility(u64);
 
 impl SetVisibility {
-    /// Todos os pares ligados, ou nenhum (`setAllVisible`).
+    /// All pairs connected, or none (`setAllVisible`).
     pub fn all(visible: bool) -> Self {
         Self(if visible { (1 << 36) - 1 } else { 0 })
     }
 
-    /// Liga ou desliga o par (a, b) nos dois sentidos.
+    /// Turns the pair (a, b) on or off in both directions.
     pub fn set(&mut self, a: usize, b: usize, visible: bool) {
         self.put(a + b * 6, visible);
         self.put(b + a * 6, visible);
@@ -51,7 +51,7 @@ impl SetVisibility {
         }
     }
 
-    /// Liga todos os pares de `faces` (máscara de bits), inclusive cada face com ela mesma (`setManyVisible`).
+    /// Connects all the pairs of `faces` (bit mask), including each face with itself (`setManyVisible`).
     pub fn set_many(&mut self, faces: u8) {
         for a in 0..6 {
             for b in 0..6 {
@@ -67,20 +67,20 @@ impl SetVisibility {
     }
 }
 
-/// Blocos opacos de uma seção e o flood fill pelo ar, como o `VisGraph` do jogo.
+/// Opaque blocks of a section and the flood fill through the air, like the game's `VisGraph`.
 pub struct VisGraph {
-    /// Opaco ou já visitado (o `BitSet` do jogo). Índice = x | z << 4 | y << 8.
+    /// Opaque or already visited (the game's `BitSet`). Index = x | z << 4 | y << 8.
     seen: Vec<bool>,
     opaque: usize,
 }
 
-/// Índice de um bloco local (x, y, z em 0..16), com o mesmo layout do jogo.
+/// Index of a local block (x, y, z in 0..16), with the same layout as the game.
 #[inline]
 fn index(x: i32, y: i32, z: i32) -> usize {
     (x | z << 4 | y << 8) as usize
 }
 
-/// Faces da seção em que o bloco (índice) está na borda.
+/// Faces of the section on which the block (index) lies on the edge.
 fn edge_faces(i: usize) -> u8 {
     let (x, y, z) = (i & 15, i >> 8 & 15, i >> 4 & 15);
     let mut f = 0;
@@ -102,7 +102,7 @@ fn edge_faces(i: usize) -> u8 {
     f
 }
 
-/// Vizinho do bloco pela face, dentro da seção (`None` na borda).
+/// Block's neighbor through the face, inside the section (`None` on the edge).
 fn neighbor(i: usize, face: usize) -> Option<usize> {
     let (x, y, z) = (i & 15, i >> 8 & 15, i >> 4 & 15);
     match face {
@@ -115,7 +115,7 @@ fn neighbor(i: usize, face: usize) -> Option<usize> {
     }
 }
 
-/// Índices dos blocos da borda, na ordem do jogo (x, depois y, depois z).
+/// Indices of the edge blocks, in the game's order (x, then y, then z).
 fn boundary() -> impl Iterator<Item = usize> {
     (0..16)
         .flat_map(|x| (0..16).flat_map(move |y| (0..16).map(move |z| (x, y, z))))
@@ -128,7 +128,7 @@ impl VisGraph {
         Self { seen: vec![false; 4096], opaque: 0 }
     }
 
-    /// Marca o bloco local (x, y, z) como opaco (`func_178606_a`).
+    /// Marks the local block (x, y, z) as opaque (`func_178606_a`).
     pub fn set_opaque(&mut self, x: i32, y: i32, z: i32) {
         let i = index(x, y, z);
         if !self.seen[i] {
@@ -137,7 +137,7 @@ impl VisGraph {
         }
     }
 
-    /// Visibilidade entre as faces (`computeVisibility`). Com menos de 256 blocos opacos, tudo fica visível.
+    /// Visibility between faces (`computeVisibility`). With fewer than 256 opaque blocks, everything is visible.
     pub fn compute_visibility(&mut self) -> SetVisibility {
         if self.opaque < 256 {
             return SetVisibility::all(true);
@@ -155,12 +155,12 @@ impl VisGraph {
         out
     }
 
-    /// Faces que o ar a partir do bloco (x, y, z) alcança (`func_178609_b`), mesmo que o bloco seja opaco.
+    /// Faces the air reaches from block (x, y, z) (`func_178609_b`), even if the block is opaque.
     pub fn facings_from(&mut self, x: i32, y: i32, z: i32) -> u8 {
         self.flood(index(x, y, z))
     }
 
-    /// Flood fill em largura a partir de `start`, pelos blocos não visitados (`func_178604_a`).
+    /// Breadth-first flood fill from `start`, through the unvisited blocks (`func_178604_a`).
     fn flood(&mut self, start: usize) -> u8 {
         let mut faces = 0u8;
         let mut queue = VecDeque::from([start]);
@@ -190,7 +190,7 @@ impl Default for VisGraph {
 mod tests {
     use super::*;
 
-    /// Parede de 256 blocos opacos no plano x = 8: separa a seção em um lado oeste e um leste.
+    /// Wall of 256 opaque blocks on the x = 8 plane: splits the section into a west side and an east side.
     fn wall() -> VisGraph {
         let mut g = VisGraph::new();
         for y in 0..16 {
@@ -204,7 +204,7 @@ mod tests {
     #[test]
     fn parede_separa_o_lado_oeste_do_leste() {
         let v = wall().compute_visibility();
-        // Cada lado liga as suas faces (inclusive com baixo, cima, norte e sul, que os dois tocam).
+        // Each side connects its own faces (including with down, up, north and south, which both touch).
         assert!(v.is_visible(WEST, WEST) && v.is_visible(WEST, UP) && v.is_visible(WEST, SOUTH));
         assert!(v.is_visible(EAST, EAST) && v.is_visible(EAST, NORTH) && v.is_visible(EAST, DOWN));
         assert!(!v.is_visible(WEST, EAST), "a parede corta o caminho entre oeste e leste");
@@ -229,7 +229,7 @@ mod tests {
 
     #[test]
     fn bolsao_fechado_nao_liga_faces() {
-        // Tudo opaco menos dois blocos no meio: o ar não chega à borda.
+        // Everything opaque except two blocks in the middle: the air does not reach the edge.
         let mut g = VisGraph::new();
         for i in 0..4096 {
             let (x, y, z) = (i & 15, i >> 8 & 15, i >> 4 & 15);

@@ -1,12 +1,12 @@
-//! `BlockFluidRenderer` e o que ele pede a `BlockLiquid`: altura por canto, direção do fluxo,
-//! faces laterais e luz. Coordenadas locais da seção (`Padded`).
+//! `BlockFluidRenderer` and what it asks of `BlockLiquid`: height per corner, flow direction,
+//! side faces and light. Section-local coordinates (`Padded`).
 
 use crate::biome;
 use crate::blocks::BlockTable;
 use crate::math;
 use crate::mesh::{atlas_uv, flat, max_light, tint_rgba, Geometry, Padded, Vertex};
 
-/// Mesmo líquido (`getMaterial() == material`): 8/9 água, 10/11 lava.
+/// Same liquid (`getMaterial() == material`): 8/9 water, 10/11 lava.
 #[inline]
 pub fn same(state: u16, lava: bool) -> bool {
     let id = state >> 4;
@@ -22,7 +22,7 @@ fn height_percent(level: u16) -> f32 {
     (if level >= 8 { 1 } else { level + 1 }) as f32 / 9.0
 }
 
-/// `BlockFluidRenderer.getFluidHeight`: média dos 4 blocos que dividem o canto (x, z).
+/// `BlockFluidRenderer.getFluidHeight`: average of the 4 blocks sharing the corner (x, z).
 pub fn fluid_height(p: &Padded, t: &BlockTable, x: i32, y: i32, z: i32, lava: bool) -> f32 {
     let (mut count, mut sum) = (0i32, 0.0f32);
     for i in 0..4 {
@@ -49,7 +49,7 @@ pub fn fluid_height(p: &Padded, t: &BlockTable, x: i32, y: i32, z: i32, lava: bo
     1.0 - sum / count as f32
 }
 
-/// `BlockLiquid.getEffectiveFlowDecay`: -1 quando o bloco não é o mesmo líquido.
+/// `BlockLiquid.getEffectiveFlowDecay`: -1 when the block is not the same liquid.
 fn flow_decay(p: &Padded, x: i32, y: i32, z: i32, lava: bool) -> i32 {
     let st = p.block(x, y, z);
     if !same(st, lava) {
@@ -63,17 +63,17 @@ fn flow_decay(p: &Padded, x: i32, y: i32, z: i32, lava: bool) -> i32 {
     }
 }
 
-/// `BlockLiquid.isBlockSolid(world, pos, side)` para lados horizontais.
+/// `BlockLiquid.isBlockSolid(world, pos, side)` for horizontal sides.
 fn liquid_block_solid(p: &Padded, t: &BlockTable, x: i32, y: i32, z: i32, lava: bool) -> bool {
     let st = p.block(x, y, z);
     if same(st, lava) {
         return false;
     }
-    // Gelo (id 79) não conta como sólido para o líquido.
+    // Ice (id 79) does not count as solid for the liquid.
     st >> 4 != 79 && t.material_solid(st)
 }
 
-/// Vetor de `Vec3.normalize` (zero abaixo de 1e-4).
+/// `Vec3.normalize` vector (zero below 1e-4).
 fn normalize(v: [f64; 3]) -> [f64; 3] {
     let d = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
     if d < 1.0e-4 {
@@ -87,7 +87,7 @@ fn normalize(v: [f64; 3]) -> [f64; 3] {
 pub fn flow_vector(p: &Padded, t: &BlockTable, x: i32, y: i32, z: i32, lava: bool) -> [f64; 3] {
     let mut v = [0.0f64; 3];
     let here = flow_decay(p, x, y, z, lava);
-    // EnumFacing.Plane.HORIZONTAL: norte, leste, sul, oeste.
+    // EnumFacing.Plane.HORIZONTAL: north, east, south, west.
     let sides = [(0, -1), (1, 0), (0, 1), (-1, 0)];
     for (dx, dz) in sides {
         let (nx, nz) = (x + dx, z + dz);
@@ -110,7 +110,7 @@ pub fn flow_vector(p: &Padded, t: &BlockTable, x: i32, y: i32, z: i32, lava: boo
     if p.block(x, y, z) & 15 >= 8 {
         for (dx, dz) in sides {
             let (nx, nz) = (x + dx, z + dz);
-            // `isBlockSolid(world, up, side)` com o lado horizontal: o bloco de cima do vizinho.
+            // `isBlockSolid(world, up, side)` with the horizontal side: the neighbor's block above.
             if liquid_block_solid(p, t, nx, y, nz, lava) || liquid_block_solid(p, t, nx, y + 1, nz, lava) {
                 let n = normalize(v);
                 v = [n[0], n[1] - 6.0, n[2]];
@@ -121,7 +121,7 @@ pub fn flow_vector(p: &Padded, t: &BlockTable, x: i32, y: i32, z: i32, lava: boo
     normalize(v)
 }
 
-/// `BlockLiquid.getFlowDirection`: ângulo do fluxo, ou `None` (-1000) em água parada.
+/// `BlockLiquid.getFlowDirection`: flow angle, or `None` (-1000) in still water.
 pub fn flow_direction(p: &Padded, t: &BlockTable, x: i32, y: i32, z: i32, lava: bool) -> Option<f32> {
     let v = flow_vector(p, t, x, y, z, lava);
     if v[0] == 0.0 && v[2] == 0.0 {
@@ -131,12 +131,12 @@ pub fn flow_direction(p: &Padded, t: &BlockTable, x: i32, y: i32, z: i32, lava: 
     }
 }
 
-/// `Block.getMixedBrightnessForBlock`: o maior entre a luz do bloco e a do bloco de cima.
+/// `Block.getMixedBrightnessForBlock`: the larger of the block's light and the block above's.
 fn mixed(p: &Padded, x: i32, y: i32, z: i32) -> [u8; 4] {
     flat(max_light(p.light(x, y, z), p.light(x, y + 1, z)))
 }
 
-/// `BlockLiquid.shouldSideBeRendered` para a face voltada ao vizinho `(nx, ny, nz)`.
+/// `BlockLiquid.shouldSideBeRendered` for the face toward neighbor `(nx, ny, nz)`.
 fn side_visible(p: &Padded, t: &BlockTable, nx: i32, ny: i32, nz: i32, up: bool, lava: bool) -> bool {
     let n = p.block(nx, ny, nz);
     if same(n, lava) {
@@ -145,7 +145,7 @@ fn side_visible(p: &Padded, t: &BlockTable, nx: i32, ny: i32, nz: i32, up: bool,
     up || !t.get(n).full_opaque
 }
 
-/// `BlockLiquid.shouldRenderSides`: algum vizinho 3x3 que não é do líquido nem bloco inteiro.
+/// `BlockLiquid.shouldRenderSides`: any 3x3 neighbor that is neither the liquid nor a full block.
 fn render_sides(p: &Padded, t: &BlockTable, x: i32, y: i32, z: i32, lava: bool) -> bool {
     for dz in -1..=1 {
         for dx in -1..=1 {
@@ -158,8 +158,8 @@ fn render_sides(p: &Padded, t: &BlockTable, x: i32, y: i32, z: i32, lava: bool) 
     false
 }
 
-/// `BlockFluidRenderer.renderFluid` para o bloco em `(x, y, z)`; `wpos` é a posição no mundo.
-/// Devolve se algo foi desenhado.
+/// `BlockFluidRenderer.renderFluid` for the block at `(x, y, z)`; `wpos` is the world position.
+/// Returns whether anything was drawn.
 pub fn render_fluid(geo: &mut Geometry, p: &Padded, t: &BlockTable, [x, y, z]: [i32; 3], wpos: [i32; 3], lava: bool) -> bool {
     let sprites = t.fluid_tex[lava as usize];
     let color = if lava {
@@ -170,7 +170,7 @@ pub fn render_fluid(geo: &mut Geometry, p: &Padded, t: &BlockTable, [x, y, z]: [
     };
     let up = side_visible(p, t, x, y + 1, z, true, lava);
     let down = side_visible(p, t, x, y - 1, z, false, lava);
-    // Norte (-z), sul (+z), oeste (-x), leste (+x).
+    // North (-z), south (+z), west (-x), east (+x).
     let dirs = [(0, -1), (0, 1), (-1, 0), (1, 0)];
     let sides: Vec<bool> = dirs.iter().map(|&(dx, dz)| side_visible(p, t, x + dx, y, z + dz, false, lava)).collect();
     if !up && !down && !sides.iter().any(|&s| s) {
@@ -234,7 +234,7 @@ pub fn render_fluid(geo: &mut Geometry, p: &Padded, t: &BlockTable, [x, y, z]: [
         if !sides[i] {
             continue;
         }
-        // Alturas e extremos de cada lado, na ordem do original.
+        // Heights and extremes of each side, in the original's order.
         let (h0, h1, a, b) = match i {
             0 => (h[0], h[3], [0.0, E], [1.0, E]),
             1 => (h[2], h[1], [1.0, 1.0 - E], [0.0, 1.0 - E]),
@@ -282,7 +282,7 @@ mod tests {
     fn source_block_under_air_is_8_9_tall_at_every_corner() {
         let t = BlockTable::new();
         let p = world(|_, y, _| if y == 5 { WATER } else if y < 5 { STONE } else { 0 });
-        // Fonte (nível 0): (1 - (10 + 1/9*10... a média ponderada dá 1 - 1/9.
+        // Source (level 0): (1 - (10 + 1/9*10... the weighted average gives 1 - 1/9.
         for (x, z) in [(5, 5), (6, 5), (5, 6), (6, 6)] {
             let h = fluid_height(&p, &t, x, 5, z, false);
             assert!((h - 8.0 / 9.0).abs() < 1e-6, "{h}");
@@ -299,7 +299,7 @@ mod tests {
     #[test]
     fn corner_heights_follow_the_weighted_average() {
         let t = BlockTable::new();
-        // Fonte em x = 5 e fluxo nível 3 em x = 6 (todas as linhas z iguais); o resto do nível é ar.
+        // Source at x = 5 and flow level 3 at x = 6 (all z rows equal); the rest of the level is air.
         let p = world(|x, y, _| match (x, y) {
             (5, 5) => WATER,
             (6, 5) => (9 << 4) | 3,
@@ -307,7 +307,7 @@ mod tests {
             (_, y) if y < 5 => STONE,
             _ => 0,
         });
-        // Cada fonte pesa 10 x (1/9) + 1/9 em 11 amostras; fluxo nível 3 pesa 4/9 em 1; ar pesa 1 em 1.
+        // Each source weighs 10 x (1/9) + 1/9 in 11 samples; flow level 3 weighs 4/9 in 1; air weighs 1 in 1.
         let (src, flow) = (11.0f32 / 9.0, 4.0f32 / 9.0);
         let cases = [(5, 1.0 - (2.0 * src + 2.0) / 24.0), (6, 1.0 - (2.0 * flow + 2.0 * src) / 24.0), (7, 1.0 - (2.0 + 2.0 * flow) / 4.0)];
         for (x, want) in cases {
@@ -321,7 +321,7 @@ mod tests {
         let t = BlockTable::new();
         let still = world(|_, y, _| if y == 5 { WATER } else if y < 5 { STONE } else { 0 });
         assert_eq!(flow_direction(&still, &t, 5, 5, 5, false), None);
-        // Nível 0 em x = 5 e nível 4 em x = 6: o fluxo vai para +x.
+        // Level 0 at x = 5 and level 4 at x = 6: the flow goes toward +x.
         let p = world(|x, y, _| match (x, y) {
             (5, 5) => WATER,
             (6, 5) => (9 << 4) | 4,
@@ -345,7 +345,7 @@ mod tests {
         assert!(geo.is_empty());
         let top = world(|_, y, _| if y == 5 { WATER } else if y < 5 { STONE } else { 0 });
         assert!(render_fluid(&mut geo, &top, &t, [5, 5, 5], [5, 5, 5], false));
-        // Topo (2 se houver lado a renderizar: vizinhos de água não contam) + 4 lados invisíveis + fundo oculto.
+        // Top (2 if there is a side to render: water neighbors do not count) + 4 invisible sides + hidden bottom.
         let tris = geo.indices.len() / 3;
         assert!(tris >= 2, "{tris}");
     }

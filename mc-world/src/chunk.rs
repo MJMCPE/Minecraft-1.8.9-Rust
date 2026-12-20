@@ -1,4 +1,4 @@
-//! Chunks no formato de rede da 1.8 e o mundo carregado no cliente.
+//! Chunks in the 1.8 network format and the world loaded on the client.
 
 use std::collections::{HashMap, HashSet};
 
@@ -6,7 +6,7 @@ use mc_protocol::{Reader, Result};
 
 use crate::mesh::{Padded, BORDER};
 
-/// Seção 16x16x16. Índice = y << 8 | z << 4 | x.
+/// 16x16x16 section. Index = y << 8 | z << 4 | x.
 #[derive(Clone)]
 pub struct Section {
     /// `id << 4 | meta`.
@@ -30,27 +30,27 @@ impl Section {
         ((y << 8) | (z << 4) | x) as usize
     }
 
-    /// Luz empacotada: céu << 4 | bloco.
+    /// Packed light: sky << 4 | block.
     #[inline]
     pub fn light(&self, i: usize) -> u8 {
         (nibble(&self.sky_light, i) << 4) | nibble(&self.block_light, i)
     }
 }
 
-/// Coluna recebida da rede.
+/// Column received from the network.
 pub struct ChunkData {
     pub x: i32,
     pub z: i32,
-    /// Ground-up continuous: a coluna inteira foi enviada.
+    /// Ground-up continuous: the whole column was sent.
     pub full: bool,
     pub mask: u16,
     pub sections: Vec<(usize, Box<Section>)>,
-    /// Biomas da coluna (z << 4 | x), só nos pacotes com a coluna inteira.
+    /// Column biomes (z << 4 | x), only in packets with the whole column.
     pub biomes: Option<Box<[u8; 256]>>,
 }
 
-/// Lê os dados de uma coluna: todos os blocos, depois toda a luz de bloco,
-/// depois toda a luz do céu (se houver) e por fim os biomas (se `full`).
+/// Reads the data of a column: all the blocks, then all the block light,
+/// then all the sky light (if present) and finally the biomes (if `full`).
 fn parse_column(x: i32, z: i32, full: bool, mask: u16, sky: bool, r: &mut Reader) -> Result<ChunkData> {
     let ys: Vec<usize> = (0..16).filter(|i| mask & (1 << i) != 0).collect();
     let mut secs: Vec<Box<Section>> = ys.iter().map(|_| Box::new(Section::empty(sky))).collect();
@@ -86,7 +86,7 @@ pub fn parse_chunk_data(body: &[u8]) -> Result<ChunkData> {
     let mask = r.u16()?;
     let size = r.varint()?.max(0) as usize;
     let n = mask.count_ones() as usize;
-    // O pacote não diz se há luz do céu; dá para deduzir pelo tamanho.
+    // The packet does not say whether there is sky light; it can be deduced from the size.
     let without_sky = n * (8192 + 2048) + if full { 256 } else { 0 };
     let data = r.bytes(size)?;
     parse_column(x, z, full, mask, size > without_sky, &mut Reader::new(data))
@@ -107,7 +107,7 @@ pub fn parse_chunk_bulk(body: &[u8]) -> Result<Vec<ChunkData>> {
 #[derive(Default)]
 pub struct Column {
     pub sections: [Option<Box<Section>>; 16],
-    /// Biomas (z << 4 | x); vazio até o servidor mandar a coluna inteira.
+    /// Biomes (z << 4 | x); empty until the server sends the whole column.
     pub biomes: Option<Box<[u8; 256]>>,
 }
 
@@ -115,11 +115,11 @@ pub struct Column {
 pub struct World {
     pub columns: HashMap<(i32, i32), Column>,
     pub has_sky: bool,
-    /// Seções (cx, sy, cz) que precisam de malha nova.
+    /// Sections (cx, sy, cz) that need a new mesh.
     pub dirty: HashSet<(i32, i32, i32)>,
-    /// Colunas descarregadas desde a última leitura.
+    /// Columns unloaded since the last read.
     pub removed: Vec<(i32, i32)>,
-    /// Muda quando os biomas de alguma coluna mudam (invalida caches de mistura de cor/céu).
+    /// Changes when some column's biomes change (invalidates the color/sky blend caches).
     pub biome_rev: u32,
 }
 
@@ -138,7 +138,7 @@ impl World {
         }
     }
 
-    /// Recarga de recursos: toda seção presente precisa de malha nova.
+    /// Resource reload: every present section needs a new mesh.
     pub fn mark_all_dirty(&mut self) {
         let cols: Vec<(i32, i32)> = self.columns.keys().copied().collect();
         for (cx, cz) in cols {
@@ -146,7 +146,7 @@ impl World {
         }
     }
 
-    /// `handleChunkData` (S21): coluna inteira sem nenhuma seção descarrega (`doPreChunk(x, z, false)`).
+    /// `handleChunkData` (S21): a whole column with no section unloads (`doPreChunk(x, z, false)`).
     pub fn apply(&mut self, c: ChunkData) {
         if c.full && c.mask == 0 {
             self.unload(c.x, c.z);
@@ -155,8 +155,8 @@ impl World {
         self.load(c);
     }
 
-    /// `handleMapChunkBulk` (S26): sempre `doPreChunk(x, z, true)`, até a coluna só de ar (máscara 0) fica
-    /// carregada; é nela que entram os blocos das pontes sobre o void.
+    /// `handleMapChunkBulk` (S26): always `doPreChunk(x, z, true)`, even the air-only column (mask 0) stays
+    /// loaded; that is where the blocks of the bridges over the void go.
     pub fn load(&mut self, c: ChunkData) {
         let col = self.columns.entry((c.x, c.z)).or_default();
         if c.full {
@@ -169,7 +169,7 @@ impl World {
         for (y, s) in c.sections {
             col.sections[y] = Some(s);
         }
-        // A coluna inteira (seções vazias perdem a malha) e as bordas dos vizinhos.
+        // The whole column (empty sections lose their mesh) and the neighbors' edges.
         for y in 0..16 {
             if c.full || c.mask & (1 << y) != 0 {
                 self.dirty.insert((c.x, y, c.z));
@@ -180,8 +180,8 @@ impl World {
         }
     }
 
-    /// `Chunk.getBiome` sem gerador: bioma da coluna, ou planície (1) enquanto o servidor não mandou
-    /// a coluna inteira (e para o id 255).
+    /// `Chunk.getBiome` without a generator: the column's biome, or plains (1) while the server has not sent
+    /// the whole column (and for id 255).
     pub fn biome_at(&self, x: i32, z: i32) -> u8 {
         match self.columns.get(&(x >> 4, z >> 4)).and_then(|c| c.biomes.as_ref()) {
             Some(b) => match b[((z & 15) * 16 + (x & 15)) as usize] {
@@ -192,13 +192,13 @@ impl World {
         }
     }
 
-    /// `Chunk.getPrecipitationHeight`: `y + 1` do primeiro bloco, de cima para baixo, cujo material
-    /// bloqueia movimento ou é líquido (`F_SOLID` do gerador é `blocksMovement`); -1 se não houver.
-    /// Coluna não carregada vira -1 (o `EmptyChunk` do Java só tem ar).
+    /// `Chunk.getPrecipitationHeight`: `y + 1` of the first block, from the top down, whose material
+    /// blocks movement or is liquid (the generator's `F_SOLID` is `blocksMovement`); -1 if none.
+    /// An unloaded column becomes -1 (Java's `EmptyChunk` only has air).
     pub fn precipitation_height(&self, x: i32, z: i32) -> i32 {
         use crate::gen_shapes::{F_LIQUID, F_SOLID, FLAGS};
         let Some(col) = self.columns.get(&(x >> 4, z >> 4)) else { return -1 };
-        // `getTopFilledSegment() + 15`: topo da última seção não vazia.
+        // `getTopFilledSegment() + 15`: top of the last non-empty section.
         let top = col.sections.iter().rposition(|s| s.is_some()).map_or(0, |i| i as i32 * 16);
         let mut y = top + 15;
         while y > 0 {
@@ -262,8 +262,8 @@ impl World {
         if ly == 15 && sy < 15 { self.dirty.insert((cx, sy + 1, cz)); }
     }
 
-    /// Cópia da seção com `BORDER` blocos de borda para gerar malha fora da thread principal.
-    /// `None` quando a seção não existe (não há nada para desenhar).
+    /// Copy of the section with `BORDER` blocks of border to generate the mesh off the main thread.
+    /// `None` when the section does not exist (there is nothing to draw).
     pub fn snapshot(&self, cx: i32, sy: i32, cz: i32) -> Option<Padded> {
         if !(0..16).contains(&sy) {
             return None;
@@ -385,7 +385,7 @@ mod tests {
 
     #[test]
     fn empty_bulk_column_stays_loaded() {
-        // S26 com máscara 0 (coluna só de ar, como o void do bedwars): carregada, e a ponte colocada nela fica.
+        // S26 with mask 0 (air-only column, like bedwars' void): loaded, and the bridge placed on it stays.
         let mut p = Vec::new();
         p.put_bool(true);
         p.put_varint(1);
@@ -400,7 +400,7 @@ mod tests {
         assert!(w.is_loaded(50, 5));
         w.set_block(50, 64, 5, 35 << 4);
         assert_eq!(w.block(50, 64, 5) >> 4, 35);
-        // S21 inteiro com máscara 0 descarrega.
+        // A whole S21 with mask 0 unloads.
         w.apply(ChunkData { x: 3, z: 0, full: true, mask: 0, sections: vec![], biomes: None });
         assert!(!w.is_loaded(50, 5));
     }
@@ -420,7 +420,7 @@ mod tests {
         let p = w.snapshot(0, 0, 0).unwrap();
         assert_eq!(p.biome(0, 0), 6);
         assert_eq!(p.biome(3, 5), 36);
-        // Coluna vizinha (x = 16..18 da seção) e coluna ausente (z = -1).
+        // Neighboring column (x = 16..18 of the section) and missing column (z = -1).
         assert_eq!(p.biome(16, 0), 2);
         assert_eq!(p.biome(0, -1), 255);
     }

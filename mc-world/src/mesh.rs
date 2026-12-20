@@ -1,7 +1,7 @@
-//! Malha de uma seção 16x16x16, gerada a partir de uma cópia com borda.
+//! Mesh of a 16x16x16 section, generated from a copy with a border.
 //!
-//! A luz vai por vértice (céu e bloco separados) para o shader aplicar o ciclo
-//! de dia e noite; as faces inteiras usam luz suave com oclusão de ambiente.
+//! Light goes per vertex (sky and block separate) so the shader applies the day
+//! and night cycle; whole faces use smooth light with ambient occlusion.
 
 use bytemuck::{Pod, Zeroable};
 
@@ -11,18 +11,18 @@ use crate::biome;
 use crate::states;
 use crate::visgraph::{is_opaque, SetVisibility, VisGraph};
 
-/// Atlas quadrado com 32x32 texturas de 16 px.
+/// Square atlas with 32x32 textures of 16 px.
 pub const ATLAS_COLS: u32 = 32;
 
 pub(crate) const SHADE: [f32; 6] = [0.5, 1.0, 0.8, 0.8, 0.6, 0.6];
 pub(crate) const DIRS: [[i32; 3]; 6] = [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]];
-/// Eixos tangentes de cada face (para a luz dos cantos).
+/// Tangent axes of each face (for the corner light).
 const TANGENTS: [[usize; 2]; 6] = [[0, 2], [0, 2], [0, 1], [0, 1], [2, 1], [2, 1]];
-/// Brilho por nível de oclusão (0 = canto fechado).
+/// Brightness per occlusion level (0 = closed corner).
 const AO: [u8; 4] = [130, 172, 214, 255];
 /// Id do `BlockBarrier`.
 const BARREIRA: u16 = 166;
-/// Blocos de borda copiados em volta da seção (a luz suave olha até 3 de distância).
+/// Border blocks copied around the section (smooth light looks up to 3 away).
 pub const BORDER: i32 = 3;
 const PAD: i32 = 16 + 2 * BORDER;
 
@@ -31,9 +31,9 @@ const PAD: i32 = 16 + 2 * BORDER;
 pub struct Vertex {
     pub pos: [f32; 3],
     pub uv: [f32; 2],
-    /// Tinta x sombreamento da face (sRGB).
+    /// Tint x face shading (sRGB).
     pub color: [u8; 4],
-    /// Céu (0..255 = 0..15), bloco, oclusão, livre.
+    /// Sky (0..255 = 0..15), block, occlusion, free.
     pub light: [u8; 4],
 }
 
@@ -48,14 +48,14 @@ impl Geometry {
         self.indices.is_empty()
     }
 
-    /// Quadrilátero com a diagonal 0-2, como o `GL_QUADS` do jogo.
+    /// Quadrilateral with the 0-2 diagonal, like the game's `GL_QUADS`.
     pub fn quad_fixed(&mut self, v: [Vertex; 4]) {
         let base = self.vertices.len() as u32;
         self.vertices.extend_from_slice(&v);
         self.indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
     }
 
-    /// Quadrilátero; a diagonal segue a oclusão para não criar listras.
+    /// Quadrilateral; the diagonal follows the occlusion to avoid creating stripes.
     pub fn quad(&mut self, v: [Vertex; 4]) {
         let base = self.vertices.len() as u32;
         let flip = (v[0].light[2] as u32 + v[2].light[2] as u32) < (v[1].light[2] as u32 + v[3].light[2] as u32);
@@ -70,26 +70,26 @@ impl Geometry {
 
 #[derive(Default)]
 pub struct MeshData {
-    /// SOLID: sem teste de alfa, desenhado de frente para trás.
+    /// SOLID: no alpha test, drawn front to back.
     pub opaque: Geometry,
-    /// CUTOUT_MIPPED: `alphaFunc(GREATER, 0.5)` com mipmap.
+    /// CUTOUT_MIPPED: `alphaFunc(GREATER, 0.5)` with mipmap.
     pub cutout_mipped: Geometry,
-    /// CUTOUT: `alphaFunc(GREATER, 0.5)` sem mipmap.
+    /// CUTOUT: `alphaFunc(GREATER, 0.5)` without mipmap.
     pub cutout: Geometry,
     pub translucent: Geometry,
-    /// Pares de faces ligados pelo ar dentro da seção (`culling` do cliente).
+    /// Face pairs connected by air inside the section (the client's `culling`).
     pub visibility: SetVisibility,
-    /// Triângulos de SOLID, CUTOUT_MIPPED e CUTOUT agrupados por direção (`crate::faces`), para o desenho pular
-    /// os grupos de costas para o olho. `None`: geometria na ordem original, desenhada inteira.
+    /// SOLID, CUTOUT_MIPPED and CUTOUT triangles grouped by direction (`crate::faces`), so the draw skips
+    /// the groups facing away from the eye. `None`: geometry in the original order, drawn whole.
     pub faces: [Option<crate::faces::Faces>; 3],
 }
 
-/// Seção com `BORDER` blocos de borda em cada direção.
+/// Section with `BORDER` border blocks in each direction.
 pub struct Padded {
     pub blocks: Vec<u16>,
-    /// Céu << 4 | bloco.
+    /// Sky << 4 | block.
     pub light: Vec<u8>,
-    /// Biomas por coluna (255 = desconhecido); índice por `bidx`.
+    /// Biomes per column (255 = unknown); index by `bidx`.
     pub biomes: Vec<u8>,
 }
 
@@ -109,7 +109,7 @@ impl Padded {
         self.biomes[Self::bidx(x, z)]
     }
 
-    /// Coordenadas locais de -BORDER a 15 + BORDER.
+    /// Local coordinates from -BORDER to 15 + BORDER.
     #[inline]
     pub fn idx(x: i32, y: i32, z: i32) -> usize {
         debug_assert!((-BORDER..16 + BORDER).contains(&x) && (-BORDER..16 + BORDER).contains(&y) && (-BORDER..16 + BORDER).contains(&z));
@@ -127,7 +127,7 @@ impl Padded {
     }
 }
 
-/// Luz empacotada -> canal do vértice, sem oclusão.
+/// Packed light -> vertex channel, without occlusion.
 pub(crate) fn flat(l: u8) -> [u8; 4] {
     [(l >> 4) * 17, (l & 15) * 17, 255, 0]
 }
@@ -141,7 +141,7 @@ pub fn tint_rgba(tint: u32, k: f32) -> [u8; 4] {
     [c(16), c(8), c(0), 255]
 }
 
-/// UV no atlas de blocos (u e v em pixels da textura, 0..16).
+/// UV in the block atlas (u and v in texture pixels, 0..16).
 pub fn atlas_uv(tex: u16, u: f32, v: f32) -> [f32; 2] {
     let cols = ATLAS_COLS as f32;
     let c = (tex as u32 % ATLAS_COLS) as f32;
@@ -151,8 +151,8 @@ pub fn atlas_uv(tex: u16, u: f32, v: f32) -> [f32; 2] {
     [(c + u / 16.0) / cols, (r + v / 16.0) / cols]
 }
 
-/// Uma face de uma caixa (coordenadas em blocos, relativas a `base`).
-/// `light` recebe o canto (0..1 em cada eixo) e devolve a luz do vértice.
+/// One face of a box (coordinates in blocks, relative to `base`).
+/// `light` receives the corner (0..1 on each axis) and returns the vertex light.
 #[allow(clippy::too_many_arguments)]
 pub fn face(geo: &mut Geometry, f: usize, lo: [f32; 3], hi: [f32; 3], base: [f32; 3], tex: u16, rgba: [u8; 4], light: &dyn Fn([f32; 3]) -> [u8; 4]) {
     let [x0, y0, z0] = lo;
@@ -176,7 +176,7 @@ pub fn face(geo: &mut Geometry, f: usize, lo: [f32; 3], hi: [f32; 3], base: [f32
 }
 
 fn cross(geo: &mut Geometry, base: [f32; 3], tex: u16, rgba: [u8; 4], light: [u8; 4]) {
-    // Cada plano dos dois lados, como o block/cross.json (o terreno descarta as faces de costas).
+    // Each plane on both sides, like block/cross.json (the terrain discards back faces).
     for (a, b) in [([0.0, 0.0], [1.0, 1.0]), ([0.0, 1.0], [1.0, 0.0]), ([1.0, 1.0], [0.0, 0.0]), ([1.0, 0.0], [0.0, 1.0])] {
         let corners = [(a, 0.0, 0.0), (b, 0.0, 16.0), (b, 1.0, 16.0), (a, 1.0, 0.0)];
         geo.quad(corners.map(|(p, y, u): ([f32; 2], f32, f32)| Vertex {
@@ -196,8 +196,8 @@ pub(crate) fn tint_for(info: &BlockInfo, f: usize) -> u32 {
     }
 }
 
-/// Luz suave de um canto de face inteira: média das 4 células na frente do canto
-/// e oclusão pelos vizinhos opacos.
+/// Smooth light of a whole-face corner: average of the 4 cells in front of the corner
+/// and occlusion by the opaque neighbors.
 fn smooth_corner(p: &Padded, t: &BlockTable, cell: [i32; 3], f: usize, c: [f32; 3]) -> [u8; 4] {
     let d = DIRS[f];
     let n = [cell[0] + d[0], cell[1] + d[1], cell[2] + d[2]];
@@ -229,10 +229,10 @@ fn smooth_corner(p: &Padded, t: &BlockTable, cell: [i32; 3], f: usize, c: [f32; 
     [(sky * 17 / count) as u8, (blk * 17 / count) as u8, AO[level], 0]
 }
 
-/// Luz do jogo empacotada (`getCombinedLight`): céu << 20 | bloco << 4.
+/// Packed game light (`getCombinedLight`): sky << 20 | block << 4.
 type Bright = u32;
 
-/// `EnumNeighborInfo`: as quatro direções em volta de cada face.
+/// `EnumNeighborInfo`: the four directions around each face.
 const NEIGHBORS: [[usize; 4]; 6] = [
     [4, 5, 2, 3],
     [5, 4, 2, 3],
@@ -252,7 +252,7 @@ fn add(a: [i32; 3], f: usize) -> [i32; 3] {
     [a[0] + d[0], a[1] + d[1], a[2] + d[2]]
 }
 
-/// Deslocamento aleatório das plantas (`Block.EnumOffsetType`).
+/// Random offset of plants (`Block.EnumOffsetType`).
 fn plant_offset(id: u16, wpos: [i32; 3], ao: bool) -> [f32; 3] {
     let xyz = id == 31;
     if !(xyz || id == 37 || id == 38 || id == 175) {
@@ -276,7 +276,7 @@ impl Ctx<'_> {
         self.p.block(q[0], q[1], q[2])
     }
 
-    /// `ChunkCache.getCombinedLight`, com a luz dos vizinhos para escadas, lajes etc.
+    /// `ChunkCache.getCombinedLight`, with the neighbors' light for stairs, slabs etc.
     fn combined(&self, q: [i32; 3]) -> Bright {
         let st = self.block(q);
         let (mut sky, mut blk) = if self.t.neighbor_light(st) {
@@ -307,9 +307,9 @@ impl Ctx<'_> {
         c
     }
 
-    /// `Block.getAmbientOcclusionLightValue`: 0,2 nos cubos normais e 1,0 no resto. A barreira é um cubo normal
-    /// (material que bloqueia o movimento, cubo inteiro), mas o `BlockBarrier` devolve 1,0: invisível, ela não pode
-    /// escurecer os cantos dos blocos encostados nela.
+    /// `Block.getAmbientOcclusionLightValue`: 0.2 on normal cubes and 1.0 on the rest. The barrier is a normal cube
+    /// (a material that blocks movement, full cube), but `BlockBarrier` returns 1.0: being invisible, it must not
+    /// darken the corners of the blocks touching it.
     fn ao_value(&self, q: [i32; 3]) -> f32 {
         let st = self.block(q);
         if st >> 4 != BARREIRA && self.t.normal_cube(st) {
@@ -319,11 +319,11 @@ impl Ctx<'_> {
         }
     }
 
-    /// `shouldSideBeRendered` do bloco `st` para a face `f` (vizinho `n`).
+    /// Block `st`'s `shouldSideBeRendered` for face `f` (neighbor `n`).
     fn side_visible(&self, st: u16, n: u16, f: usize) -> bool {
         let (id, nid) = (st >> 4, n >> 4);
         match id {
-            // Vidro: só esconde contra o mesmo estado; qualquer outro vizinho desenha.
+            // Glass: only hides against the same state; any other neighbor draws.
             20 | 95 => return n != st,
             79 | 165 | 90 => {
                 if nid == id {
@@ -348,20 +348,20 @@ impl Ctx<'_> {
             }
             _ => {}
         }
-        // Folhas inteligentes (`BlockTable::set_fancy_leaves`): a face entre duas folhas do mesmo bloco some.
+        // Smart leaves (`BlockTable::set_fancy_leaves`): the face between two leaves of the same block vanishes.
         if nid == id && self.t.get(st).cull_same {
             return false;
         }
-        // isOpaqueCube do vizinho; as folhas mudam com os gráficos (BlockTable::set_fancy_leaves).
+        // Neighbor's isOpaqueCube; leaves change with the graphics (BlockTable::set_fancy_leaves).
         !self.t.get(n).full_opaque
     }
 
-    /// `Block.colorMultiplier(world, pos)`: cor por bioma quando as colormaps do jar estão carregadas.
+    /// `Block.colorMultiplier(world, pos)`: per-biome color when the jar's colormaps are loaded.
     pub(crate) fn tint_at(&self, st: u16, pos: [i32; 3], wpos: [i32; 3]) -> u32 {
         let Some(maps) = &self.t.colormaps else { return self.t.tint_color(st) };
         let (id, m) = (st >> 4, st & 15);
         let origin = [wpos[0] - pos[0], wpos[2] - pos[2]];
-        // Coordenadas do mundo -> locais da seção para achar o bioma.
+        // World coordinates -> section-local to find the biome.
         let biome_at = |x: i32, z: i32| self.p.biome(x - origin[0], z - origin[1]);
         let y = wpos[1];
         let single = |f: &dyn Fn(&biome::Biome, i32, i32, i32) -> u32| f(&biome::biome(biome_at(wpos[0], wpos[2])), wpos[0], y, wpos[2]);
@@ -423,7 +423,7 @@ impl Ctx<'_> {
         }
     }
 
-    /// `AmbientOcclusionFace.updateVertexBrightness`: luz e sombra de cada canto do quad.
+    /// `AmbientOcclusionFace.updateVertexBrightness`: light and shadow of each quad corner.
     fn ao_quad(&self, pos: [i32; 3], q: &BakedQuad, full: bool) -> ([Bright; 4], [f32; 4]) {
         let face = q.face as usize;
         let (partial, flush) = quad_flags(q, full);
@@ -437,7 +437,7 @@ impl Ctx<'_> {
         let (f, f1, f2, f3) = (self.ao_value(b1), self.ao_value(b2), self.ao_value(b3), self.ao_value(b4));
         let tr = |b: [i32; 3]| self.t.translucent(self.block(add(b, face)));
         let (t1, t2, t3, t4) = (tr(b1), tr(b2), tr(b3), tr(b4));
-        // Canto diagonal: só olha quando algum dos lados deixa a luz passar.
+        // Diagonal corner: only looked at when one of the sides lets light through.
         let corner = |side: [i32; 3], d: usize| -> (f32, Bright) {
             let q = add(side, d);
             (self.ao_value(q), self.mixed(q))
@@ -451,8 +451,8 @@ impl Ctx<'_> {
         // Cantos: (d3,d0), (d2,d0), (d2,d1), (d3,d1).
         let ao = [(f3 + f + f5 + f8) * 0.25, (f2 + f + f4 + f8) * 0.25, (f2 + f1 + f6 + f8) * 0.25, (f3 + f1 + f7 + f8) * 0.25];
         let br = [ao_bright(l, i, j1, i3), ao_bright(k, i, i1, i3), ao_bright(k, j, k1, i3), ao_bright(l, j, l1, i3)];
-        // Cada vértice usa a posição padrão do seu índice dentro dos limites do quad
-        // e mistura os quatro cantos (o jogo faz assim com `Orientation`).
+        // Each vertex uses the default position of its index within the quad's bounds
+        // and blends the four corners (the game does it this way with `Orientation`).
         let b = quad_bounds(&q.pos);
         let mut out_b = [0; 4];
         let mut out_a = [0.0; 4];
@@ -488,7 +488,7 @@ impl Ctx<'_> {
     }
 }
 
-/// `getAoBrightness`: média dos quatro, trocando os zeros pelo centro.
+/// `getAoBrightness`: average of the four, replacing zeros with the center.
 fn ao_bright(a: Bright, b: Bright, c: Bright, center: Bright) -> Bright {
     let a = if a == 0 { center } else { a };
     let b = if b == 0 { center } else { b };
@@ -496,7 +496,7 @@ fn ao_bright(a: Bright, b: Bright, c: Bright, center: Bright) -> Bright {
     ((a + b + c + center) >> 2) & 0x00FF_00FF
 }
 
-/// `fillQuadBounds`: (quad menor que a face, quad encostado na face do bloco).
+/// `fillQuadBounds`: (quad smaller than the face, quad flush with the block's face).
 fn quad_flags(q: &BakedQuad, full: bool) -> (bool, bool) {
     let b = quad_bounds(&q.pos);
     let (min_y, max_y, min_z, max_z, min_x, max_x) = (b[0], b[1], b[2], b[3], b[4], b[5]);
@@ -521,7 +521,7 @@ fn quad_flags(q: &BakedQuad, full: bool) -> (bool, bool) {
     }
 }
 
-/// Gera a malha da seção cuja origem (canto mínimo, em blocos) é `origin`.
+/// Generates the mesh of the section whose origin (minimum corner, in blocks) is `origin`.
 pub fn mesh_section(p: &Padded, origin: [i32; 3], t: &BlockTable) -> MeshData {
     let mut m = MeshData::default();
     let mut boxes: Vec<Aabb> = Vec::new();
@@ -541,8 +541,8 @@ pub fn mesh_section(p: &Padded, origin: [i32; 3], t: &BlockTable) -> MeshData {
     m
 }
 
-/// Só o bloco da célula local (x, y, z), com os vizinhos do `Padded` para a oclusão, a luz suave e o corte de
-/// faces (`BlockRendererDispatcher.renderBlock` de um bloco, como o `RenderFallingBlock` faz). Sem visibilidade.
+/// Only the block of the local cell (x, y, z), with the `Padded` neighbors for occlusion, smooth light and face
+/// culling (`BlockRendererDispatcher.renderBlock` of a single block, as `RenderFallingBlock` does). No visibility.
 pub fn mesh_one(p: &Padded, origin: [i32; 3], t: &BlockTable, cell: [i32; 3]) -> MeshData {
     let mut m = MeshData::default();
     mesh_cell(p, origin, t, cell[0], cell[1], cell[2], &mut m, &mut Vec::new());
@@ -563,7 +563,7 @@ fn mesh_cell(p: &Padded, origin: [i32; 3], t: &BlockTable, x: i32, y: i32, z: i3
         Layer::Translucent => &mut m.translucent,
     };
     if let Some(models) = &t.models {
-        // Meta que não existe no jogo vira ar (BLOCK_STATE_IDS não tem o estado).
+        // A meta that does not exist in the game becomes air (BLOCK_STATE_IDS does not have the state).
         if !t.valid(st) {
             return;
         }
@@ -601,7 +601,7 @@ fn mesh_cell(p: &Padded, origin: [i32; 3], t: &BlockTable, x: i32, y: i32, z: i3
                 Model::Door { upper } if st & 8 != 0 => [*upper; 6],
                 _ => info.tex,
             };
-            // Luz suave só para blocos opacos e inteiros (como o jogo faz).
+            // Smooth light only for opaque, whole blocks (as the game does).
             let smooth = info.full_opaque || (info.layer != Layer::Translucent && boxes.len() == 1 && boxes[0] == Aabb::FULL);
             for b in boxes.iter() {
                 let lo = b.min.map(|v| v as f32 / 16.0);
@@ -639,8 +639,8 @@ fn mesh_cell(p: &Padded, origin: [i32; 3], t: &BlockTable, x: i32, y: i32, z: i3
     }
 }
 
-/// Visibilidade da seção, como `RenderChunk.rebuildChunk`: os blocos opacos vão para o `VisGraph`,
-/// que liga as faces por onde o ar passa.
+/// Section visibility, like `RenderChunk.rebuildChunk`: opaque blocks go into the `VisGraph`,
+/// which connects the faces the air passes through.
 pub fn section_visibility(p: &Padded, t: &BlockTable) -> SetVisibility {
     let mut g = VisGraph::new();
     for y in 0..16 {
@@ -682,7 +682,7 @@ mod tests {
         let m = mesh_section(&p, [0, 0, 0], &t);
         assert_eq!(m.opaque.indices.len(), 6 * 6);
 
-        // Cercado de pedra por todos os lados: só as faces de fora dos vizinhos.
+        // Surrounded by stone on all sides: only the faces outward from the neighbors.
         for (dx, dy, dz) in [(-1, 0, 0), (1, 0, 0), (0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1)] {
             p.blocks[Padded::idx(5 + dx, 5 + dy, 5 + dz)] = 1 << 4;
         }
@@ -694,7 +694,7 @@ mod tests {
     fn folhas_inteligentes_tiram_so_a_face_entre_folhas() {
         use crate::blocks::Folhas;
         let mut p = Padded::new(0xF0);
-        // Duas folhas de carvalho lado a lado e uma pedra encostada na segunda.
+        // Two oak leaves side by side and a stone against the second.
         p.blocks[Padded::idx(5, 5, 5)] = 18 << 4;
         p.blocks[Padded::idx(6, 5, 5)] = 18 << 4;
         p.blocks[Padded::idx(7, 5, 5)] = 1 << 4;
@@ -703,11 +703,11 @@ mod tests {
             t.set_fancy_leaves(folhas);
             mesh_section(p, [0, 0, 0], &t).cutout_mipped.indices.len() / 6
         };
-        // Bonitas: 6 + 6, menos a face que encosta na pedra.
+        // Fancy: 6 + 6, minus the face touching the stone.
         assert_eq!(faces(&p, Folhas::Bonitas), 11);
-        // Inteligentes: some o par de faces entre as duas folhas; a de fora fica igual.
+        // Smart: the pair of faces between the two leaves vanishes; the outer one stays the same.
         assert_eq!(faces(&p, Folhas::Inteligentes), 9);
-        // Folha de outro bloco (161, acácia) não esconde a de carvalho.
+        // A leaf of another block (161, acacia) does not hide the oak one.
         p.blocks[Padded::idx(6, 5, 5)] = 161 << 4;
         assert_eq!(faces(&p, Folhas::Inteligentes), 11);
     }
@@ -716,7 +716,7 @@ mod tests {
     fn corner_next_to_wall_is_darker() {
         let t = BlockTable::new();
         let mut p = Padded::new(0xF0);
-        // Chão de pedra com uma parede ao norte do bloco do meio.
+        // Stone floor with a wall north of the middle block.
         for x in 0..16 {
             for z in 0..16 {
                 p.blocks[Padded::idx(x, 0, z)] = 1 << 4;
@@ -757,7 +757,7 @@ mod model_tests {
         p.blocks[Padded::idx(5, 6, 5)] = 1 << 4;
         assert_eq!(quads(&mesh_section(&p, [0, 0, 0], &t)), 10, "duas pedras empilhadas");
 
-        // Escada solta: base com 6 faces + degrau com 6 (o degrau também tem face de baixo).
+        // Loose stairs: base with 6 faces + step with 6 (the step also has a bottom face).
         let mut p = Padded::new(0xF0);
         p.blocks[Padded::idx(5, 5, 5)] = 53 << 4;
         assert_eq!(quads(&mesh_section(&p, [0, 0, 0], &t)), 12);
@@ -768,7 +768,7 @@ mod model_tests {
     #[test]
     fn grass_layer_section() {
         let Some(t) = table() else { return };
-        // Camada de grama 16x16 solta no ar: topo e base de todos, lados (com a sobreposição) só na borda.
+        // 16x16 grass layer loose in the air: top and bottom of all, sides (with the overlap) only on the edge.
         let mut p = Padded::new(0xF0);
         for x in 0..16 {
             for z in 0..16 {
@@ -777,7 +777,7 @@ mod model_tests {
         }
         let m = mesh_section(&p, [0, 0, 0], &t);
         assert_eq!(quads(&m), 256 * 2 + 64 * 2);
-        // Topo tingido de verde; vértices de cima totalmente iluminados pelo céu. Grama é CUTOUT_MIPPED.
+        // Top tinted green; top vertices fully lit by the sky. Grass is CUTOUT_MIPPED.
         assert!(m.opaque.is_empty());
         let top = m.cutout_mipped.vertices.iter().find(|v| v.pos[1] == 1.0 && v.color[1] > v.color[0]).unwrap();
         assert_eq!(top.light[0], 255);
@@ -794,18 +794,18 @@ mod model_tests {
         }
         p.blocks[Padded::idx(5, 1, 4)] = 1 << 4;
         let m = mesh_section(&p, [0, 0, 0], &t);
-        // Vértices de faces de cima (brilho 1.0) do bloco (5,0,5) no canto colado na parede (z = 5) e do lado aberto (z = 6).
+        // Top-face vertices (brightness 1.0) of block (5,0,5) at the corner against the wall (z = 5) and on the open side (z = 6).
         let ao_at = |x: f32, z: f32| m.opaque.vertices.iter().filter(|v| v.pos == [x, 1.0, z] && v.color[0] == 255).map(|v| v.light[2]).min().unwrap();
         assert!(ao_at(5.0, 5.0) < ao_at(5.0, 6.0), "{} vs {}", ao_at(5.0, 5.0), ao_at(5.0, 6.0));
-        // Um vizinho opaco no canto: (0.2 + 1 + 1 + 1) / 4 = 0.8; aberto = 1.0.
+        // A neighboring opaque block at the corner: (0.2 + 1 + 1 + 1) / 4 = 0.8; open = 1.0.
         assert_eq!(ao_at(5.0, 5.0), 204);
         assert_eq!(ao_at(5.0, 6.0), 255);
     }
 
     #[test]
     fn barreira_invisivel_nao_escurece_os_cantos() {
-        // O mesmo canto do teste acima com uma barreira no lugar da pedra: `BlockBarrier.getAmbientOcclusionLightValue`
-        // é 1,0, então o chão encostado nela fica com a luz cheia (antes saía 204, o canto escuro "sem motivo").
+        // The same corner as the test above with a barrier in place of the stone: `BlockBarrier.getAmbientOcclusionLightValue`
+        // is 1.0, so the floor touching it gets full light (before it came out 204, the dark corner "for no reason").
         let Some(t) = table() else { return };
         let mut p = Padded::new(0xF0);
         for x in 0..16 {

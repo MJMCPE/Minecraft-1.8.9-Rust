@@ -1,6 +1,6 @@
-//! Tabela de blocos da 1.8: `id << 4 | meta` -> forma, texturas e colisão.
+//! 1.8 block table: `id << 4 | meta` -> shape, textures and collision.
 //!
-//! Os nomes de textura são os arquivos de `assets/minecraft/textures/blocks/` do jar.
+//! Texture names are the files of the jar's `assets/minecraft/textures/blocks/`.
 
 use std::collections::HashMap;
 
@@ -8,7 +8,7 @@ use crate::gen_shapes as gen;
 use crate::model::{load_blockstate, Loader, ModelLib, Weighted};
 use crate::states::{self, Props};
 
-/// Caixa em 1/16 de bloco (colisão pode passar de 16, como as cercas).
+/// Box in 1/16 of a block (collision can exceed 16, like fences).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Aabb {
     pub min: [u8; 3],
@@ -25,14 +25,14 @@ impl Aabb {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layer {
-    /// SOLID do `Block.getBlockLayer`: desenhado sem teste de alfa. Bloco que o Java põe em CUTOUT ou
-    /// CUTOUT_MIPPED tem de ser `Cutout`, senão os pixels transparentes da textura aparecem.
+    /// `Block.getBlockLayer`'s SOLID: drawn without an alpha test. A block that Java puts in CUTOUT or
+    /// CUTOUT_MIPPED must be `Cutout`, otherwise the texture's transparent pixels show.
     Opaque,
-    /// CUTOUT_MIPPED: recorte por alfa com mipmap (grama, folhas bonitas, painéis, funil).
+    /// CUTOUT_MIPPED: alpha cutout with mipmap (grass, fancy leaves, panes, hopper).
     CutoutMipped,
-    /// CUTOUT: recorte por alfa sem mipmap (`setBlurMipmap(false, false)`): vidro, plantas, tochas...
+    /// CUTOUT: alpha cutout without mipmap (`setBlurMipmap(false, false)`): glass, plants, torches...
     Cutout,
-    /// Mistura de alfa (água, gelo, vidro colorido).
+    /// Alpha blending (water, ice, stained glass).
     Translucent,
 }
 
@@ -46,19 +46,19 @@ pub enum Connect {
 #[derive(Clone, Debug)]
 pub enum Model {
     Air,
-    /// Sólido e invisível (barrier).
+    /// Solid and invisible (barrier).
     Invisible,
     Boxes(Vec<Aabb>),
-    /// Planta em X.
+    /// X plant.
     Cross,
     Liquid { lava: bool },
-    /// Cercas, painéis e muros: a forma depende dos vizinhos.
+    /// Fences, panes and walls: the shape depends on the neighbors.
     Connected(Connect),
-    /// Porta: `tex` tem a metade de baixo e `upper` a de cima.
+    /// Door: `tex` has the bottom half and `upper` the top one.
     Door { upper: u16 },
-    /// Planta de dois blocos (175): o tipo fica na metade de baixo.
+    /// Two-block plant (175): the type is in the bottom half.
     DoublePlant,
-    /// Ainda sem modelo: não é desenhado e não colide.
+    /// Still without a model: not drawn and does not collide.
     Unsupported,
 }
 
@@ -72,15 +72,15 @@ pub const EAST: usize = 5;
 #[derive(Clone, Debug)]
 pub struct BlockInfo {
     pub model: Model,
-    /// Texturas por face: baixo, cima, norte, sul, oeste, leste.
+    /// Textures per face: down, up, north, south, west, east.
     pub tex: [u16; 6],
     pub layer: Layer,
-    /// Cor RGB multiplicada nas faces (0xFFFFFF = sem tinta).
+    /// Multiplied RGB color on the faces (0xFFFFFF = no tint).
     pub tint: u32,
     pub tint_top_only: bool,
-    /// Cubo opaco inteiro: esconde as faces vizinhas.
+    /// Whole opaque cube: hides the neighboring faces.
     pub full_opaque: bool,
-    /// Esconde faces encostadas no mesmo bloco (vidro, água, gelo).
+    /// Hides faces touching the same block (glass, water, ice).
     pub cull_same: bool,
 }
 
@@ -131,19 +131,19 @@ const COLORS: [&str; 16] = [
 ];
 const WOODS: [&str; 6] = ["oak", "spruce", "birch", "jungle", "acacia", "big_oak"];
 
-/// Como as folhas são desenhadas (`BlockTable::set_fancy_leaves`).
+/// How leaves are drawn (`BlockTable::set_fancy_leaves`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Folhas {
-    /// Cubo opaco (gráficos rápidos).
+    /// Opaque cube (fast graphics).
     Rapidas,
-    /// Recorte com todas as faces (gráficos bonitos, o vanilla).
+    /// Cutout with all faces (fancy graphics, vanilla).
     Bonitas,
-    /// Recorte sem as faces entre folhas do mesmo bloco (`ofTrees:4`, Cull Leaves).
+    /// Cutout without the faces between leaves of the same block (`ofTrees:4`, Cull Leaves).
     Inteligentes,
 }
 
 impl Folhas {
-    /// As folhas do vanilla: bonitas nos gráficos bonitos, rápidas nos rápidos.
+    /// Vanilla leaves: fancy in fancy graphics, fast in fast.
     pub fn dos_graficos(fancy: bool) -> Self {
         if fancy { Folhas::Bonitas } else { Folhas::Rapidas }
     }
@@ -152,23 +152,23 @@ impl Folhas {
 #[derive(Clone)]
 pub struct BlockTable {
     infos: Vec<BlockInfo>,
-    /// Texturas usadas, na ordem dos índices do atlas.
+    /// Textures used, in atlas index order.
     pub textures: Vec<String>,
     names: HashMap<String, u16>,
-    /// Planta dupla por tipo: [baixo, cima].
+    /// Double plant by type: [bottom, top].
     pub double_plant: [[u16; 2]; 6],
-    /// Rachaduras de quebra (destroy_stage_0..9).
+    /// Break cracks (destroy_stage_0..9).
     pub destroy: [u16; 10],
     unknown: BlockInfo,
-    /// Bits por estado: ver `F_*`.
+    /// Bits per state: see `F_*`.
     flags: Vec<u8>,
-    /// Luz emitida por id (`getLightValue`).
+    /// Light emitted per id (`getLightValue`).
     emission: [u8; 256],
-    /// Modelos do jar, quando carregados.
+    /// Models from the jar, when loaded.
     pub models: Option<BlockModels>,
-    /// `colormap/grass.png` e `foliage.png` do jar (cores por bioma).
+    /// Jar's `colormap/grass.png` and `foliage.png` (per-biome colors).
     pub colormaps: Option<crate::biome::Colormaps>,
-    /// Texturas do `BlockFluidRenderer`: [água, lava] x [parada, fluindo].
+    /// `BlockFluidRenderer` textures: [water, lava] x [still, flowing].
     pub fluid_tex: [[u16; 2]; 2],
 }
 
@@ -182,19 +182,19 @@ const F_FULL_BLOCK: u8 = 64;
 
 const NO_MODEL: u32 = u32::MAX;
 
-/// Variantes assadas e a tabela estado (+ bits dos vizinhos) -> variante.
+/// Baked variants and the state (+ neighbor bits) -> variant table.
 #[derive(Clone)]
 pub struct BlockModels {
     pub variants: Vec<Weighted>,
     base: Vec<u32>,
     slots: Vec<u32>,
-    /// Estados cuja variante não existe no jar ("arquivo#variante").
+    /// States whose variant does not exist in the jar ("file#variant").
     pub missing: Vec<String>,
     pub files: usize,
 }
 
 impl BlockModels {
-    /// Variante do estado com os bits de `states::actual_bits`.
+    /// State variant with the bits of `states::actual_bits`.
     #[inline]
     pub fn get(&self, state: u16, bits: u32) -> Option<&Weighted> {
         let b = *self.base.get(state as usize)?;
@@ -255,12 +255,12 @@ impl BlockTable {
             t.destroy[i] = t.tex(&format!("destroy_stage_{i}"));
         }
         t.fluid_tex = [[t.tex("water_still"), t.tex("water_flow")], [t.tex("lava_still"), t.tex("lava_flow")]];
-        // Propriedades geradas do código do jogo (scripts/gen_shapes).
+        // Properties generated from the game's code (scripts/gen_shapes).
         for (st, info) in t.infos.iter_mut().enumerate() {
             let id = st >> 4;
             let g = gen::FLAGS[id];
             let mut f = 0;
-            // Folhas: o cliente desenha com gráficos "Fancy", onde isOpaqueCube = false.
+            // Leaves: the client draws with "Fancy" graphics, where isOpaqueCube = false.
             if g & gen::F_OPAQUE != 0 && !matches!(id, 18 | 161) {
                 f |= F_OPAQUE;
             }
@@ -289,7 +289,7 @@ impl BlockTable {
         t
     }
 
-    /// Tabela com os modelos de bloco do jar (`load` lê `assets/minecraft/...`).
+    /// Table with the jar's block models (`load` reads `assets/minecraft/...`).
     pub fn with_models(load: &mut Loader) -> Self {
         let mut t = Self::new();
         t.load_models(load);
@@ -338,8 +338,8 @@ impl BlockTable {
                 }
             }
         }
-        // ModelBakery.loadBlocks: o blockstate `item_frame` (normal e map) do RenderItemFrame também entra no
-        // atlas de blocos.
+        // ModelBakery.loadBlocks: the `item_frame` blockstate (normal and map) of RenderItemFrame also goes in the
+        // block atlas.
         let mut tex = |name: &str| {
             let n = name.strip_prefix("blocks/").map(str::to_string).unwrap_or_else(|| format!("~{name}"));
             self.tex(&n)
@@ -354,13 +354,13 @@ impl BlockTable {
         self.flags.get(st as usize).is_some_and(|v| v & f != 0)
     }
 
-    /// `isOpaqueCube`: esconde as faces encostadas.
+    /// `isOpaqueCube`: hides the touching faces.
     #[inline]
     pub fn opaque_cube(&self, st: u16) -> bool {
         self.flag(st, F_OPAQUE)
     }
 
-    /// `Block.getMaterial().isSolid()` (gerado do código original).
+    /// `Block.getMaterial().isSolid()` (generated from the original code).
     #[inline]
     pub fn material_solid(&self, st: u16) -> bool {
         gen::FLAGS[(st >> 4) as usize & 255] & gen::F_MAT_SOLID != 0
@@ -378,19 +378,19 @@ impl BlockTable {
         self.flag(st, F_FULL)
     }
 
-    /// `isBlockNormalCube`: escurece os cantos na oclusão de ambiente.
+    /// `isBlockNormalCube`: darkens the corners in ambient occlusion.
     #[inline]
     pub fn normal_cube(&self, st: u16) -> bool {
         self.flag(st, F_NORMAL)
     }
 
-    /// `isFullBlock` (opaco na criação do bloco; usado pelos painéis).
+    /// `isFullBlock` (opaque at block creation; used by the panes).
     #[inline]
     pub fn full_block(&self, st: u16) -> bool {
         self.flag(st, F_FULL_BLOCK)
     }
 
-    /// O meta existe no jogo (os outros viram ar).
+    /// The meta exists in the game (the others become air).
     #[inline]
     pub fn valid(&self, st: u16) -> bool {
         gen::VALID[(st >> 4) as usize & 255] & (1 << (st & 15)) != 0
@@ -405,7 +405,7 @@ impl BlockTable {
         gen::ENTRIES.get((base + bits) as usize).copied()
     }
 
-    /// Caixas de colisão (`addCollisionBoxesToList`), em blocos relativas ao canto.
+    /// Collision boxes (`addCollisionBoxesToList`), in blocks relative to the corner.
     pub fn collision(&self, st: u16, nb: &dyn Fn(i32, i32, i32) -> u16, out: &mut Vec<[f64; 6]>) {
         if let Some((shape, _)) = self.shape_entry(st, nb) {
             let (start, len) = gen::SHAPES[shape as usize];
@@ -415,7 +415,7 @@ impl BlockTable {
         }
     }
 
-    /// Caixa de seleção (`getSelectedBoundingBox`) se o raio pode parar no bloco (`canCollideCheck`).
+    /// Selection box (`getSelectedBoundingBox`) if the ray can stop at the block (`canCollideCheck`).
     pub fn selection(&self, st: u16, nb: &dyn Fn(i32, i32, i32) -> u16) -> Option<[f64; 6]> {
         let g = gen::FLAGS[(st >> 4) as usize & 255];
         if g & gen::F_COLLIDABLE == 0 || g & gen::F_LIQUID != 0 {
@@ -425,7 +425,7 @@ impl BlockTable {
         (sel != u16::MAX).then(|| gen::BOXES[sel as usize])
     }
 
-    /// `isTranslucent` (material que não bloqueia luz).
+    /// `isTranslucent` (material that does not block light).
     #[inline]
     pub fn translucent(&self, st: u16) -> bool {
         self.flag(st, F_TRANSLUCENT)
@@ -437,13 +437,13 @@ impl BlockTable {
         self.flag(st, F_NEIGHBOR_LIGHT)
     }
 
-    /// Luz emitida pelo bloco (0..15).
+    /// Light emitted by the block (0..15).
     #[inline]
     pub fn emission(&self, st: u16) -> u8 {
         self.emission[(st >> 4) as usize & 255]
     }
 
-    /// Cor de `colorMultiplier` para quads com `tintindex`.
+    /// `colorMultiplier` color for quads with `tintindex`.
     pub fn tint_color(&self, st: u16) -> u32 {
         let (id, m) = (st >> 4, st & 15);
         match id {
@@ -472,9 +472,9 @@ impl BlockTable {
         self.infos.get(state as usize).unwrap_or(&self.unknown)
     }
 
-    /// Caixas desenhadas pelo caminho sem modelo do jar (blocos de entidade e testes).
-    /// A colisão de verdade vem de `collision`/`selection`, geradas do jogo.
-    /// `nb(dx, dy, dz)` devolve o estado do vizinho.
+    /// Boxes drawn by the path without a jar model (entity blocks and tests).
+    /// The real collision comes from `collision`/`selection`, generated from the game.
+    /// `nb(dx, dy, dz)` returns the neighbor's state.
     pub fn boxes(&self, state: u16, nb: &dyn Fn(i32, i32, i32) -> u16, out: &mut Vec<Aabb>) {
         let info = self.get(state);
         match &info.model {
@@ -520,11 +520,11 @@ impl BlockTable {
         BlockInfo { model, tex, layer, ..BlockInfo::air() }
     }
 
-    /// `BlockLeaves.setGraphicsLevel`, chamado por `RenderGlobal.loadRenderers`: nos gráficos rápidos a folha
-    /// é cubo opaco (`isOpaqueCube`, esconde os vizinhos e fecha a visibilidade) na camada SOLID; nos
-    /// bonitos, recorte (CUTOUT_MIPPED) que não esconde nada. A tabela nasce nos bonitos. Nas inteligentes
-    /// (`ofTrees:4` do OptiFine, o mesmo do mod Cull Leaves), bonitas sem as faces entre duas folhas do mesmo
-    /// bloco: a copa fica igual por fora e a placa deixa de desenhar o miolo.
+    /// `BlockLeaves.setGraphicsLevel`, called by `RenderGlobal.loadRenderers`: in fast graphics the leaf
+    /// is an opaque cube (`isOpaqueCube`, hides the neighbors and closes visibility) in the SOLID layer; in
+    /// fancy, a cutout (CUTOUT_MIPPED) that hides nothing. The table starts as fancy. In smart
+    /// (OptiFine's `ofTrees:4`, the same as the Cull Leaves mod), fancy without the faces between two leaves of the same
+    /// block: the canopy looks the same from outside and the card stops drawing the inner part.
     pub fn set_fancy_leaves(&mut self, folhas: Folhas) {
         let fancy = folhas != Folhas::Rapidas;
         for id in [18usize, 161] {
@@ -550,7 +550,7 @@ impl BlockTable {
         self.info(Model::Boxes(vec![Aabb::FULL]), [name; 6], Layer::Opaque)
     }
 
-    /// Topo, base e lados.
+    /// Top, bottom and sides.
     fn tbs(&mut self, top: &str, bottom: &str, side: &str) -> BlockInfo {
         self.info(Model::Boxes(vec![Aabb::FULL]), [bottom, top, side, side, side, side], Layer::Opaque)
     }
@@ -563,14 +563,14 @@ impl BlockTable {
         self.info(Model::Cross, [name; 6], Layer::Cutout)
     }
 
-    /// Bloco com frente virada para `front` (índice de face).
+    /// Block with its front facing `front` (face index).
     fn facing(&mut self, top: &str, bottom: &str, side: &str, front: &str, face: usize) -> BlockInfo {
         let mut f = [bottom, top, side, side, side, side];
         f[face] = front;
         self.info(Model::Boxes(vec![Aabb::FULL]), f, Layer::Opaque)
     }
 
-    /// Tronco/feno: `axis` 0 = Y, 1 = X, 2 = Z, 3 = só casca.
+    /// Log/hay: `axis` 0 = Y, 1 = X, 2 = Z, 3 = bark only.
     fn pillar(&mut self, top: &str, side: &str, axis: usize) -> BlockInfo {
         let f = match axis {
             0 => [top, top, side, side, side, side],
@@ -614,7 +614,7 @@ impl BlockTable {
     fn register_all(&mut self) {
         use Layer::*;
 
-        // Cubos simples.
+        // Simple cubes.
         for (id, n) in [
             (4, "cobblestone"), (7, "bedrock"), (13, "gravel"), (14, "gold_ore"), (15, "iron_ore"),
             (16, "coal_ore"), (21, "lapis_ore"), (22, "lapis_block"), (25, "noteblock"), (41, "gold_block"),
@@ -638,7 +638,7 @@ impl BlockTable {
             self.set(1, m, i);
         }
 
-        // BlockGrass.getBlockLayer: CUTOUT_MIPPED (a camada grass_side_overlay tem pixels transparentes).
+        // BlockGrass.getBlockLayer: CUTOUT_MIPPED (the grass_side_overlay layer has transparent pixels).
         let i = self.tbs("grass_top", "dirt", "grass_side").tint_top(GRASS).layer(CutoutMipped);
         self.set_all(2, i);
         let i = self.cube("dirt");
@@ -701,7 +701,7 @@ impl BlockTable {
         let i = self.cube("glass").layer(Cutout);
         self.set_all(138, i);
 
-        // Dispensador, liberador, fornalhas: meta 2..5 = norte, sul, oeste, leste.
+        // Dispenser, dropper, furnaces: meta 2..5 = north, south, west, east.
         for m in 0..16 {
             let face = if (2..=5).contains(&m) { m } else { NORTH };
             let i = self.facing("furnace_top", "furnace_top", "furnace_side", "furnace_front_off", face);
@@ -720,14 +720,14 @@ impl BlockTable {
             let i = self.facing("furnace_top", "furnace_top", "furnace_side", &front, face2);
             self.set(158, m, i);
 
-            // Abóbora: meta & 3 = sul, oeste, norte, leste.
+            // Pumpkin: meta & 3 = south, west, north, east.
             let face = [SOUTH, WEST, NORTH, EAST][m & 3];
             let i = self.facing("pumpkin_top", "pumpkin_top", "pumpkin_side", "pumpkin_face_off", face);
             self.set(86, m, i);
             let i = self.facing("pumpkin_top", "pumpkin_top", "pumpkin_side", "pumpkin_face_on", face);
             self.set(91, m, i);
 
-            // Pistões: meta & 7 = baixo, cima, norte, sul, oeste, leste.
+            // Pistons: meta & 7 = down, up, north, south, west, east.
             let face = [DOWN, UP, NORTH, SOUTH, WEST, EAST, UP, UP][m & 7];
             let back = [UP, DOWN, SOUTH, NORTH, EAST, WEST, DOWN, DOWN][m & 7];
             for (id, top) in [(33, "piston_top_normal"), (29, "piston_top_sticky")] {
@@ -753,7 +753,7 @@ impl BlockTable {
             self.set(26, m, i);
         }
 
-        // Trilhos: placa fina sem colisão.
+        // Rails: thin plate without collision.
         let rail = Aabb::new(0, 0, 0, 16, 1, 16);
         for m in 0..16 {
             let powered = m & 8 != 0;
@@ -854,11 +854,11 @@ impl BlockTable {
         self.stairs(164, "planks_big_oak", "planks_big_oak", "planks_big_oak");
         self.stairs(180, "red_sandstone_top", "red_sandstone_bottom", "red_sandstone_normal");
 
-        // Baús, placas, cabeças e estandartes não têm modelo no jogo: o desenho vem dos
+        // Chests, signs, heads and banners have no model in the game: the drawing comes from the
         // renderers de tile entity (mc-client/src/tile_entities.rs).
 
         for m in 0..16 {
-            // Botões: meta & 7 = 0 teto, 1 leste, 2 oeste, 3 sul, 4 norte, 5 chão.
+            // Buttons: meta & 7 = 0 ceiling, 1 east, 2 west, 3 south, 4 north, 5 floor.
             let b = match m & 7 {
                 0 => Aabb::new(5, 14, 6, 11, 16, 10),
                 1 => Aabb::new(0, 6, 5, 2, 10, 11),
@@ -882,7 +882,7 @@ impl BlockTable {
             let i = self.shape(lever, ["cobblestone"; 6], Opaque);
             self.set(69, m, i);
 
-            // Trepadeira: bits 1 sul, 2 oeste, 4 norte, 8 leste; 0 = só no teto.
+            // Vine: bits 1 south, 2 west, 4 north, 8 east; 0 = ceiling only.
             let mut v = Vec::new();
             if m & 1 != 0 { v.push(Aabb::new(0, 0, 15, 16, 16, 16)); }
             if m & 2 != 0 { v.push(Aabb::new(0, 0, 0, 1, 16, 16)); }
@@ -972,7 +972,7 @@ impl BlockTable {
             self.set_all(id, i);
         }
 
-        // Escada de mão: meta 2..5 = virada para norte, sul, oeste, leste.
+        // Ladder: meta 2..5 = facing north, south, west, east.
         for m in 0..16 {
             let render = match m {
                 3 => Aabb::new(0, 0, 0, 16, 16, 1),
@@ -1019,7 +1019,7 @@ impl BlockTable {
         let i = self.info(Model::Connected(Connect::Wall), ["cobblestone_mossy"; 6], Opaque);
         self.set(139, 1, i);
 
-        // Portões: meta & 3 = sul, oeste, norte, leste; bit 2 = aberto.
+        // Gates: meta & 3 = south, west, north, east; bit 2 = open.
         for (id, n) in [
             (107, "planks_oak"), (183, "planks_spruce"), (184, "planks_birch"), (185, "planks_jungle"),
             (186, "planks_big_oak"), (187, "planks_acacia"),
@@ -1047,7 +1047,7 @@ impl BlockTable {
         let i = self.tbs("melon_top", "melon_top", "melon_side");
         self.set_all(103, i);
 
-        // Alçapões: bits 0-1 = direção, bit 2 = aberto, bit 3 = metade de cima.
+        // Trapdoors: bits 0-1 = direction, bit 2 = open, bit 3 = top half.
         for (id, n) in [(96, "trapdoor"), (167, "iron_trapdoor")] {
             for m in 0..16 {
                 let b = if m & 4 != 0 {
@@ -1147,14 +1147,14 @@ impl BlockTable {
         }
         let i = self.info(Model::DoublePlant, ["double_plant_grass_bottom"; 6], Cutout);
         self.set_all(175, i);
-        // Linha de armadilha: só modelo, na camada translúcida como no jogo.
+        // Tripwire: model only, in the translucent layer like the game.
         for m in 0..16 {
             self.infos[132 << 4 | m].layer = Translucent;
         }
     }
 }
 
-/// Lados na ordem norte, sul, oeste, leste.
+/// Sides in the order north, south, west, east.
 fn connected_boxes(kind: Connect, conn: [bool; 4], out: &mut Vec<Aabb>) {
     match kind {
         Connect::Fence => {
@@ -1191,7 +1191,7 @@ fn connected_boxes(kind: Connect, conn: [bool; 4], out: &mut Vec<Aabb>) {
     }
 }
 
-/// Porta 1.8: a metade de baixo guarda direção e se está aberta; a de cima, a dobradiça.
+/// 1.8 door: the bottom half holds the direction and whether it is open; the top one, the hinge.
 fn door_box(lower: u16, upper: u16) -> Aabb {
     const SIDES: [Aabb; 4] = [
         Aabb::new(0, 0, 0, 3, 16, 16),
@@ -1243,11 +1243,11 @@ mod tests {
     fn fence_connects_to_stone() {
         let t = BlockTable::new();
         let mut out = Vec::new();
-        // Pedra ao norte, ar nos outros lados.
+        // Stone to the north, air on the other sides.
         let nb = |_dx: i32, _dy: i32, dz: i32| if dz == -1 { 1 << 4 } else { 0 };
         t.boxes(85 << 4, &nb, &mut out);
         assert_eq!(out.len(), 3, "poste + 2 travessas para o norte");
-        // Colisão do jogo: poste e braço de 1,5 bloco (BlockFence.addCollisionBoxesToList).
+        // Game collision: post and 1.5-block arm (BlockFence.addCollisionBoxesToList).
         let mut c = Vec::new();
         t.collision(85 << 4, &nb, &mut c);
         assert_eq!(c, vec![[0.375, 0.0, 0.0, 0.625, 1.5, 0.625]]);
@@ -1258,7 +1258,7 @@ mod tests {
 
     #[test]
     fn variants_match_the_game_mappers() {
-        // Tabela gerada pelo BlockModelShapes/getActualState do jogo (vizinhos = ar).
+        // Table generated by the game's BlockModelShapes/getActualState (neighbors = air).
         let t = BlockTable::new();
         let mut wrong = Vec::new();
         let mut checked = 0;
@@ -1289,20 +1289,20 @@ mod tests {
         assert_eq!(coll(1 << 4, &air), vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]]);
         assert_eq!(coll(44 << 4, &air), vec![[0.0, 0.0, 0.0, 1.0, 0.5, 1.0]], "laje de baixo");
         assert_eq!(coll(44 << 4 | 8, &air), vec![[0.0, 0.5, 0.0, 1.0, 1.0, 1.0]], "laje de cima");
-        // Escada reta para leste: base + degrau.
+        // Straight stairs facing east: base + step.
         assert_eq!(coll(53 << 4, &air), vec![[0.0, 0.0, 0.0, 1.0, 0.5, 1.0], [0.5, 0.5, 0.0, 1.0, 1.0, 1.0]]);
-        // Plantas não colidem, mas dá para mirar com a caixa menor.
+        // Plants do not collide, but can be targeted with the smaller box.
         assert!(coll(31 << 4 | 1, &air).is_empty());
         let sel = t.selection(31 << 4 | 1, &air).unwrap();
         assert!((sel[0] - 0.1).abs() < 1e-6 && (sel[4] - 0.8).abs() < 1e-6, "{sel:?}");
-        // Ar e água não são miráveis; meta inválido não existe.
+        // Air and water cannot be targeted; invalid meta does not exist.
         assert!(t.selection(0, &air).is_none());
         assert!(t.selection(9 << 4, &air).is_none());
         assert!(!t.valid(1 << 4 | 9));
-        // Alma de areia afunda 1/8; neve com 3 camadas = 2/8 de colisão.
+        // Soul sand sinks 1/8; snow with 3 layers = 2/8 of collision.
         assert_eq!(coll(88 << 4, &air), vec![[0.0, 0.0, 0.0, 1.0, 0.875, 1.0]]);
         assert_eq!(coll(78 << 4 | 2, &air), vec![[0.0, 0.0, 0.0, 1.0, 0.25, 1.0]]);
-        // Porta de baixo fechada virada para leste (meta 0) com a de cima: placa de 3/16.
+        // Closed bottom door facing east (meta 0) with the top one: 3/16 plate.
         let nb = |_: i32, dy: i32, _: i32| if dy == 1 { 64 << 4 | 8 } else { 0 };
         assert_eq!(coll(64 << 4, &nb), vec![[0.0, 0.0, 0.0, 0.1875, 1.0, 1.0]]);
     }
@@ -1313,8 +1313,8 @@ pub(crate) mod jar_tests {
     use super::*;
     use std::io::Read;
 
-    /// Jar do jogo instalado pelo Prism (os testes que dependem dele são pulados sem ele): `~/.local/share/PrismLauncher`
-    /// no Linux e `%APPDATA%\PrismLauncher` no Windows, as mesmas pastas de `mc_render::resources::prism_dir`.
+    /// Game jar installed by Prism (tests that depend on it are skipped without it): `~/.local/share/PrismLauncher`
+    /// on Linux and `%APPDATA%\PrismLauncher` on Windows, the same folders as `mc_render::resources::prism_dir`.
     pub fn jar_path() -> Option<std::path::PathBuf> {
         let prism = if cfg!(windows) {
             std::path::PathBuf::from(std::env::var_os("APPDATA").filter(|v| !v.is_empty())?).join("PrismLauncher")
@@ -1345,7 +1345,7 @@ pub(crate) mod jar_tests {
         let Some(t) = table() else { return };
         let m = t.models.as_ref().unwrap();
         println!("{} arquivos, {} variantes, {} texturas", m.files, m.variants.len(), t.textures.len());
-        // Funil virado para cima não existe no jogo (lá também cai no modelo de "faltando").
+        // Hopper facing up does not exist in the game (there it also falls back to the "missing" model).
         let missing: Vec<_> = m.missing.iter().filter(|s| !s.starts_with("hopper#facing=up")).collect();
         assert!(missing.is_empty(), "variantes faltando: {missing:?}");
         assert!(t.textures.len() <= 1024, "{} texturas", t.textures.len());

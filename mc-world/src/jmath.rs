@@ -1,5 +1,5 @@
-//! Matemática do Java usada pelo céu: `java.util.Random`, `MathHelper` (tabela de seno,
-//! `hsvToRGB`) e `NoiseGeneratorSimplex`/`NoiseGeneratorPerlin` (temperatura por altura).
+//! Java math used by the sky: `java.util.Random`, `MathHelper` (sine table,
+//! `hsvToRGB`) and `NoiseGeneratorSimplex`/`NoiseGeneratorPerlin` (temperature by height).
 
 use std::sync::OnceLock;
 
@@ -120,14 +120,14 @@ pub fn hsv_to_rgb(h: f32, s: f32, v: f32) -> i32 {
 
 const GRAD: [[i32; 3]; 12] = [[1, 1, 0], [-1, 1, 0], [1, -1, 0], [-1, -1, 0], [1, 0, 1], [-1, 0, 1], [1, 0, -1], [-1, 0, -1], [0, 1, 1], [0, -1, 1], [0, 1, -1], [0, -1, -1]];
 
-/// `NoiseGeneratorSimplex` (só o ruído 2D).
+/// `NoiseGeneratorSimplex` (2D noise only).
 pub struct Simplex {
     perm: [i32; 512],
 }
 
 impl Simplex {
     pub fn new(rng: &mut JRandom) -> Self {
-        // Os três deslocamentos consomem o gerador, mas o 2D não os usa.
+        // The three offsets consume the generator, but the 2D version does not use them.
         rng.next_double();
         rng.next_double();
         rng.next_double();
@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn random_matches_java() {
-        // Valores de java.util.Random(42): nextInt() = -1170105035, depois 234785527.
+        // Values of java.util.Random(42): nextInt() = -1170105035, then 234785527.
         let mut r = JRandom::new(42);
         assert_eq!(r.next(32), -1170105035);
         assert_eq!(r.next(32), 234785527);

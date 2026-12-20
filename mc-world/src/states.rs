@@ -1,14 +1,14 @@
-//! Estado de bloco da 1.8: `id + meta` (+ vizinhos) -> arquivo de blockstate e variante.
+//! 1.8 block state: `id + meta` (+ neighbors) -> blockstate file and variant.
 //!
-//! Reproduz `getStateFromMeta`, `getActualState` e os mapeadores de
-//! `BlockModelShapes.registerAllBlocks`: o nome do arquivo vem do registro (ou de uma
-//! propriedade com sufixo) e a variante é `chave=valor` em ordem alfabética, sem as
-//! propriedades ignoradas; sem propriedades vira `normal`.
+//! Reproduces `getStateFromMeta`, `getActualState` and the mappers of
+//! `BlockModelShapes.registerAllBlocks`: the file name comes from the registry (or from a
+//! property with a suffix) and the variant is `key=value` in alphabetical order, without the
+//! properties ignored; without properties becomes `normal`.
 //!
-//! O que depende dos vizinhos fica num número pequeno (`actual_bits`) para a tabela
-//! de variantes ser montada uma vez só e a malha não precisar montar strings.
+//! What depends on the neighbors goes in a small number (`actual_bits`) so the variants table
+//! is built only once and the mesh does not need to build strings.
 
-/// Faces na ordem do `EnumFacing`.
+/// Faces in `EnumFacing` order.
 pub const FACINGS: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 pub const DIRS: [[i32; 3]; 6] = [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]];
 const D: usize = 0;
@@ -18,7 +18,7 @@ const S: usize = 3;
 const W: usize = 4;
 const E: usize = 5;
 
-/// `EnumFacing.getHorizontal`: 0 sul, 1 oeste, 2 norte, 3 leste.
+/// `EnumFacing.getHorizontal`: 0 south, 1 west, 2 north, 3 east.
 const HORIZ: [usize; 4] = [S, W, N, E];
 
 fn horizontal(i: u16) -> usize {
@@ -29,7 +29,7 @@ fn front(i: u16) -> usize {
     (i as usize) % 6
 }
 
-/// Gira no sentido horário visto de cima (norte -> leste).
+/// Rotates clockwise seen from above (north -> east).
 pub fn rot_y(f: usize) -> usize {
     match f {
         N => E,
@@ -60,7 +60,7 @@ pub fn is_stairs(id: u16) -> bool {
     matches!(id, 53 | 67 | 108 | 109 | 114 | 128 | 134 | 135 | 136 | 156 | 163 | 164 | 180)
 }
 
-/// Lajes de meia altura (`BlockSlab.isSlab`).
+/// Half-height slabs (`BlockSlab.isSlab`).
 pub fn is_half_slab(id: u16) -> bool {
     matches!(id, 44 | 126 | 182)
 }
@@ -85,16 +85,16 @@ pub fn is_door(id: u16) -> bool {
     matches!(id, 64 | 71 | 193..=197)
 }
 
-/// Blocos desenhados por código próprio no jogo (sem modelo JSON).
+/// Blocks drawn by the game's own code (no JSON model).
 pub fn is_builtin(id: u16) -> bool {
     matches!(id, 0 | 8 | 9 | 10 | 11 | 36 | 54 | 63 | 68 | 119 | 130 | 144 | 146 | 166 | 176 | 177)
 }
 
-/// Propriedades físicas do bloco usadas pelas regras de estado.
+/// Block physical properties used by the state rules.
 pub trait Props {
     /// `isOpaqueCube`.
     fn opaque(&self, st: u16) -> bool;
-    /// `isBlockNormalCube` (material sólido e cubo inteiro).
+    /// `isBlockNormalCube` (solid material and full cube).
     fn normal_cube(&self, st: u16) -> bool;
     /// `material.isOpaque() && isFullCube()`.
     fn opaque_full(&self, st: u16) -> bool;
@@ -102,9 +102,9 @@ pub trait Props {
     fn full_block(&self, st: u16) -> bool;
 }
 
-/// Vizinhança usada pela forma de colisão/seleção (mesma codificação do gerador):
-/// conexões N/L/S/O de cercas, painéis e muros, forma da escada, a outra metade
-/// da porta e o baú vizinho (0 nenhum, 1 N, 2 S, 3 O, 4 L).
+/// Neighborhood used by the collision/selection shape (same encoding as the generator):
+/// N/E/S/W connections of fences, panes and walls, the stairs' shape, the other half
+/// of the door and the neighboring chest (0 none, 1 N, 2 S, 3 W, 4 E).
 pub fn shape_bits(p: &dyn Props, st: u16, nb: Nb) -> u32 {
     let id = st >> 4;
     if is_fence(id) || is_pane(id) || id == 139 {
@@ -118,7 +118,7 @@ pub fn shape_bits(p: &dyn Props, st: u16, nb: Nb) -> u32 {
     }
 }
 
-/// Quantas combinações de `actual_bits` o bloco tem (1 = não depende dos vizinhos).
+/// How many `actual_bits` combinations the block has (1 = does not depend on the neighbors).
 pub fn dyn_count(id: u16) -> u32 {
     match id {
         2 | 3 | 110 | 106 | 131 | 93 | 94 | 107 | 183..=187 => 2,
@@ -165,7 +165,7 @@ fn stair_facing(m: u16) -> usize {
     front(5 - (m & 3))
 }
 
-/// Forma da escada (`BlockStairs.getActualState`): 0 reta, 1 inner_left,
+/// Stair shape (`BlockStairs.getActualState`): 0 straight, 1 inner_left,
 /// 2 inner_right, 3 outer_left, 4 outer_right.
 fn stair_shape(st: u16, nb: Nb) -> u32 {
     let m = st & 15;
@@ -175,7 +175,7 @@ fn stair_shape(st: u16, nb: Nb) -> u32 {
         let o = at(nb, f);
         is_stairs(o >> 4) && (o & 4) == (m & 4) && stair_facing(o & 15) == facing
     };
-    // 1 = "direita" (o vizinho aponta no sentido horário), 2 = "esquerda"; invertido no topo.
+    // 1 = "right" (the neighbor points clockwise), 2 = "left"; inverted on top.
     let side = |o: u16| -> Option<usize> {
         if is_stairs(o >> 4) && (o & 4) == (m & 4) {
             let of = stair_facing(o & 15);
@@ -192,7 +192,7 @@ fn stair_shape(st: u16, nb: Nb) -> u32 {
             _ => 2,
         }
     };
-    // Atrás (na direção do facing): canto externo.
+    // Behind (in the facing direction): outer corner.
     if let Some(of) = side(at(nb, facing)) {
         if !same(of ^ 1) {
             return if kind(of) == 1 { 4 } else { 3 };
@@ -254,7 +254,7 @@ fn wire_connects(st: u16, side: Option<usize>) -> bool {
     }
 }
 
-/// 0 nada, 1 lado, 2 sobe.
+/// 0 nothing, 1 side, 2 up.
 fn wire_attach(p: &dyn Props, nb: Nb, d: usize) -> u32 {
     let [dx, _, dz] = DIRS[d];
     let b = nb(dx, 0, dz);
@@ -271,7 +271,7 @@ fn wire_attach(p: &dyn Props, nb: Nb, d: usize) -> u32 {
     }
 }
 
-/// Parte do estado que vem dos vizinhos (`getActualState`), em `0..dyn_count(id)`.
+/// Part of the state that comes from the neighbors (`getActualState`), in `0..dyn_count(id)`.
 pub fn actual_bits(p: &dyn Props, st: u16, pos: [i32; 3], nb: Nb) -> u32 {
     let (id, m) = (st >> 4, st & 15);
     let bit = |b: bool, i: u32| (b as u32) << i;
@@ -305,19 +305,19 @@ pub fn actual_bits(p: &dyn Props, st: u16, pos: [i32; 3], nb: Nb) -> u32 {
                 if up >> 4 == id {
                     (up & 1) as u32
                 } else {
-                    // Sem a outra metade fica o estado do BLOCK_STATE_IDS (o último válido com
-                    // esse meta): dobradiça à direita.
+                    // Without the other half the BLOCK_STATE_IDS state remains (the last valid one with
+                    // that meta): hinge on the right.
                     1
                 }
             } else {
                 let down = at(nb, D);
                 if down >> 4 == id {
-                    // Facing horizontal (índice) e aberta.
+                    // Horizontal facing (index) and open.
                     let f = rot_y_ccw(horizontal(down & 3));
                     let hi = HORIZ.iter().position(|&h| h == f).unwrap_or(2) as u32;
                     hi | bit(down & 4 != 0, 2)
                 } else {
-                    // Idem: virada para leste e fechada.
+                    // Same: facing east and closed.
                     3
                 }
             }
@@ -361,7 +361,7 @@ pub fn actual_bits(p: &dyn Props, st: u16, pos: [i32; 3], nb: Nb) -> u32 {
                 if down >> 4 == 175 {
                     ((down & 7) as u32).min(5)
                 } else {
-                    // Sem a metade de baixo o estado do jogo é a peônia (último tipo).
+                    // Without the bottom half the game's state is the peony (last type).
                     5
                 }
             } else {
@@ -402,7 +402,7 @@ fn s(v: &str) -> String {
     v.to_string()
 }
 
-/// Monta "a=1,b=2" em ordem alfabética, ou "normal".
+/// Builds "a=1,b=2" in alphabetical order, or "normal".
 fn variant(mut props: Vec<(&str, String)>) -> String {
     if props.is_empty() {
         return "normal".to_string();
@@ -424,7 +424,7 @@ fn nesw(bits: u32) -> Vec<(&'static str, String)> {
     vec![("north", b(bits & 1 != 0)), ("east", b(bits & 2 != 0)), ("south", b(bits & 4 != 0)), ("west", b(bits & 8 != 0))]
 }
 
-/// Arquivo de blockstate (sem `.json`) e variante; `None` para blocos sem modelo.
+/// Blockstate file (without `.json`) and variant; `None` for blocks without a model.
 pub fn location(id: u16, m: u16, bits: u32) -> Option<(String, String)> {
     if is_builtin(id) || id > 197 {
         return None;
@@ -876,14 +876,14 @@ mod tests {
     #[test]
     fn meta_to_variant() {
         assert_eq!(loc(1, 3, 0), ("diorite".into(), "normal".into()));
-        // Escada de carvalho, meta 0 = leste, metade de baixo.
+        // Oak stairs, meta 0 = east, bottom half.
         assert_eq!(loc(53, 0, 0).1, "facing=east,half=bottom,shape=straight");
         assert_eq!(loc(53, 7, 0).1, "facing=north,half=top,shape=straight");
-        // Laje de pedra em cima; laje dupla lisa.
+        // Stone slab on top; plain double slab.
         assert_eq!(loc(44, 8, 0), ("stone_slab".into(), "half=top".into()));
         assert_eq!(loc(43, 8, 0), ("stone_double_slab".into(), "all".into()));
         assert_eq!(loc(126, 5, 0), ("dark_oak_slab".into(), "half=bottom".into()));
-        // Tronco de bétula deitado no eixo X.
+        // Birch log lying on the X axis.
         assert_eq!(loc(17, 6, 0), ("birch_log".into(), "axis=x".into()));
         assert_eq!(loc(162, 13, 0), ("dark_oak_log".into(), "axis=none".into()));
         assert_eq!(loc(155, 3, 0), ("quartz_column".into(), "axis=x".into()));
@@ -892,7 +892,7 @@ mod tests {
 
     #[test]
     fn fence_with_neighbors() {
-        // Pedra ao norte e cerca a leste.
+        // Stone to the north and a fence to the east.
         let nb = |dx: i32, _dy: i32, dz: i32| match (dx, dz) {
             (0, -1) => 1 << 4,
             (1, 0) => 85 << 4,
@@ -900,18 +900,18 @@ mod tests {
         };
         let bits = actual_bits(&Simple, 85 << 4, [0; 3], &nb);
         assert_eq!(loc(85, 0, bits).1, "east=true,north=true,south=false,west=false");
-        // Cerca do Nether não liga na de madeira.
+        // Nether fence does not connect to the wooden one.
         let bits = actual_bits(&Simple, 113 << 4, [0; 3], &nb);
         assert_eq!(loc(113, 0, bits).1, "east=false,north=true,south=false,west=false");
     }
 
     #[test]
     fn stairs_corners() {
-        // Escada para leste (meta 0) com escada para norte (meta 3) atrás: canto externo.
+        // Stairs facing east (meta 0) with stairs facing north (meta 3) behind: outer corner.
         let nb = |dx: i32, _dy: i32, dz: i32| if (dx, dz) == (1, 0) { 53 << 4 | 3 } else { 0 };
         let bits = actual_bits(&Simple, 53 << 4, [0; 3], &nb);
         assert_eq!(loc(53, 0, bits).1, "facing=east,half=bottom,shape=outer_left");
-        // A mesma escada na frente: canto interno.
+        // The same stairs in front: inner corner.
         let nb = |dx: i32, _dy: i32, dz: i32| if (dx, dz) == (-1, 0) { 53 << 4 | 3 } else { 0 };
         let bits = actual_bits(&Simple, 53 << 4, [0; 3], &nb);
         assert_eq!(loc(53, 0, bits).1, "facing=east,half=bottom,shape=inner_left");
@@ -919,7 +919,7 @@ mod tests {
 
     #[test]
     fn door_halves_merge() {
-        // Porta de baixo virada (meta 1 -> facing sul), aberta; a de cima com dobradiça à direita.
+        // Bottom door turned (meta 1 -> facing south), open; the top one with the hinge on the right.
         let lower = 64 << 4 | 1 | 4;
         let upper = 64 << 4 | 8 | 1;
         let nb_l = move |_: i32, dy: i32, _: i32| if dy == 1 { upper } else { 0 };

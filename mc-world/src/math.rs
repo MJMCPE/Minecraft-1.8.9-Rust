@@ -1,4 +1,4 @@
-//! `net.minecraft.util.MathHelper`: seno/cosseno por tabela e `atan2` aproximado, como no jogo.
+//! `net.minecraft.util.MathHelper`: table sine/cosine and approximate `atan2`, as in the game.
 
 use std::sync::OnceLock;
 
@@ -23,7 +23,7 @@ pub fn cos(x: f32) -> f32 {
     sin_table()[((x * 10430.378f32 + 16384.0f32) as i32 & 0xFFFF) as usize]
 }
 
-/// Tabelas de `atan2`: `asin(i / 256)` e seu cosseno.
+/// `atan2` tables: `asin(i / 256)` and its cosine.
 fn atan_tables() -> &'static ([f64; 257], [f64; 257]) {
     static T: OnceLock<([f64; 257], [f64; 257])> = OnceLock::new();
     T.get_or_init(|| {

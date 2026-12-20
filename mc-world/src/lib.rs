@@ -1,4 +1,4 @@
-//! Mundo do cliente 1.8: chunks, tabela de blocos e geração de malha.
+//! 1.8 client world: chunks, block table and mesh generation.
 
 pub mod biome;
 pub mod blocks;
