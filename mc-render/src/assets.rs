@@ -1,4 +1,4 @@
-//! Leitura do jar 1.8.9 do jogador e montagem do atlas de blocos.
+//! Reading the player's 1.8.9 jar and assembling the block atlas.
 
 use image::RgbaImage;
 use mc_world::mesh::ATLAS_COLS;
@@ -7,13 +7,13 @@ pub use crate::resources::Jar;
 
 pub(crate) const TILE: u32 = 16;
 
-/// Tamanho máximo de um tile do atlas (32 colunas x 128 px = 4096 px de lado, 64 MiB).
+/// Maximum size of an atlas tile (32 columns x 128 px = 4096 px on a side, 64 MiB).
 pub const MAX_TILE: u32 = 128;
 
-/// Atlas RGBA com todos os níveis de mipmap (do tile inteiro até 1 px por textura).
+/// RGBA atlas with all mipmap levels (from the whole tile down to 1 px per texture).
 pub struct AtlasImage {
     pub size: u32,
-    /// Lado de cada tile em pixels (16 no jogo padrão; 32, 64, 128 com pacotes HD).
+    /// Side of each tile in pixels (16 in the default game; 32, 64, 128 with HD packs).
     pub tile: u32,
     pub levels: Vec<Vec<u8>>,
 }
@@ -29,8 +29,8 @@ fn missing_tile(tile: u32) -> RgbaImage {
     })
 }
 
-/// Textura virtual "@caminho:x,y,w,h+x,y,w,h": recortes de `textures/<caminho>.png`
-/// empilhados na vertical (coordenadas da textura em 64 px de largura), amostrados em `tile` px.
+/// Virtual texture "@path:x,y,w,h+x,y,w,h": cutouts of `textures/<path>.png`
+/// stacked vertically (texture coordinates at 64 px wide), sampled at `tile` px.
 fn virtual_tile(jar: &mut Jar, spec: &str, tile: u32) -> Option<RgbaImage> {
     let (path, rects) = spec.rsplit_once(':')?;
     let img = jar.texture(path)?;
@@ -64,8 +64,8 @@ fn virtual_tile(jar: &mut Jar, spec: &str, tile: u32) -> Option<RgbaImage> {
     Some(out)
 }
 
-/// A imagem de um bloco como veio do pacote (sem reduzir): tiras animadas viram só o primeiro
-/// quadro (o quadrado de cima), e `virtual_tile` já sai em `tile` px.
+/// A block's image as it came from the pack (without shrinking): animated strips become only the first
+/// frame (the top square), and `virtual_tile` already comes out at `tile` px.
 fn raw_tile(jar: &mut Jar, name: &str, tile: u32) -> Option<RgbaImage> {
     if let Some(spec) = name.strip_prefix('@') {
         return virtual_tile(jar, spec, tile);
@@ -78,8 +78,8 @@ fn raw_tile(jar: &mut Jar, name: &str, tile: u32) -> Option<RgbaImage> {
     Some(img)
 }
 
-/// Leva a imagem ao tamanho do tile: ampliação por vizinho mais próximo (como o filtro do jogo),
-/// redução por média quando o pacote passa do máximo do atlas.
+/// Brings the image to the tile size: nearest-neighbor upscaling (like the game's filter),
+/// downscaling by average when the pack exceeds the atlas maximum.
 fn fit_tile(img: RgbaImage, tile: u32) -> RgbaImage {
     let w = img.width().max(1);
     if w == tile && img.height() == tile {
@@ -91,17 +91,17 @@ fn fit_tile(img: RgbaImage, tile: u32) -> RgbaImage {
     RgbaImage::from_fn(tile, tile, |x, y| *img.get_pixel(x * w / tile, (y * img.height().max(1) / tile).min(img.height() - 1)))
 }
 
-/// Uma textura de bloco no tamanho do atlas (`tile` px) pelo nome usado na tabela de blocos.
+/// A block texture at the atlas size (`tile` px) by the name used in the block table.
 pub fn block_tile(jar: &mut Jar, name: &str, tile: u32) -> Option<RgbaImage> {
     Some(fit_tile(raw_tile(jar, name, tile)?, tile))
 }
 
-/// Lado do tile para estes `names`: a maior textura, em potência de 2 entre 16 e `MAX_TILE`.
+/// Tile side for these `names`: the largest texture, in a power of 2 between 16 and `MAX_TILE`.
 pub fn tile_size_for(jar: &mut Jar, names: &[String]) -> u32 {
     let widest = names
         .iter()
         .filter_map(|n| match n.strip_prefix('@') {
-            // Textura virtual: os recortes são em 64 px de largura; cada px vale largura/64 do pacote.
+            // Virtual texture: the cutouts are at 64 px wide; each px is worth width/64 of the pack.
             Some(spec) => spec.rsplit_once(':').and_then(|(p, _)| jar.texture(p)).map(|i| (i.width() / 4).max(1)),
             None => jar.texture(&format!("blocks/{n}")).map(|i| i.width()),
         })
@@ -110,7 +110,7 @@ pub fn tile_size_for(jar: &mut Jar, names: &[String]) -> u32 {
     widest.next_power_of_two().clamp(TILE, MAX_TILE)
 }
 
-/// Monta o atlas com `names` (índice = posição no vetor). Devolve também as que faltaram.
+/// Builds the atlas with `names` (index = position in the vector). Also returns those that were missing.
 pub fn build_atlas(jar: &mut Jar, names: &[String]) -> Result<(AtlasImage, Vec<String>), String> {
     let cols = ATLAS_COLS;
     if names.len() > (cols * cols) as usize {
@@ -133,7 +133,7 @@ pub fn build_atlas(jar: &mut Jar, names: &[String]) -> Result<(AtlasImage, Vec<S
         }
     }
 
-    // Mipmaps por média 2x2: as texturas são alinhadas em potências de 2, então nada vaza entre elas.
+    // 2x2 average mipmaps: the textures are aligned to powers of 2, so nothing leaks between them.
     let mut levels = vec![base];
     let mut s = size;
     while s > cols {
@@ -172,7 +172,7 @@ mod tests {
         assert_eq!(down.get_pixel(1, 1).0, [10, 20, 30, 255]);
     }
 
-    /// Pacote em pasta com tiles 16 e 64: o atlas passa para 64 px por tile e os pequenos são ampliados.
+    /// Folder pack with 16 and 64 tiles: the atlas goes to 64 px per tile and the small ones are upscaled.
     #[test]
     fn atlas_grows_with_hd_tiles() {
         let d = std::env::temp_dir().join(format!("mine-rs-atlas-{}", std::process::id()));
@@ -190,7 +190,7 @@ mod tests {
         let (atlas, missing) = build_atlas(&mut jar, &names).unwrap();
         assert_eq!((atlas.tile, atlas.size), (64, 64 * ATLAS_COLS));
         assert_eq!(missing, vec!["falta".to_string()]);
-        // 64 px -> 1 px: sete níveis (64, 32, 16, 8, 4, 2, 1 por tile).
+        // 64 px -> 1 px: seven levels (64, 32, 16, 8, 4, 2, 1 per tile).
         assert_eq!(atlas.levels.len(), 7);
         let px = |x: u32, y: u32| {
             let o = ((y * atlas.size + x) * 4) as usize;
@@ -198,11 +198,11 @@ mod tests {
         };
         assert_eq!(px(10, 10), [255, 0, 0]);
         assert_eq!(px(64 + 63, 63), [0, 255, 0]);
-        // Último nível: um pixel por tile (a média do tile).
+        // Last level: one pixel per tile (the tile's average).
         let last = atlas.levels.last().unwrap();
         assert_eq!(&last[0..3], &[255, 0, 0]);
         assert_eq!(&last[4..7], &[0, 255, 0]);
-        // Sem o pacote (pilha vazia) tudo falta e o atlas volta a 16 px.
+        // Without the packet (empty stack) everything is missing and the atlas goes back to 16 px.
         jar.set_packs(&[]);
         let (atlas, missing) = build_atlas(&mut jar, &names).unwrap();
         assert_eq!((atlas.tile, missing.len()), (16, 3));

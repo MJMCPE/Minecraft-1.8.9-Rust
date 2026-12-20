@@ -1,4 +1,4 @@
-//! Renderização com wgpu (Vulkan no Linux).
+//! Rendering with wgpu (Vulkan on Linux).
 
 pub mod anim;
 mod arena;

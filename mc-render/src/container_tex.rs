@@ -1,11 +1,11 @@
-//! Texturas das telas de container, guardadas na metade de baixo do atlas da GUI (y >= 2048).
-//! Cada textura de 256x256 do jar ocupa uma vaga de 256 px; o resto são recortes pequenos.
+//! Container screen textures, stored in the bottom half of the GUI atlas (y >= 2048).
+//! Each 256x256 jar texture takes a 256 px slot; the rest are small cutouts.
 
 use image::RgbaImage;
 
 use crate::assets::Jar;
 
-/// Início da área extra do atlas (a de cima é de `ui.rs`).
+/// Start of the atlas's extra area (the top one belongs to `ui.rs`).
 pub const EXTRA_Y: u32 = 2048;
 
 macro_rules! slot {
@@ -30,20 +30,20 @@ slot!(TAB_ITEM_SEARCH, 4, 1);
 slot!(TABS, 5, 1);
 slot!(BOOK, 6, 1);
 slot!(ACHIEVEMENT_BG, 2, 2);
-/// `font/ascii_sga.png` (128x128): fonte "standard galactic" das runas do encantamento.
+/// `font/ascii_sga.png` (128x128): "standard galactic" font of the enchanting runes.
 pub const SGA_FONT: (u32, u32) = (7 * 256, EXTRA_Y + 256);
-/// `items/empty_armor_slot_{helmet,chestplate,leggings,boots}.png` (16x16), um ao lado do outro.
+/// `items/empty_armor_slot_{helmet,chestplate,leggings,boots}.png` (16x16), side by side.
 pub const EMPTY_ARMOR: (u32, u32) = (0, EXTRA_Y + 512);
-/// `entity/sign.png` (64x32), para a placa de `GuiEditSign`.
+/// `entity/sign.png` (64x32), for the `GuiEditSign` sign.
 pub const SIGN: (u32, u32) = (256, EXTRA_Y + 512);
-/// Imagens desenhadas por software a cada quadro (livro do encantamento, placa, cavalo, jogador):
-/// duas faixas de 1024x256.
+/// Images drawn in software every frame (enchanting book, sign, horse, player):
+/// two 1024x256 strips.
 pub const LIVE: [(u32, u32); 2] = [(0, EXTRA_Y + 768), (1024, EXTRA_Y + 768)];
 pub const LIVE_W: u32 = 1024;
 pub const LIVE_H: u32 = 256;
 
-/// Textura do jar (`gui/container/...`) e onde ela fica no atlas.
-/// Caminho, posição no atlas e tamanho lógico (a largura da textura padrão).
+/// Jar texture (`gui/container/...`) and where it sits in the atlas.
+/// Path, position in the atlas and logical size (the default texture's width).
 const TEXTURES: &[(&str, (u32, u32), u32)] = &[
     ("gui/container/furnace", FURNACE, 256),
     ("gui/container/crafting_table", CRAFTING_TABLE, 256),
@@ -64,8 +64,8 @@ const TEXTURES: &[(&str, (u32, u32), u32)] = &[
     ("gui/achievement/achievement_background", ACHIEVEMENT_BG, 256),
 ];
 
-/// Grava as texturas das telas de container no atlas (`put` copia a imagem na origem dada).
-/// `put(imagem, x, y, largura lógica)`.
+/// Writes the container screen textures to the atlas (`put` copies the image at the given origin).
+/// `put(image, x, y, logical width)`.
 pub fn put_all(jar: &mut Jar, put: &mut dyn FnMut(&RgbaImage, u32, u32, u32)) {
     for (path, at, logical) in TEXTURES {
         if let Some(img) = jar.texture(path) {

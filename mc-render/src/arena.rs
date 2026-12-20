@@ -1,20 +1,20 @@
-//! Malhas das seções num buffer grande de vértices e noutro de índices: cada camada do terreno sai num
-//! desenho indireto só (`multi_draw_indexed_indirect`), em vez de trocar os buffers e desenhar seção por seção.
+//! Section meshes in one big vertex buffer and another for indices: each terrain layer goes out in a
+//! single indirect draw (`multi_draw_indexed_indirect`), instead of switching buffers and drawing section by section.
 
 use std::collections::BTreeMap;
 
-/// Pedaço de um buffer grande, em elementos (vértices ou índices).
+/// Piece of a big buffer, in elements (vertices or indices).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Slice {
     pub start: u32,
     pub len: u32,
 }
 
-/// Espaço livre por primeiro-que-cabe, com vizinhos livres fundidos; o fim usado (`top`) recua quando o último
-/// pedaço volta. Só contas, sem GPU.
+/// Free space by first-fit, with free neighbors merged; the used end (`top`) pulls back when the last
+/// piece returns. Just arithmetic, no GPU.
 #[derive(Default, Debug)]
 pub struct Alloc {
-    /// início -> tamanho dos buracos livres abaixo de `top`.
+    /// start -> size of the free holes below `top`.
     free: BTreeMap<u32, u32>,
     top: u32,
 }
@@ -57,7 +57,7 @@ impl Alloc {
     }
 }
 
-/// Buffer da GPU que cresce (cópia na própria GPU) com um `Alloc` por cima.
+/// GPU buffer that grows (copy on the GPU itself) with an `Alloc` on top.
 pub struct Pool {
     pub buf: wgpu::Buffer,
     cap: u32,
@@ -77,7 +77,7 @@ impl Pool {
         Self { buf, cap, elem, usage, label, max, alloc: Alloc::default() }
     }
 
-    /// Copia `data` para um pedaço novo; `None` se nem o buffer no tamanho máximo comporta.
+    /// Copies `data` into a new piece; `None` if not even the buffer at maximum size holds it.
     pub fn put(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, data: &[u8]) -> Option<Slice> {
         let len = (data.len() as u64 / self.elem) as u32;
         let s = self.alloc.alloc(len);
@@ -96,8 +96,8 @@ impl Pool {
         self.alloc.release(s);
     }
 
-    /// Dobra o buffer e copia o conteúdo na GPU. As escritas pendentes no buffer velho entram antes da cópia
-    /// (a fila aplica os `write_buffer` no começo do próximo envio).
+    /// Doubles the buffer and copies the contents on the GPU. Pending writes to the old buffer go in before the copy
+    /// (the queue applies the `write_buffer`s at the start of the next submit).
     fn grow(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, need: u32) {
         let cap = need.max(self.cap.saturating_mul(2)).min(self.max);
         let buf = device.create_buffer(&wgpu::BufferDescriptor { label: Some(self.label), size: cap as u64 * self.elem, usage: self.usage, mapped_at_creation: false });
@@ -121,14 +121,14 @@ mod tests {
         let z = a.alloc(7);
         assert_eq!((x.start, y.start, z.start, a.top()), (0, 10, 15, 22));
         a.release(x);
-        // Cabe no buraco do começo.
+        // Fits in the hole at the start.
         let w = a.alloc(4);
         assert_eq!(w.start, 0);
         a.release(y);
-        // 4..10 e 10..15 viram um buraco só de 11.
+        // 4..10 and 10..15 become a single hole of 11.
         let v = a.alloc(11);
         assert_eq!(v.start, 4);
-        // O último volta e o fim recua.
+        // The last one returns and the end pulls back.
         a.release(z);
         assert_eq!(a.top(), 15);
         a.release(v);

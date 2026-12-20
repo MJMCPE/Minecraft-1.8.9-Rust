@@ -1,6 +1,6 @@
-//! Geometria do céu da 1.8.9: domo (`RenderGlobal.renderSky`/`generateSky`), estrelas
-//! (`renderStars`), sol, lua, nascer/pôr do sol, céu do End e nuvens (rápidas e fancy).
-//! Tudo em coordenadas relativas ao olho; cada `SkyDraw` leva a matriz do modelo.
+//! 1.8.9 sky geometry: dome (`RenderGlobal.renderSky`/`generateSky`), stars
+//! (`renderStars`), sun, moon, sunrise/sunset, End sky and clouds (fast and fancy).
+//! Everything in eye-relative coordinates; each `SkyDraw` carries the model matrix.
 
 use glam::{Mat4, Vec3};
 use mc_world::jmath::{cos, sin, JRandom};
@@ -43,10 +43,10 @@ pub struct SkyDraw {
     pub depth_write: bool,
     pub color_write: bool,
     pub alpha_test: bool,
-    /// Multiplicador do plano distante da projeção (`farPlaneDistance * mul`): céu 2, nuvens 4, resto √2.
+    /// Projection far plane multiplier (`farPlaneDistance * mul`): sky 2, clouds 4, rest √2.
     pub far_mul: f32,
     pub model: Mat4,
-    /// Lista de triângulos (os quadrados do Java já vêm divididos em dois).
+    /// Triangle list (Java's squares already come split in two).
     pub verts: Vec<SkyVertex>,
 }
 
@@ -55,7 +55,7 @@ impl SkyDraw {
         Self { tex, blend, fog: false, depth_test: false, depth_write: false, color_write: true, alpha_test: false, far_mul: 2.0, model, verts: Vec::new() }
     }
 
-    /// Quadrado na ordem de vértices do Java (GL_QUADS).
+    /// Square in Java's vertex order (GL_QUADS).
     pub fn quad(&mut self, v: [SkyVertex; 4]) {
         self.verts.extend_from_slice(&[v[0], v[1], v[2], v[0], v[2], v[3]]);
     }
@@ -69,7 +69,7 @@ fn rot(deg: f32, axis: Vec3) -> Mat4 {
     Mat4::from_axis_angle(axis, deg.to_radians())
 }
 
-/// Vértices de `RenderGlobal.renderStars` (1500 tentativas, semente 10842).
+/// Vertices of `RenderGlobal.renderStars` (1500 attempts, seed 10842).
 pub fn star_vertices() -> Vec<[f32; 3]> {
     let mut rng = JRandom::new(10842);
     let mut out = Vec::new();
@@ -107,7 +107,7 @@ pub fn star_vertices() -> Vec<[f32; 3]> {
     out
 }
 
-/// `RenderGlobal.renderSky(builder, y, flip)`: grade de quadrados 64x64 de -384 a 384.
+/// `RenderGlobal.renderSky(builder, y, flip)`: grid of 64x64 squares from -384 to 384.
 fn dome(y: f32, flip: bool, color: [f32; 4], d: &mut SkyDraw) {
     let mut k = -384;
     while k <= 384 {
@@ -126,7 +126,7 @@ fn dome(y: f32, flip: bool, color: [f32; 4], d: &mut SkyDraw) {
     }
 }
 
-/// Tudo que o céu consulta, já calculado pelo `sky.rs`.
+/// Everything the sky queries, already computed by `sky.rs`.
 pub struct SkyFrame {
     pub dimension: i32,
     pub surface: bool,
@@ -141,11 +141,11 @@ pub struct SkyFrame {
     pub eye_above_horizon: f64,
 }
 
-/// `RenderGlobal.renderSky(pt, pass)`: todas as chamadas de desenho do céu, em ordem.
+/// `RenderGlobal.renderSky(pt, pass)`: all the sky's draw calls, in order.
 pub fn sky_draws(f: &SkyFrame) -> Vec<SkyDraw> {
     let mut out = Vec::new();
     if f.dimension == 1 {
-        // renderSkyEnd: seis faces com a textura do End, cor 40/255.
+        // renderSkyEnd: six faces with the End texture, color 40/255.
         let c = [40.0 / 255.0, 40.0 / 255.0, 40.0 / 255.0, 1.0];
         for i in 0..6 {
             let m = match i {
@@ -171,13 +171,13 @@ pub fn sky_draws(f: &SkyFrame) -> Vec<SkyDraw> {
         return out;
     }
     let [r, g, b] = f.sky_color;
-    // Domo do céu, com neblina.
+    // Sky dome, with fog.
     let mut d = SkyDraw::new(SkyTex::White, SkyBlend::Opaque, Mat4::IDENTITY);
     d.fog = true;
     dome(16.0, false, [r, g, b, 1.0], &mut d);
     out.push(d);
 
-    // Nascer/pôr do sol: leque colorido.
+    // Sunrise/sunset: colored fan.
     if let Some(a) = f.sunrise {
         let sgn = if sin(f.angle * PI * 2.0) < 0.0 { 180.0 } else { 0.0 };
         let m = rot(90.0, Vec3::X) * rot(sgn, Vec3::Z) * rot(90.0, Vec3::Z);
@@ -194,7 +194,7 @@ pub fn sky_draws(f: &SkyFrame) -> Vec<SkyDraw> {
         out.push(d);
     }
 
-    // Sol, lua e estrelas (mesma rotação), aditivos.
+    // Sun, moon and stars (same rotation), additive.
     let m = rot(-90.0, Vec3::Y) * rot(f.angle * 360.0, Vec3::X);
     let a = 1.0 - f.rain;
     let mut sun = SkyDraw::new(SkyTex::Sun, SkyBlend::Additive, m);
@@ -219,7 +219,7 @@ pub fn sky_draws(f: &SkyFrame) -> Vec<SkyDraw> {
         out.push(st);
     }
 
-    // Abaixo do horizonte: plano preto e caixa escura quando o olho está abaixo de 63.
+    // Below the horizon: black plane and dark box when the eye is below 63.
     let d0 = f.eye_above_horizon;
     let black = [0.0, 0.0, 0.0, 1.0];
     if d0 < 0.0 {
@@ -246,17 +246,17 @@ pub fn sky_draws(f: &SkyFrame) -> Vec<SkyDraw> {
     out
 }
 
-/// Dados das nuvens (`renderClouds`).
+/// Cloud data (`renderClouds`).
 pub struct CloudFrame {
-    /// 1 = rápidas, 2 = fancy.
+    /// 1 = fast, 2 = fancy.
     pub mode: u8,
     pub color: [f32; 3],
-    /// Altura do olho interpolada.
+    /// Interpolated eye height.
     pub eye_y: f32,
     pub cloud_height: f32,
     /// `cloudTickCounter + pt`.
     pub ticks: f64,
-    /// Posição X/Z do olho interpolada.
+    /// Interpolated eye X/Z position.
     pub x: f64,
     pub z: f64,
 }
@@ -300,7 +300,7 @@ pub fn cloud_draws(c: &CloudFrame) -> Vec<SkyDraw> {
         out.push(d);
         return out;
     }
-    // Fancy: caixas de 12x4x12 blocos; duas passagens (profundidade e cor).
+    // Fancy: boxes of 12x4x12 blocks; two passes (depth and color).
     let d0 = (c.x + c.ticks * 0.029999999329447746) / 12.0;
     let d2 = c.z / 12.0 + 0.33000001311302185;
     let i = (d0 / 2048.0).floor() as i32;
@@ -318,7 +318,7 @@ pub fn cloud_draws(c: &CloudFrame) -> Vec<SkyDraw> {
     let f20 = (d2 - d2.floor()) as f32;
     let eps = 9.765625E-4f32;
     let mut verts: Vec<SkyVertex> = Vec::new();
-    // As posições já levam a escala (12, 1, 12) do `GlStateManager.scale`.
+    // The positions already carry the (12, 1, 12) scale of `GlStateManager.scale`.
     let mut q = |p: [[f32; 3]; 4], uv: [[f32; 2]; 4], col: [f32; 3]| {
         let c4 = [col[0], col[1], col[2], 0.8];
         let vs = [v([p[0][0] * 12.0, p[0][1], p[0][2] * 12.0], uv[0], c4), v([p[1][0] * 12.0, p[1][1], p[1][2] * 12.0], uv[1], c4), v([p[2][0] * 12.0, p[2][1], p[2][2] * 12.0], uv[2], c4), v([p[3][0] * 12.0, p[3][1], p[3][2] * 12.0], uv[3], c4)];
@@ -412,17 +412,17 @@ pub fn cloud_draws(c: &CloudFrame) -> Vec<SkyDraw> {
     out
 }
 
-/// O que `EntityRenderer.renderRainSnow` pergunta ao mundo.
+/// What `EntityRenderer.renderRainSnow` asks the world.
 pub trait WeatherWorld {
-    /// `World.getBiomeGenForCoords`: id do bioma da coluna.
+    /// `World.getBiomeGenForCoords`: biome id of the column.
     fn biome(&self, x: i32, z: i32) -> u8;
     /// `World.getPrecipitationHeight(pos).getY()`.
     fn precipitation_height(&self, x: i32, z: i32) -> i32;
-    /// (céu, bloco) de `getCombinedLight(pos, 0)`.
+    /// (sky, block) of `getCombinedLight(pos, 0)`.
     fn light(&self, x: i32, y: i32, z: i32) -> (u8, u8);
 }
 
-/// Parâmetros de um quadro de chuva/neve.
+/// Parameters of a rain/snow frame.
 pub struct WeatherFrame<'a> {
     /// `world.getRainStrength(pt)`.
     pub strength: f32,
@@ -430,15 +430,15 @@ pub struct WeatherFrame<'a> {
     /// `rendererUpdateCount`.
     pub ticks: i32,
     pub pt: f32,
-    /// `entity.posX/Y/Z` (posição do tick, sem interpolar).
+    /// `entity.posX/Y/Z` (tick position, not interpolated).
     pub pos: [f64; 3],
-    /// Posição interpolada dos pés (`lastTickPos + (pos - lastTickPos) * pt`).
+    /// Interpolated feet position (`lastTickPos + (pos - lastTickPos) * pt`).
     pub feet: [f64; 3],
-    /// `EntityRenderer.lightmapColors` (céu * 16 + bloco), em gama.
+    /// `EntityRenderer.lightmapColors` (sky * 16 + block), in gamma.
     pub lightmap: &'a [[u8; 3]; 256],
 }
 
-/// `rainXCoords`/`rainYCoords` do construtor do `EntityRenderer` (32x32).
+/// `rainXCoords`/`rainYCoords` from the `EntityRenderer` constructor (32x32).
 fn rain_coords() -> &'static [(f32, f32); 1024] {
     static T: std::sync::OnceLock<Box<[(f32, f32); 1024]>> = std::sync::OnceLock::new();
     T.get_or_init(|| {
@@ -455,9 +455,9 @@ fn rain_coords() -> &'static [(f32, f32); 1024] {
     })
 }
 
-/// `EntityRenderer.renderRainSnow`: quadrados de chuva e neve ao redor do jogador. A geometria sai
-/// relativa aos pés (o `setTranslation(-d0, -d1, -d2)` do Java); o chamador aplica o deslocamento da câmera.
-/// Devolve no máximo dois desenhos (chuva e neve), nessa ordem.
+/// `EntityRenderer.renderRainSnow`: rain and snow squares around the player. The geometry comes out
+/// relative to the feet (Java's `setTranslation(-d0, -d1, -d2)`); the caller applies the camera offset.
+/// Returns at most two draws (rain and snow), in that order.
 pub fn weather_draws(f: &WeatherFrame, world: &dyn WeatherWorld) -> Vec<SkyDraw> {
     let strength = f.strength;
     if strength <= 0.0 {
@@ -486,7 +486,7 @@ pub fn weather_draws(f: &WeatherFrame, world: &dyn WeatherWorld) -> Vec<SkyDraw>
         for l1 in (i - i1)..=(i + i1) {
             let i2 = ((k1 - k + 16) * 32 + l1 - i + 16) as usize;
             let (cx, cy) = coords[i2];
-            // O índice central (0/0) é NaN no Java: o quadrado some na rasterização.
+            // The central index (0/0) is NaN in Java: the square vanishes in rasterization.
             if cx.is_nan() || cy.is_nan() {
                 continue;
             }
@@ -539,7 +539,7 @@ pub fn weather_draws(f: &WeatherFrame, world: &dyn WeatherWorld) -> Vec<SkyDraw>
                 let d9 = rng.next_double() + f1 as f64 * 0.01 * (rng.next_gaussian() as f32) as f64;
                 let d10 = rng.next_double() + (f1 * (rng.next_gaussian() as f32)) as f64 * 0.001;
                 let a = ((1.0 - dist * dist) * 0.3 + 0.5) * strength;
-                // `(getCombinedLight * 3 + 15728880) / 4`: clareia a luz da neve.
+                // `(getCombinedLight * 3 + 15728880) / 4`: brightens the snow light.
                 let packed = ((sky as i32) << 20 | (blk as i32) << 4) * 3 + 15728880;
                 let i4 = packed / 4;
                 let (s4, b4) = (((i4 >> 16) & 0xFFFF) >> 4, (i4 & 0xFFFF) >> 4);

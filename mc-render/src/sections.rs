@@ -1,9 +1,9 @@
-//! Conjunto de seções numa grade em volta da câmera, sem hash: a lista do `setupTerrain`
-//! (as seções que a BFS alcançou) e as marcas da própria BFS.
+//! Set of sections on a grid around the camera, without a hash: the `setupTerrain` list
+//! (the sections the BFS reached) and the BFS's own marks.
 
 type Key = (i32, i32, i32);
 
-/// Grade de colunas `(2r + 1)²` centrada em `(ox, oz)`, 16 seções de altura cada.
+/// Grid of `(2r + 1)²` columns centered on `(ox, oz)`, 16 sections tall each.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SectionSet {
     ox: i32,
@@ -15,20 +15,20 @@ pub struct SectionSet {
 }
 
 impl SectionSet {
-    /// Vazio, cobrindo `r` colunas para cada lado de `(cx, cz)`.
+    /// Empty, covering `r` columns on each side of `(cx, cz)`.
     pub fn new(cx: i32, cz: i32, r: i32) -> Self {
         let r = r.max(0);
         let w = 2 * r + 1;
         Self { ox: cx, oz: cz, r, w, bits: vec![false; (w * w * 16) as usize], len: 0 }
     }
 
-    /// Índice da coluna (sem a altura) dentro da grade.
+    /// Column index (without the height) within the grid.
     pub fn column(&self, cx: i32, cz: i32) -> Option<usize> {
         let (dx, dz) = (cx - self.ox + self.r, cz - self.oz + self.r);
         (dx >= 0 && dz >= 0 && dx < self.w && dz < self.w).then(|| (dx * self.w + dz) as usize)
     }
 
-    /// Lado da grade em colunas e a coluna do canto (para percorrer as colunas).
+    /// Grid side in columns and the corner column (to walk the columns).
     pub fn bounds(&self) -> (i32, i32, i32) {
         (self.ox - self.r, self.oz - self.r, self.w)
     }
@@ -44,7 +44,7 @@ impl SectionSet {
         self.index(k).is_some_and(|i| self.bits[i])
     }
 
-    /// Marca a seção; `true` quando ela ainda não estava (fora da grade não entra).
+    /// Marks the section; `true` when it was not already marked (outside the grid it does not go in).
     pub fn insert(&mut self, k: Key) -> bool {
         match self.index(&k) {
             Some(i) if !self.bits[i] => {

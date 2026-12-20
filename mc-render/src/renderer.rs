@@ -15,18 +15,18 @@ const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const SHADER: &str = r#"
 struct Globals {
     view_proj: mat4x4<f32>,
-    // rgb = cor da neblina (gama), w = 0
+    // rgb = fog color (gamma), w = 0
     fog_color: vec4<f32>,
-    // x = início, y = fim, z = densidade, w = modo (0 linear, 1 exp)
+    // x = start, y = end, z = density, w = mode (0 linear, 1 exp)
     fog: vec4<f32>,
     camera: vec4<f32>,
-    // largura, altura, escala da GUI
+    // width, height, GUI scale
     screen: vec4<f32>,
-    // EntityRenderer.updateLightmap: índice = céu * 16 + bloco (rgb em gama)
+    // EntityRenderer.updateLightmap: index = sky * 16 + block (rgb in gamma)
     lightmap: array<vec4<f32>, 256>,
-    // Terreno de longe (opção "Distância LOD"): xy = coluna do jogador.
+    // Far terrain ("LOD distance" option): xy = player column.
     lod: vec4<f32>,
-    // Colunas desenhadas pelo terreno de perto, numa grade 65 x 65 em volta de `lod.xy` (bit z * 65 + x).
+    // Columns drawn by the near terrain, on a 65 x 65 grid around `lod.xy` (bit z * 65 + x).
     near_mask: array<vec4<u32>, 34>,
 };
 @group(0) @binding(0) var<uniform> g: Globals;
@@ -44,11 +44,11 @@ struct VsOut {
     @location(0) uv: vec2<f32>,
     @location(1) color: vec4<f32>,
     @location(2) wpos: vec3<f32>,
-    // Tinta de dano/piscar: rgb já vezes o mapa de luz e o alfa da mistura (`setBrightness`).
+    // Damage/flash tint: rgb already times the light map and the blend alpha (`setBrightness`).
     @location(3) ov: vec4<f32>,
 };
 
-// GL_LINEAR sobre o lightmap 16x16 (u = bloco, v = céu), como a unidade de textura 1 do jogo.
+// GL_LINEAR over the 16x16 lightmap (u = block, v = sky), like the game's texture unit 1.
 fn light_at(sky: f32, blk: f32) -> vec3<f32> {
     let s = clamp(sky, 0.0, 15.0);
     let b = clamp(blk, 0.0, 15.0);
@@ -81,10 +81,10 @@ fn vs_main(v: VsIn) -> VsOut {
     var o: VsOut;
     o.clip = g.view_proj * vec4<f32>(v.pos, 1.0);
     o.uv = v.uv;
-    // Tudo em espaço gama, como o OpenGL fixo: textura * cor do vértice * mapa de luz.
+    // Everything in gamma space, like fixed-function OpenGL: texture * vertex color * light map.
     o.color = vec4<f32>(v.color.rgb * light_at(v.light.x * 15.0, v.light.y * 15.0) * v.light.z, v.color.a);
     o.wpos = v.pos;
-    // light.w: bit 7 = branco (senão vermelho); 7 bits baixos = alfa da mistura * 127.
+    // light.w: bit 7 = white (otherwise red); low 7 bits = blend alpha * 127.
     let w = round(v.light.w * 255.0);
     let white = w >= 128.0;
     let a = select(w, w - 128.0, white) / 127.0;
@@ -98,9 +98,9 @@ fn shade(i: VsOut) -> vec4<f32> {
 }
 
 fn shade_texel(i: VsOut, t: vec4<f32>) -> vec4<f32> {
-    // lerp(textura x cor, cor da tinta, a) x luz: a luz já está em `color` e em `ov`.
+    // lerp(texture x color, tint color, a) x light: the light is already in `color` and in `ov`.
     let c = vec4<f32>(t.rgb * i.color.rgb * (1.0 - i.ov.a) + i.ov.rgb, t.a * i.color.a);
-    // GL_NV_fog_distance (radial): distância 3D até o olho.
+    // GL_NV_fog_distance (radial): 3D distance to the eye.
     return vec4<f32>(fog_mix(c.rgb, length(i.wpos - g.camera.xyz), g.fog, g.fog_color.rgb), c.a);
 }
 
@@ -113,14 +113,14 @@ fn fs_cutout(i: VsOut) -> @location(0) vec4<f32> {
     return vec4<f32>(c.rgb, 1.0);
 }
 
-// SOLID: `EntityRenderer.renderWorldPass` desliga o teste de alfa. Sem `discard`, o teste de profundidade
-// roda antes do sombreamento e corta o que fica escondido.
+// SOLID: `EntityRenderer.renderWorldPass` turns off the alpha test. Without `discard`, the depth test
+// runs before shading and culls what is hidden.
 @fragment
 fn fs_solid_block(i: VsOut) -> @location(0) vec4<f32> {
     return vec4<f32>(shade(i).rgb, 1.0);
 }
 
-// CUTOUT: o mesmo recorte, mas `setBlurMipmap(false, false)`: só o nível 0 da textura.
+// CUTOUT: the same cutout, but `setBlurMipmap(false, false)`: only level 0 of the texture.
 @fragment
 fn fs_cutout_block_nomip(i: VsOut) -> @location(0) vec4<f32> {
     let c = shade_texel(i, textureSampleLevel(tex, samp, i.uv, 0.0));
@@ -131,7 +131,7 @@ fn fs_cutout_block_nomip(i: VsOut) -> @location(0) vec4<f32> {
 }
 
 // CUTOUT_MIPPED: `alphaFunc(GREATER, 0.5)` do `EntityRenderer.renderWorld`.
-// As entidades e a mão mantêm o limiar 0,1 (`fs_cutout`).
+// Entities and the hand keep the 0.1 threshold (`fs_cutout`).
 @fragment
 fn fs_cutout_block(i: VsOut) -> @location(0) vec4<f32> {
     let c = shade(i);
@@ -141,7 +141,7 @@ fn fs_cutout_block(i: VsOut) -> @location(0) vec4<f32> {
     return vec4<f32>(c.rgb, 1.0);
 }
 
-// Terreno de longe: some onde o terreno de perto desenha a coluna (sem faixa dupla nem buraco na borda).
+// Far terrain: disappears where the near terrain draws the column (no double strip or hole at the edge).
 fn near_drawn(p: vec3<f32>) -> bool {
     let c = vec2<i32>(floor(p.xz / 16.0)) - vec2<i32>(g.lod.xy) + vec2<i32>(32, 32);
     if (c.x < 0 || c.y < 0 || c.x > 64 || c.y > 64) {
@@ -160,7 +160,7 @@ fn fs_far(i: VsOut) -> @location(0) vec4<f32> {
     return vec4<f32>(shade(i).rgb, 1.0);
 }
 
-// Água de longe: como a de perto (`fs_translucent`), com o mesmo recorte.
+// Far water: like the near one (`fs_translucent`), with the same cutout.
 @fragment
 fn fs_far_water(i: VsOut) -> @location(0) vec4<f32> {
     if (near_drawn(i.wpos)) {
@@ -169,7 +169,7 @@ fn fs_far_water(i: VsOut) -> @location(0) vec4<f32> {
     return shade(i);
 }
 
-// Partículas: mistura com recorte em 1/255 (`alphaFunc(GREATER, 0.003921569)`).
+// Particles: blend with cutout at 1/255 (`alphaFunc(GREATER, 0.003921569)`).
 @fragment
 fn fs_particle(i: VsOut) -> @location(0) vec4<f32> {
     let c = shade(i);
@@ -184,14 +184,14 @@ fn fs_translucent(i: VsOut) -> @location(0) vec4<f32> {
     return shade(i);
 }
 
-// Geometria do céu/nuvens/chuva: posições relativas ao olho, uma matriz por desenho.
+// Sky/cloud/rain geometry: eye-relative positions, one matrix per draw.
 struct Obj {
     mvp: mat4x4<f32>,
     model: mat4x4<f32>,
     color: vec4<f32>,
-    // parâmetros da neblina (w < 0 desliga)
+    // fog parameters (w < 0 turns it off)
     fog: vec4<f32>,
-    // x = teste alfa (> 0.1)
+    // x = alpha test (> 0.1)
     flags: vec4<f32>,
 };
 @group(1) @binding(0) var<uniform> obj: Obj;
@@ -244,12 +244,12 @@ fn vs_ui(v: UiIn) -> UiOut {
     let p = v.pos * g.screen.z;
     o.clip = vec4<f32>(p.x / g.screen.x * 2.0 - 1.0, 1.0 - p.y / g.screen.y * 2.0, 0.0, 1.0);
     o.uv = v.uv;
-    // A GUI mistura em espaço gama (textura e alvo sem sRGB), como o jogo original.
+    // The GUI blends in gamma space (non-sRGB texture and target), like the original game.
     o.color = v.color;
     return o;
 }
 
-// misc/vignette guardada com a luminância no alfa: a saída é luminância x cor, para o ZERO, ONE_MINUS_SRC_COLOR.
+// misc/vignette stored with luminance in alpha: the output is luminance x color, for ZERO, ONE_MINUS_SRC_COLOR.
 @fragment
 fn fs_vignette(i: UiOut) -> @location(0) vec4<f32> {
     let l = textureSample(tex, samp, i.uv).a;
@@ -278,24 +278,24 @@ fn fs_overlay() -> @location(0) vec4<f32> {
 
 pub struct Camera {
     pub eye: Vec3,
-    /// Graus, convenção do Minecraft (0 = +Z, cresce no sentido horário).
+    /// Degrees, Minecraft convention (0 = +Z, grows clockwise).
     pub yaw: f32,
-    /// Graus, positivo olha para baixo.
+    /// Degrees, positive looks down.
     pub pitch: f32,
     pub fov_deg: f32,
-    /// Em blocos.
+    /// In blocks.
     pub view_distance: f32,
-    /// Matriz de visão completa (balanço, dano, terceira pessoa); `None` = olho + yaw/pitch.
+    /// Full view matrix (bob, damage, third person); `None` = eye + yaw/pitch.
     pub view: Option<Mat4>,
-    /// A visão do céu: a mesma câmera com a origem no olho do jogador (sem a posição no mundo); `None` = só os giros
+    /// The sky view: the same camera with the origin at the player's eye (without the position in the world); `None` = only the rotations
     /// do yaw/pitch.
     pub sky_view: Option<Mat4>,
 }
 
 impl Camera {
-    /// A visão em que o céu, as nuvens e a chuva são desenhados (`renderSky` usa a modelview do mundo). Sem a visão
-    /// completa, os giros do `orientCamera` (pitch em X e yaw + 180 em Y): ao contrário de um `look_to` com o Y
-    /// para cima, não degeneram olhando reto para cima ou para baixo (o céu "pulava" de posição no nadir).
+    /// The view the sky, clouds and rain are drawn in (`renderSky` uses the world modelview). Without the full
+    /// view, `orientCamera`'s rotations (pitch on X and yaw + 180 on Y): unlike a `look_to` with Y
+    /// up, they do not degenerate when looking straight up or down (the sky used to "jump" position at the nadir).
     pub fn sky_view(&self) -> Mat4 {
         self.sky_view.unwrap_or_else(|| Mat4::from_rotation_x(self.pitch.to_radians()) * Mat4::from_rotation_y((self.yaw + 180.0).to_radians()))
     }
@@ -305,23 +305,23 @@ impl Camera {
         Vec3::new(-y.sin() * p.cos(), -p.sin(), y.cos() * p.cos())
     }
 
-    /// Direita na tela (para textos virados para a câmera).
+    /// Right on the screen (for texts facing the camera).
     pub fn right(&self) -> Vec3 {
         let y = self.yaw.to_radians();
         Vec3::new(-y.cos(), 0.0, -y.sin())
     }
 }
 
-/// Céu e luz do momento (cores em gama, como o OpenGL fixo do jogo).
+/// Sky and light of the moment (colors in gamma, like the game's fixed-function OpenGL).
 #[derive(Clone)]
 pub struct Sky {
-    /// `glClearColor` e cor da neblina (`EntityRenderer.updateFogColor`).
+    /// `glClearColor` and fog color (`EntityRenderer.updateFogColor`).
     pub fog_color: [f32; 3],
-    /// Neblina do mundo (`setupFog(0)`): início, fim, densidade, modo (0 linear, 1 exp).
+    /// World fog (`setupFog(0)`): start, end, density, mode (0 linear, 1 exp).
     pub fog_world: [f32; 4],
-    /// Neblina do céu (`setupFog(-1)`).
+    /// Sky fog (`setupFog(-1)`).
     pub fog_sky: [f32; 4],
-    /// `EntityRenderer.lightmapColors`: índice = céu * 16 + bloco.
+    /// `EntityRenderer.lightmapColors`: index = sky * 16 + block.
     pub lightmap: [[u8; 3]; 256],
 }
 
@@ -338,19 +338,19 @@ pub enum Tex {
     Custom(u32),
 }
 
-/// Geometria montada a cada quadro (entidades, nomes, seleção).
+/// Geometry assembled every frame (entities, names, selection).
 pub struct DrawItem {
     pub tex: Tex,
     pub geo: Geometry,
     pub translucent: bool,
 }
 
-/// Mão/item em primeira pessoa (`EntityRenderer.renderHand`): geometria já no espaço
-/// da câmera, desenhada por cima do mundo com o depth limpo e projeção própria.
+/// First-person hand/item (`EntityRenderer.renderHand`): geometry already in camera
+/// space, drawn over the world with depth cleared and its own projection.
 pub struct HandPass {
     pub proj: Mat4,
     pub models: Vec<DrawItem>,
-    /// `ItemRenderer.renderOverlays` depois da mão: sem teste de profundidade (`depthFunc(519)`).
+    /// `ItemRenderer.renderOverlays` after the hand: without a depth test (`depthFunc(519)`).
     pub overlays: Vec<DrawItem>,
 }
 
@@ -358,41 +358,41 @@ pub struct Frame<'a> {
     pub cam: &'a Camera,
     pub hand: Option<&'a HandPass>,
     pub sky: &'a Sky,
-    /// Antes do terreno: céu e, com o olho abaixo de 128, as nuvens.
+    /// Before the terrain: sky and, with the eye below 128, the clouds.
     pub sky_draws: &'a [SkyDraw],
-    /// Chuva e neve (depois do sólido, antes do translúcido).
+    /// Rain and snow (after the solid, before the translucent).
     pub weather_draws: &'a [SkyDraw],
-    /// Depois de tudo: nuvens quando o olho está em 128 ou mais.
+    /// After everything: clouds when the eye is at 128 or above.
     pub late_draws: &'a [SkyDraw],
     pub models: &'a [DrawItem],
-    /// Entidades com mistura aditiva `blendFunc(SRC_ALPHA, ONE)` (raio, brilho do TNT): sem escrita de profundidade.
+    /// Entities with additive blending `blendFunc(SRC_ALPHA, ONE)` (lightning, TNT flash): no depth write.
     pub additive: &'a [DrawItem],
-    /// Rótulos de nome: fundo e texto fraco sem teste de profundidade (`disableDepth`), depois de tudo do mundo.
+    /// Name labels: faint background and text without a depth test (`disableDepth`), after everything in the world.
     pub overlay: &'a [DrawItem],
-    /// Itens de `models` (o próprio jogador em terceira pessoa) cuja parte opaca é desenhada de novo depois de
-    /// `overlay`: o corpo cobre os textos sem profundidade que estão atrás dele (hologramas e nomes).
+    /// `models` items (the player itself in third person) whose opaque part is drawn again after
+    /// `overlay`: the body covers the depthless texts behind it (holograms and names).
     pub front: std::ops::Range<usize>,
-    /// Partículas (`EffectRenderer`) por instância, na ordem: `translucent` = camada sem escrita de profundidade.
+    /// Particles (`EffectRenderer`) per instance, in order: `translucent` = layer without depth write.
     pub particles: &'a crate::ParticleBatch,
     pub ui: &'a UiBatch,
     pub gui_scale: f32,
     pub crosshair: bool,
-    /// Modelo 3D dentro de uma tela (jogador do inventário, livro do encantamento).
+    /// 3D model inside a screen (inventory player, enchanting book).
     pub gui_models: Option<&'a GuiModels>,
-    /// Seções que a câmera alcança (`culling`); `None` desenha todas que passam no frustum e no alcance.
+    /// Sections the camera reaches (`culling`); `None` draws all that pass the frustum and range.
     pub visible: Option<&'a crate::SectionSet>,
-    /// Opção "Distância LOD": com ela, o terreno de perto desenha as colunas da máscara e o de longe o resto.
+    /// "LOD distance" option: with it, the near terrain draws the mask's columns and the far one the rest.
     pub far: Option<&'a FarFrame>,
 }
 
-/// Terreno de longe no quadro.
+/// Far terrain in the frame.
 #[derive(Clone, Copy)]
 pub struct FarFrame {
-    /// Coluna do jogador (centro da máscara).
+    /// Player column (center of the mask).
     pub center: (i32, i32),
-    /// Colunas que o terreno de perto desenha: bit `z * 65 + x` da grade 65 x 65 que começa em `center - 32`.
+    /// Columns the near terrain draws: bit `z * 65 + x` of the 65 x 65 grid starting at `center - 32`.
     pub mask: [u32; 136],
-    /// Alcance do terreno de longe, em blocos.
+    /// Far terrain range, in blocks.
     pub distance: f32,
 }
 
@@ -419,17 +419,17 @@ impl FarFrame {
     }
 }
 
-/// Bloco do terreno de longe na GPU.
+/// Far terrain block on the GPU.
 struct FarTile {
-    /// Parte opaca e água (translúcida).
+    /// Opaque part and water (translucent).
     parts: [Option<Part>; 2],
     min: Vec3,
     max: Vec3,
 }
 
-/// Geometria 3D desenhada no meio da GUI: entre os índices `0..at` e `at..` do `UiBatch`, com a própria
-/// projeção (`proj`), profundidade limpa e, se houver, um `glViewport` em pixels da janela (x, y, w, h,
-/// com y a partir de cima).
+/// 3D geometry drawn in the middle of the GUI: between the `0..at` and `at..` indices of the `UiBatch`, with its own
+/// projection (`proj`), cleared depth and, if present, a `glViewport` in window pixels (x, y, w, h,
+/// with y from the top).
 pub struct GuiModels {
     pub at: u32,
     pub proj: Mat4,
@@ -450,7 +450,7 @@ struct Globals {
     near_mask: [[u32; 4]; 34],
 }
 
-/// Uniforme por desenho do céu (um slot de 256 bytes cada).
+/// Per-draw uniform of the sky (a 256-byte slot each).
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct ObjUniform {
@@ -464,7 +464,7 @@ struct ObjUniform {
 
 const OBJ_SLOTS: usize = 64;
 
-/// Bit do id de textura personalizada que pede mistura aditiva (`mc-client::mobs::ADDITIVE`).
+/// Bit of the custom texture id that asks for additive blending (`mc-client::mobs::ADDITIVE`).
 pub const ADDITIVE: u32 = 1 << 30;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -475,30 +475,30 @@ struct SkyKey {
     color_write: bool,
 }
 
-/// Uma camada de uma seção nos buffers grandes (`arena`).
+/// A layer of a section in the big buffers (`arena`).
 #[derive(Clone, Copy)]
 struct Part {
     v: crate::arena::Slice,
     i: crate::arena::Slice,
-    /// Grupos por direção das faces (`mc_world::faces`): o desenho pula os de costas para o olho.
+    /// Groups by face direction (`mc_world::faces`): the draw skips those facing away from the eye.
     faces: Option<mc_world::faces::Faces>,
 }
 
-/// Camadas da seção: SOLID, CUTOUT_MIPPED, CUTOUT e TRANSLUCENT.
+/// Section layers: SOLID, CUTOUT_MIPPED, CUTOUT and TRANSLUCENT.
 #[derive(Default)]
 struct SectionGpu {
     parts: [Option<Part>; 4],
-    /// Cópia da camada TRANSLUCENT para reordenar os quads quando o olho anda (`resortTransparency`).
+    /// Copy of the TRANSLUCENT layer to reorder the quads when the eye moves (`resortTransparency`).
     ordem: Option<Box<crate::translucent_sort::Ordenavel>>,
 }
 
-/// `DrawIndexedIndirectArgs`: contagem, instâncias, primeiro índice, vértice base, primeira instância.
+/// `DrawIndexedIndirectArgs`: count, instances, first index, base vertex, first instance.
 fn draw_args(p: &Part) -> [u32; 5] {
     [p.i.len, 1, p.i.start, p.v.start, 0]
 }
 
-/// Os desenhos de uma parte só com os grupos de faces que podem estar de frente para `olho` (o
-/// `ModelQuadFacing` do Sodium); sem grupos ou sem olho, a parte inteira.
+/// The draws of a part with only the face groups that may face `eye` (Sodium's
+/// `ModelQuadFacing`); without groups or without an eye, the whole part.
 fn draw_args_olho(p: &Part, olho: Option<[f32; 3]>, out: &mut Vec<[u32; 5]>) {
     match (&p.faces, olho) {
         (Some(f), Some(olho)) => f.faixas(olho, |a, n| out.push([n, 1, p.i.start + a, p.v.start, 0])),
@@ -506,7 +506,7 @@ fn draw_args_olho(p: &Part, olho: Option<[f32; 3]>, out: &mut Vec<[u32; 5]>) {
     }
 }
 
-/// Intervalo de uma geometria do quadro dentro do lote: índices a partir de `first`, vértices somados a `base`.
+/// Range of a geometry within the batch: indices from `first`, vertices added to `base`.
 #[derive(Clone, Copy)]
 struct FrameGeom {
     first: u32,
@@ -514,7 +514,7 @@ struct FrameGeom {
     count: u32,
 }
 
-/// Vértices e índices de todas as geometrias dinâmicas do quadro, enviados de uma vez.
+/// Vertices and indices of all the frame's dynamic geometries, uploaded at once.
 #[derive(Default)]
 struct Lote {
     verts: Vec<Vertex>,
@@ -522,7 +522,7 @@ struct Lote {
 }
 
 impl Lote {
-    /// Acrescenta a geometria ao lote; `None` se ela estiver vazia (como antes, nada é desenhado).
+    /// Appends the geometry to the batch; `None` if it is empty (as before, nothing is drawn).
     fn push(&mut self, g: &Geometry) -> Option<FrameGeom> {
         if g.is_empty() {
             return None;
@@ -538,10 +538,10 @@ impl Lote {
     }
 }
 
-/// Tamanho mínimo dos buffers do quadro.
+/// Minimum size of the frame buffers.
 const FRAME_BUF_MIN: u64 = 64 * 1024;
 
-/// Buffer que o quadro reaproveita: só é recriado (com o dobro do tamanho) quando o conteúdo não cabe.
+/// Buffer the frame reuses: only recreated (at double the size) when the contents do not fit.
 struct FrameBuf {
     buf: wgpu::Buffer,
     cap: u64,
@@ -557,7 +557,7 @@ impl FrameBuf {
         device.create_buffer(&wgpu::BufferDescriptor { label: Some("quadro"), size, usage: usage | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false })
     }
 
-    /// Escreve `bytes` no começo do buffer, crescendo antes se não couber.
+    /// Writes `bytes` at the start of the buffer, growing first if it does not fit.
     fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, bytes: &[u8]) {
         let need = bytes.len() as u64;
         if need == 0 {
@@ -571,7 +571,7 @@ impl FrameBuf {
     }
 }
 
-/// Faixa (início e tamanho em bytes) de uma região do buffer de geometria do quadro.
+/// Range (start and size in bytes) of a region of the frame's geometry buffer.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 struct Regiao {
     ini: u64,
@@ -579,13 +579,13 @@ struct Regiao {
 }
 
 impl Regiao {
-    /// A fatia do buffer, ou `None` se a região está vazia: `Buffer::slice` entra em pânico com faixa vazia.
+    /// The buffer slice, or `None` if the region is empty: `Buffer::slice` panics on an empty range.
     fn slice<'a>(&self, buf: &'a wgpu::Buffer) -> Option<wgpu::BufferSlice<'a>> {
         (self.len > 0).then(|| buf.slice(self.ini..self.ini + self.len))
     }
 }
 
-/// Onde cada geometria dinâmica do quadro caiu no `GeoBuf`. É local de `render`, nunca estado do
+/// Where each dynamic geometry of the frame landed in the `GeoBuf`. It is local to `render`, never state of the
 /// `Renderer`.
 #[derive(Clone, Copy, Default)]
 struct GeoQuadro {
@@ -597,10 +597,10 @@ struct GeoQuadro {
     particulas: Regiao,
 }
 
-/// Cada região começa alinhada a 16 bytes (o wgpu pede 4 para vértice, índice e instância).
+/// Each region starts aligned to 16 bytes (wgpu requires 4 for vertex, index and instance).
 const GEO_ALINHA: u64 = 16;
 
-/// Põe as regiões em sequência, cada uma alinhada; devolve as faixas e o tamanho total (múltiplo de 16).
+/// Lays the regions out in sequence, each aligned; returns the ranges and the total size (a multiple of 16).
 fn dispor_regioes(tamanhos: [u64; 6]) -> ([Regiao; 6], u64) {
     let alinha = |n: u64| n.div_ceil(GEO_ALINHA) * GEO_ALINHA;
     let mut fim = 0;
@@ -612,24 +612,24 @@ fn dispor_regioes(tamanhos: [u64; 6]) -> ([Regiao; 6], u64) {
     (regioes, fim)
 }
 
-/// Copia cada fonte para a sua região de `dst`, só escrevendo e em ordem (a janela do `write_buffer_with` é
-/// memória de escrita combinada: não se lê dela).
+/// Copies each source to its region of `dst`, only writing and in order (the `write_buffer_with` window is
+/// write-combined memory: it is not read from).
 fn preencher_regioes(dst: &mut [u8], regioes: &[Regiao; 6], fontes: &[&[u8]; 6]) {
     for (r, src) in regioes.iter().zip(fontes) {
         dst[r.ini as usize..(r.ini + r.len) as usize].copy_from_slice(src);
     }
 }
 
-/// Um buffer só para a geometria dinâmica do quadro (céu, malhas, GUI, instâncias das partículas), escrito com
-/// UM envio por quadro: cada `write_buffer` do wgpu cria um staging próprio, barreiras e uma cópia na GPU.
+/// A single buffer for the frame's dynamic geometry (sky, meshes, GUI, particle instances), written with
+/// ONE upload per frame: each wgpu `write_buffer` creates its own staging, barriers and a GPU copy.
 struct GeoBuf {
     buf: wgpu::Buffer,
     cap: u64,
-    /// Reaproveitado pelo caminho sem janela mapeada (`write_buffer_with` devolveu `None`), para não alocar por quadro.
+    /// Reused by the path without a mapped window (`write_buffer_with` returned `None`), to avoid allocating per frame.
     reserva: Vec<u8>,
 }
 
-/// Nova capacidade do `GeoBuf`: a mesma se o total cabe, senão o dobro (ou o total, se o dobro não basta).
+/// New `GeoBuf` capacity: the same if the total fits, otherwise double (or the total, if double is not enough).
 fn capacidade_geo(cap: u64, total: u64) -> u64 {
     if total > cap { total.max(cap * 2) } else { cap }
 }
@@ -648,8 +648,8 @@ impl GeoBuf {
         })
     }
 
-    /// Cresce (ao dobro) se o total não couber, escreve as seis fontes numa só janela e devolve as faixas.
-    /// Ordem: céu, vértices e índices das malhas, vértices e índices da GUI, instâncias das partículas.
+    /// Grows (to double) if the total does not fit, writes the six sources into a single window and returns the ranges.
+    /// Order: sky, mesh vertices and indices, GUI vertices and indices, particle instances.
     fn enviar(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, fontes: [&[u8]; 6]) -> GeoQuadro {
         let (regioes, total) = dispor_regioes(fontes.map(|s| s.len() as u64));
         let [sky, mesh_v, mesh_i, ui_v, ui_i, particulas] = regioes;
@@ -681,7 +681,7 @@ struct CustomTex {
     size: (u32, u32),
 }
 
-/// Tamanho (px) do atlas da GUI a partir do RGBA: `UI_SIZE` x `UI_H` vezes o fator de escala HD.
+/// GUI atlas size (px) from the RGBA: `UI_SIZE` x `UI_H` times the HD scale factor.
 fn ui_dims(rgba: &[u8]) -> (u32, u32) {
     let k = ((rgba.len() / 4) as f64 / (UI_SIZE as f64 * UI_H as f64)).sqrt().round().max(1.0) as u32;
     (UI_SIZE * k, UI_H * k)
@@ -710,15 +710,15 @@ fn make_texture(device: &wgpu::Device, queue: &wgpu::Queue, label: &str, w: u32,
     t
 }
 
-/// A apresentação desde a última leitura ([`Renderer::tirar_info_tela`]), para o F3.
+/// Presentation since the last read ([`Renderer::tirar_info_tela`]), for F3.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct InfoTela {
-    /// Taxa da tela recebida em [`Renderer::set_taxa_tela`].
+    /// Screen rate received in [`Renderer::set_taxa_tela`].
     pub hz: Option<f32>,
     pub desacoplado: bool,
-    /// Imagens entregues à tela (`present`).
+    /// Images delivered to the screen (`present`).
     pub apresentados: u32,
-    /// Tempo parado esperando uma imagem livre da tela, somado e o pior caso.
+    /// Time spent waiting for a free screen image, summed and the worst case.
     pub espera_total: std::time::Duration,
     pub espera_max: std::time::Duration,
 }
@@ -731,39 +731,39 @@ impl InfoTela {
     }
 }
 
-/// Ritmo da cópia para a tela no modo desacoplado ([`Renderer::set_taxa_tela`]).
+/// Pace of the copy to the screen in decoupled mode ([`Renderer::set_taxa_tela`]).
 struct Desacoplado {
-    /// Quando copiar o próximo quadro para a tela.
+    /// When to copy the next frame to the screen.
     proximo: std::time::Instant,
-    /// Fim do quadro anterior (mede quanto dura um quadro).
+    /// End of the previous frame (measures how long a frame lasts).
     ultimo: std::time::Instant,
 }
 
 pub struct Renderer {
     surface: wgpu::Surface<'static>,
-    /// Alvo fora da tela. `MINE_RS_FORA_DA_TELA` ([`Renderer::sem_tela`]): na GPU de alto desempenho, sem
-    /// apresentar (benchmark no display escondido com a GPU de verdade). No modo desacoplado o quadro também é
-    /// desenhado aqui. `None` = desenha no surface da janela.
+    /// Off-screen target. `MINE_RS_FORA_DA_TELA` ([`Renderer::sem_tela`]): on the high-performance GPU, without
+    /// presenting (benchmark on the hidden display with the real GPU). In decoupled mode the frame is also
+    /// drawn here. `None` = draws on the window's surface.
     offscreen: Option<wgpu::Texture>,
-    /// `MINE_RS_FORA_DA_TELA`: não há superfície, só o `offscreen`.
+    /// `MINE_RS_FORA_DA_TELA`: there is no surface, only the `offscreen`.
     sem_tela: bool,
-    /// Android com VSync OFF: o Android não entrega à tela mais quadros que a taxa dela e segura o jogo esperando
-    /// uma imagem livre do swapchain (120 FPS num celular de 120 Hz mesmo em `Mailbox`). Aqui o jogo desenha no
-    /// `offscreen` sem esperar e copia o quadro mais novo para a superfície uma vez por atualização da tela.
+    /// Android with VSync OFF: Android does not deliver more frames to the screen than its rate and holds the game waiting for
+    /// a free swapchain image (120 FPS on a 120 Hz phone even in `Mailbox`). Here the game draws to the
+    /// `offscreen` without waiting and copies the newest frame to the surface once per screen refresh.
     desacoplado: Option<Desacoplado>,
-    /// A superfície aceita receber a cópia (`COPY_DST`); condição do modo desacoplado.
+    /// The surface accepts receiving the copy (`COPY_DST`); condition of the decoupled mode.
     sup_copy_dst: bool,
     vsync: bool,
-    /// Período de atualização da tela ([`Renderer::set_taxa_tela`]); sem ele o modo desacoplado não liga.
+    /// Screen refresh period ([`Renderer::set_taxa_tela`]); without it the decoupled mode does not turn on.
     periodo_tela: Option<std::time::Duration>,
     info_tela: InfoTela,
-    /// Espera pela imagem da tela no quadro em curso (modo direto).
+    /// Wait for the screen image in the current frame (direct mode).
     espera_tela: std::time::Duration,
-    /// Envios ainda na GPU no modo fora da tela: no máximo 2, como o `desired_maximum_frame_latency`.
+    /// Submits still on the GPU in off-screen mode: at most 2, like `desired_maximum_frame_latency`.
     inflight: std::collections::VecDeque<wgpu::SubmissionIndex>,
-    /// Teste no modo fora da tela: o próximo quadro é lido da GPU e salvo neste PNG.
+    /// Test in off-screen mode: the next frame is read back from the GPU and saved to this PNG.
     pub pedido_print: Option<std::path::PathBuf>,
-    /// Tempo do último `render` parado esperando a GPU (textura do surface ou envio antigo), para o perfil.
+    /// Time the last `render` stood waiting for the GPU (surface texture or old submit), for the profile.
     pub espera_gpu: std::time::Duration,
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -775,12 +775,12 @@ pub struct Renderer {
     cutout_nomip_blocks: wgpu::RenderPipeline,
     translucent_blocks: wgpu::RenderPipeline,
     translucent: wgpu::RenderPipeline,
-    /// `blendFunc(1, 1)` das camadas de brilho (olhos, carga do creeper); id de textura com o bit `ADDITIVE`.
+    /// `blendFunc(1, 1)` of the glow layers (eyes, creeper charge); texture id with the `ADDITIVE` bit.
     additive: wgpu::RenderPipeline,
     particles: crate::particle_pass::ParticlePass,
     particle_nodepth: wgpu::RenderPipeline,
     label_nodepth: wgpu::RenderPipeline,
-    /// `blendFunc(770, 1)` com `doPolygonOffset(-3, -3)` (TNT, raio): `Frame.additive`.
+    /// `blendFunc(770, 1)` with `doPolygonOffset(-3, -3)` (TNT, lightning): `Frame.additive`.
     additive_alpha: wgpu::RenderPipeline,
     ui_pipeline: wgpu::RenderPipeline,
     ui_vignette: wgpu::RenderPipeline,
@@ -792,11 +792,11 @@ pub struct Renderer {
     nearest: wgpu::Sampler,
     nearest_clamp: wgpu::Sampler,
     mipmapped: wgpu::Sampler,
-    /// Lado de cada tile do atlas de blocos (16 no jogo padrão).
+    /// Side of each block atlas tile (16 in the default game).
     atlas_tile: u32,
-    /// Fator de escala do atlas da GUI (1 = 2048 px; 2 e 4 para pacotes HD).
+    /// GUI atlas scale factor (1 = 2048 px; 2 and 4 for HD packs).
     ui_scale: u32,
-    /// Sobe a cada troca do atlas da GUI (recarga de recursos): o que foi gravado depois precisa voltar.
+    /// Goes up on every GUI atlas swap (resource reload): what was written afterward has to come back.
     ui_generation: u32,
     blocks_bg: wgpu::BindGroup,
     blocks_hand_bg: wgpu::BindGroup,
@@ -815,7 +815,7 @@ pub struct Renderer {
     repeat: wgpu::Sampler,
     obj_buf: wgpu::Buffer,
     obj_bg: wgpu::BindGroup,
-    /// Geometria dinâmica do quadro (entidades, partículas, mão, GUI): buffers persistentes e o lote da vez.
+    /// Dynamic geometry of the frame (entities, particles, hand, GUI): persistent buffers and the current batch.
     geo_buf: GeoBuf,
     mesh_lote: Lote,
     sky_lote: Vec<SkyVertex>,
@@ -823,20 +823,20 @@ pub struct Renderer {
     far_tiles: HashMap<(i32, i32), FarTile>,
     far_blocks: wgpu::RenderPipeline,
     far_water_blocks: wgpu::RenderPipeline,
-    /// Vértices e índices de todas as seções, e os argumentos dos desenhos indiretos do quadro.
+    /// Vertices and indices of all sections, and the arguments of the frame's indirect draws.
     sec_vb: crate::arena::Pool,
     sec_ib: crate::arena::Pool,
-    /// Rascunhos da reordenação dos translúcidos, reaproveitados entre quadros.
+    /// Scratch space for the translucent reordering, reused between frames.
     ordem_tmp: (crate::translucent_sort::Rascunho, Vec<((i32, i32, i32), f32)>),
     indirect: FrameBuf,
-    /// `Features::MULTI_DRAW_INDIRECT`: uma camada inteira num comando; sem ele, um `draw_indexed` por seção.
+    /// `Features::MULTI_DRAW_INDIRECT`: a whole layer in one command; without it, one `draw_indexed` per section.
     multi_draw: bool,
     pub adapter_name: String,
-    /// O que o F3 mostra no lugar de `GL_VENDOR`/`GL_RENDERER`/`GL_VERSION`.
+    /// What F3 shows in place of `GL_VENDOR`/`GL_RENDERER`/`GL_VERSION`.
     pub adapter_info: wgpu::AdapterInfo,
-    /// Sobe a cada `surface.configure` (Android/GL: o jogo reaplica o swap interval 0 depois de cada um).
+    /// Goes up on every `surface.configure` (Android/GL: the game reapplies swap interval 0 after each one).
     pub configuracoes: u64,
-    /// Seções com malha desenhadas no último quadro (o `C:` do F3).
+    /// Sections with a mesh drawn in the last frame (F3's `C:`).
     pub drawn_sections: std::cell::Cell<usize>,
     present_modes: Vec<wgpu::PresentMode>,
 }
@@ -867,13 +867,13 @@ fn crosshair_vertices(w: u32, h: u32) -> [[f32; 2]; 12] {
     [a[0], a[1], a[2], a[3], a[4], a[5], b[0], b[1], b[2], b[3], b[4], b[5]]
 }
 
-/// Planos do frustum (clip z de 0 a w).
+/// Frustum planes (clip z from 0 to w).
 fn frustum_planes(m: &Mat4) -> [Vec4; 5] {
     let r = [m.row(0), m.row(1), m.row(2), m.row(3)];
     [r[3] + r[0], r[3] - r[0], r[3] + r[1], r[3] - r[1], r[2]]
 }
 
-/// Caixa dentro do frustum (ou tocando as faces dos planos).
+/// Box inside the frustum (or touching the planes' faces).
 pub fn aabb_visible(planes: &[Vec4; 5], min: Vec3, max: Vec3) -> bool {
     planes.iter().all(|p| {
         let v = Vec3::new(
@@ -885,7 +885,7 @@ pub fn aabb_visible(planes: &[Vec4; 5], min: Vec3, max: Vec3) -> bool {
     })
 }
 
-/// Alvo do modo fora da tela: mesmo formato e tamanho do surface.
+/// Off-screen mode target: same format and size as the surface.
 fn create_offscreen(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
         label: Some("fora_da_tela"),
@@ -894,7 +894,7 @@ fn create_offscreen(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration) 
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: config.format,
-        // COPY_SRC: a captura dos testes (`pedido_print`) lê a imagem de volta da GPU.
+        // COPY_SRC: the tests' capture (`pedido_print`) reads the image back from the GPU.
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         view_formats: &config.view_formats,
     })
@@ -904,7 +904,7 @@ impl Renderer {
     pub async fn new(window: Arc<Window>, atlas: &AtlasImage, ui_rgba: &[u8]) -> Result<Self, String> {
         let size = window.inner_size();
         let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-            // DX12: Windows (fora dele a flag não acha adaptador). `WGPU_BACKEND=vulkan|dx12|gl` força um.
+            // DX12: Windows (outside it the flag finds no adapter). `WGPU_BACKEND=vulkan|dx12|gl` forces one.
             backends: wgpu::Backends::from_env().unwrap_or(wgpu::Backends::VULKAN | wgpu::Backends::GL | wgpu::Backends::DX12),
             ..Default::default()
         });
@@ -926,7 +926,7 @@ impl Renderer {
                 &wgpu::DeviceDescriptor {
                     label: Some("mc"),
                     required_features: adapter.features() & wgpu::Features::MULTI_DRAW_INDIRECT,
-                    // Buffers das seções do tamanho que a GPU aceitar (o padrão é 256 MB).
+                    // Section buffers at whatever size the GPU accepts (the default is 256 MB).
                     required_limits: wgpu::Limits { max_buffer_size: adapter.limits().max_buffer_size, ..wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()) },
                     memory_hints: wgpu::MemoryHints::Performance,
                 },
@@ -945,8 +945,8 @@ impl Renderer {
         } else {
             surface.get_capabilities(&adapter)
         };
-        // O jogo desenha sem correção de gama (`ui_format`, a vista não-sRGB da superfície sRGB). Sem vistas de outro
-        // formato (GLES: emulador do Android e celulares sem Vulkan), a superfície já é a não-sRGB.
+        // The game draws without gamma correction (`ui_format`, the non-sRGB view of the sRGB surface). Without views of another
+        // format (GLES: the Android emulator and phones without Vulkan), the surface is already the non-sRGB one.
         let sem_vistas = !adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::SURFACE_VIEW_FORMATS);
         let format = if sem_vistas {
             caps.formats.iter().copied().find(|f| !f.is_srgb()).unwrap_or(caps.formats[0])
@@ -954,7 +954,7 @@ impl Renderer {
             caps.formats.iter().copied().find(|f| f.is_srgb()).unwrap_or(caps.formats[0])
         };
         let ui_format = format.remove_srgb_suffix();
-        // MINE_RS_TETO_TELA=1: desliga o modo desacoplado (volta a desenhar direto na superfície).
+        // MINE_RS_TETO_TELA=1: turns off the decoupled mode (goes back to drawing directly on the surface).
         let sup_copy_dst = cfg!(target_os = "android")
             && !offscreen
             && caps.usages.contains(wgpu::TextureUsages::COPY_DST)
@@ -964,7 +964,7 @@ impl Renderer {
             format,
             width: size.width.max(1),
             height: size.height.max(1),
-            // Sem vsync e sem bloquear com a janela coberta.
+            // Without vsync and without blocking when the window is covered.
             present_mode: [wgpu::PresentMode::Mailbox, wgpu::PresentMode::Immediate]
                 .into_iter()
                 .find(|m| caps.present_modes.contains(m))
@@ -992,14 +992,14 @@ impl Renderer {
             mipmap_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        // GL_REPEAT é o padrão do OpenGL para as texturas de entidade (o raio do guardião passa de 0..1).
+        // GL_REPEAT is OpenGL's default for entity textures (the guardian beam goes past 0..1).
         let nearest = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("nearest"),
             address_mode_u: wgpu::AddressMode::Repeat,
             address_mode_v: wgpu::AddressMode::Repeat,
             ..Default::default()
         });
-        // `"clamp": true` no .mcmeta (`misc/shadow`): GL_CLAMP, para a sombra não se repetir fora do bloco.
+        // `"clamp": true` in .mcmeta (`misc/shadow`): GL_CLAMP, so the shadow does not repeat outside the block.
         let nearest_clamp = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("nearest_clamp"),
             address_mode_u: wgpu::AddressMode::ClampToEdge,
@@ -1109,11 +1109,11 @@ impl Renderer {
         let pipeline_for = |target: wgpu::TextureFormat, vs: &str, fs: &str, buffers: &[wgpu::VertexBufferLayout], blend: Option<wgpu::BlendState>, depth: Option<wgpu::DepthStencilState>| {
             pipeline_cull(target, vs, fs, buffers, blend, depth, None)
         };
-        // Camadas do terreno: `GlStateManager.enableCull` no renderWorldPass (faces de costas não aparecem).
+        // Terrain layers: `GlStateManager.enableCull` in renderWorldPass (back faces do not appear).
         let terrain = |fs: &str, buffers: &[wgpu::VertexBufferLayout], blend: Option<wgpu::BlendState>, depth: wgpu::DepthStencilState| {
             pipeline_cull(ui_format, "vs_main", fs, buffers, blend, Some(depth), Some(wgpu::Face::Back))
         };
-        // O mundo também é desenhado em espaço gama (alvo sem sRGB), como o OpenGL fixo.
+        // The world is also drawn in gamma space (non-sRGB target), like fixed-function OpenGL.
         let pipeline = |vs: &str, fs: &str, buffers: &[wgpu::VertexBufferLayout], blend: Option<wgpu::BlendState>, depth: wgpu::DepthStencilState| {
             pipeline_for(ui_format, vs, fs, buffers, blend, Some(depth))
         };
@@ -1150,7 +1150,7 @@ impl Renderer {
             Some(wgpu::BlendState::ALPHA_BLENDING),
             depth_state(false, wgpu::CompareFunction::LessEqual),
         );
-        // `renderLivingLabel` com `disableDepth`: o fundo e o texto fraco aparecem através dos blocos.
+        // `renderLivingLabel` with `disableDepth`: the background and faint text show through the blocks.
         let label_nodepth = pipeline(
             "vs_main",
             "fs_particle",
@@ -1158,7 +1158,7 @@ impl Renderer {
             Some(wgpu::BlendState::ALPHA_BLENDING),
             depth_state(false, wgpu::CompareFunction::Always),
         );
-        // `blendFunc(770, 1)`: soma a cor vezes o alfa; o desvio de profundidade do `doPolygonOffset(-3, -3)` do TNT.
+        // `blendFunc(770, 1)`: adds the color times the alpha; the depth offset of TNT's `doPolygonOffset(-3, -3)`.
         let additive_alpha = pipeline(
             "vs_main",
             "fs_particle",
@@ -1170,14 +1170,14 @@ impl Renderer {
             wgpu::DepthStencilState { bias: wgpu::DepthBiasState { constant: -3, slope_scale: -3.0, clamp: 0.0 }, ..depth_state(false, wgpu::CompareFunction::LessEqual) },
         );
         let ui_pipeline = pipeline_for(ui_format, "vs_ui", "fs_ui", &[ui_layout.clone()], Some(wgpu::BlendState::ALPHA_BLENDING), None);
-        // tryBlendFuncSeparate(0, 769, 1, 0): o fundo vezes 1 - cor da fonte; o alfa do alvo fica.
+        // tryBlendFuncSeparate(0, 769, 1, 0): the background times 1 - source color; the target's alpha stays.
         let multiply = wgpu::BlendState {
             color: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Zero, dst_factor: wgpu::BlendFactor::OneMinusSrc, operation: wgpu::BlendOperation::Add },
             alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Zero, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add },
         };
         let ui_vignette = pipeline_for(ui_format, "vs_ui", "fs_vignette", &[ui_layout], Some(multiply), None);
 
-        // Mira que inverte a cor do fundo.
+        // Crosshair that inverts the background color.
         let invert = wgpu::BlendComponent {
             src_factor: wgpu::BlendFactor::OneMinusDst,
             dst_factor: wgpu::BlendFactor::OneMinusSrc,
@@ -1226,7 +1226,7 @@ impl Renderer {
             }],
         });
         let sky_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("sky"), bind_group_layouts: &[&bgl, &obj_bgl], push_constant_ranges: &[] });
-        // Textura branca 1x1 para o que não tem textura.
+        // 1x1 white texture for what has no texture.
         let white = make_texture(&device, &queue, "branco", 1, 1, &[vec![255, 255, 255, 255]], wgpu::TextureFormat::Rgba8Unorm);
         let mut sky_bgs = HashMap::new();
         sky_bgs.insert(SkyTex::White, bind(&white, &repeat));
@@ -1317,25 +1317,25 @@ impl Renderer {
         (self.config.width, self.config.height)
     }
 
-    /// Modo de apresentação em uso (o F3 mostra: no Android diz se o VSync OFF virou `Mailbox` ou caiu no `Fifo`).
+    /// Presentation mode in use (F3 shows it: on Android it says whether VSync OFF became `Mailbox` or fell back to `Fifo`).
     pub fn present_mode(&self) -> wgpu::PresentMode {
         self.config.present_mode
     }
 
-    /// O modo desacoplado está ligado (o F3 mostra junto do modo de apresentação).
+    /// Decoupled mode is on (F3 shows it next to the presentation mode).
     pub fn desacoplado(&self) -> bool {
         self.desacoplado.is_some()
     }
 
-    /// Lê e zera os números da apresentação (o F3 lê uma vez por segundo).
+    /// Reads and zeroes the presentation numbers (F3 reads once per second).
     pub fn tirar_info_tela(&mut self) -> InfoTela {
         let hz = self.periodo_tela.map(|p| 1.0 / p.as_secs_f32());
         let i = std::mem::take(&mut self.info_tela);
         InfoTela { hz, desacoplado: self.desacoplado.is_some(), ..i }
     }
 
-    /// Taxa de atualização da tela em Hz (Android: a maior que o aparelho oferece). `None` ou fora de 20..=1000
-    /// desliga o modo desacoplado.
+    /// Screen refresh rate in Hz (Android: the highest the device offers). `None` or outside 20..=1000
+    /// turns off the decoupled mode.
     pub fn set_taxa_tela(&mut self, hz: Option<f32>) {
         let p = hz.filter(|h| h.is_finite() && (20.0..=1000.0).contains(h)).map(|h| std::time::Duration::from_secs_f64(1.0 / h as f64));
         if p != self.periodo_tela {
@@ -1344,7 +1344,7 @@ impl Renderer {
         }
     }
 
-    /// Liga o modo desacoplado com VSync OFF quando a superfície aceita a cópia e a taxa da tela é conhecida.
+    /// Turns on decoupled mode with VSync OFF when the surface accepts the copy and the screen rate is known.
     fn ajustar_desacoplado(&mut self) {
         let on = !self.vsync && self.sup_copy_dst && self.periodo_tela.is_some() && !self.sem_tela;
         if on == self.desacoplado.is_some() {
@@ -1358,22 +1358,22 @@ impl Renderer {
             self.offscreen = None;
             self.desacoplado = None;
         }
-        // Uma imagem a mais no swapchain: uma cópia adiantada não espera a tela liberar outra.
+        // One more image in the swapchain: an early copy does not wait for the screen to release another.
         self.config.desired_maximum_frame_latency = if on { 3 } else { 2 };
         self.configuracoes += 1;
         self.surface.configure(&self.device, &self.config);
     }
 
-    /// Modo desacoplado: copia o `offscreen` (o quadro que acabou de ser enviado) para a superfície e apresenta,
-    /// no máximo uma vez por atualização da tela. Os quadros entre uma cópia e outra não aparecem, mas a imagem
-    /// mostrada é sempre a mais nova.
+    /// Decoupled mode: copies the `offscreen` (the frame that was just submitted) to the surface and presents,
+    /// at most once per screen refresh. The frames between one copy and the next do not show, but the image
+    /// shown is always the newest.
     fn apresentar_copia(&mut self) {
         let Some(periodo) = self.periodo_tela else { return };
         let Some(d) = &mut self.desacoplado else { return };
         let agora = std::time::Instant::now();
         let quadro = agora.saturating_duration_since(d.ultimo);
         d.ultimo = agora;
-        // Copia no quadro mais perto da hora marcada (o seguinte já passaria dela).
+        // Copies at the frame closest to the scheduled time (the next one would already pass it).
         if agora + quadro / 2 < d.proximo {
             return;
         }
@@ -1397,8 +1397,8 @@ impl Renderer {
         self.queue.submit([enc.finish()]);
         fr.present();
         let depois = std::time::Instant::now();
-        // Um pouco mais rápido que a tela (nunca deixa uma atualização sem quadro novo); se a imagem demorou a sair, a
-        // tela ainda não tinha liberado: recomeça a contagem a partir de agora.
+        // A bit faster than the screen (never leaves a refresh without a new frame); if the image took a while to leave, the
+        // screen had not released yet: restarts the count from now.
         let passo = periodo.mul_f64(0.995);
         if let Some(d) = &mut self.desacoplado {
             let p = d.proximo + passo;
@@ -1406,7 +1406,7 @@ impl Renderer {
         }
     }
 
-    /// Liga/desliga o vsync (`Display.setVSyncEnabled`): Fifo com, Mailbox/Immediate sem.
+    /// Turns vsync on/off (`Display.setVSyncEnabled`): Fifo with, Mailbox/Immediate without.
     pub fn set_vsync(&mut self, on: bool) {
         self.vsync = on;
         self.ajustar_desacoplado();
@@ -1441,8 +1441,8 @@ impl Renderer {
         self.queue.write_buffer(&self.crosshair, 0, bytemuck::cast_slice(&crosshair_vertices(w, h)));
     }
 
-    /// Regrava um tile do atlas de blocos (todos os mipmaps), como `TextureUtil.uploadTextureMipmap`
-    /// das texturas animadas.
+    /// Rewrites a block atlas tile (all mipmaps), like `TextureUtil.uploadTextureMipmap`
+    /// of the animated textures.
     pub fn write_atlas_tile(&mut self, tile: u16, levels: &[Vec<u8>]) {
         for (level, rgba) in levels.iter().enumerate() {
             let (x, y, size) = crate::anim::tile_rect(tile, level as u32, self.atlas_tile);
@@ -1455,8 +1455,8 @@ impl Renderer {
         }
     }
 
-    /// Grava um retângulo RGBA no atlas da GUI (ícones, páginas da fonte). Coordenadas lógicas
-    /// (a grade de `UI_SIZE`); com atlas HD a imagem é ampliada pelo fator de escala.
+    /// Writes an RGBA rectangle to the GUI atlas (icons, font pages). Logical coordinates
+    /// (the `UI_SIZE` grid); with an HD atlas the image is upscaled by the scale factor.
     pub fn write_ui(&mut self, x: u32, y: u32, w: u32, h: u32, rgba: &[u8]) {
         let k = self.ui_scale;
         let scaled;
@@ -1482,7 +1482,7 @@ impl Renderer {
         );
     }
 
-    /// Fator do atlas da GUI (px físicos por px lógico).
+    /// GUI atlas factor (physical px per logical px).
     pub fn ui_scale(&self) -> u32 {
         self.ui_scale
     }
@@ -1491,7 +1491,7 @@ impl Renderer {
         self.ui_generation
     }
 
-    /// Grava RGBA no atlas da GUI em px físicos (sem ampliar): `x, y` são lógicos, `w, h` físicos.
+    /// Writes RGBA to the GUI atlas in physical px (without upscaling): `x, y` are logical, `w, h` physical.
     pub fn write_ui_physical(&mut self, x: u32, y: u32, w: u32, h: u32, rgba: &[u8]) {
         let k = self.ui_scale;
         self.queue.write_texture(
@@ -1502,7 +1502,7 @@ impl Renderer {
         );
     }
 
-    /// Troca os atlas de blocos e da GUI (recarga de recursos): refaz texturas e bind groups.
+    /// Swaps the block and GUI atlases (resource reload): rebuilds textures and bind groups.
     pub fn replace_atlases(&mut self, atlas: &AtlasImage, ui_rgba: &[u8]) {
         let (ui_w, ui_h) = ui_dims(ui_rgba);
         self.blocks_tex = make_texture(&self.device, &self.queue, "atlas", atlas.size, atlas.size, &atlas.levels, wgpu::TextureFormat::Rgba8Unorm);
@@ -1528,12 +1528,12 @@ impl Renderer {
         self.ui_bg = bind(&self.globals, &self.ui_tex, &self.nearest);
     }
 
-    /// Tamanho de uma textura própria.
+    /// Size of a custom texture.
     pub fn custom_size(&self, id: u32) -> Option<(u32, u32)> {
         self.custom.get(&id).map(|t| t.size)
     }
 
-    /// Regrava uma textura própria inteira (mesmo tamanho da criação).
+    /// Rewrites a whole custom texture (same size as at creation).
     pub fn update_texture(&mut self, id: u32, rgba: &[u8]) {
         let Some(t) = self.custom.get(&id) else { return };
         let (w, h) = t.size;
@@ -1548,12 +1548,12 @@ impl Renderer {
         );
     }
 
-    /// Textura própria (skins, entidades). Devolve o id para usar em `Tex::Custom`.
+    /// Custom texture (skins, entities). Returns the id to use in `Tex::Custom`.
     pub fn create_texture(&mut self, w: u32, h: u32, rgba: &[u8]) -> u32 {
         self.create_texture_clamp(w, h, rgba, false)
     }
 
-    /// Como `create_texture`; `clamp` = `"clamp": true` do .mcmeta (a amostra não repete as bordas).
+    /// Like `create_texture`; `clamp` = `"clamp": true` from the .mcmeta (the sampling does not repeat the edges).
     pub fn create_texture_clamp(&mut self, w: u32, h: u32, rgba: &[u8], clamp: bool) -> u32 {
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("custom"),
@@ -1601,29 +1601,29 @@ impl Renderer {
         }
     }
 
-    /// Projeção x visão da câmera.
+    /// Projection x camera view.
     fn view_proj(&self, cam: &Camera) -> Mat4 {
         self.view_proj_to(cam, cam.view_distance)
     }
 
     fn view_proj_to(&self, cam: &Camera, distance: f32) -> Mat4 {
         let aspect = self.config.width as f32 / self.config.height as f32;
-        // farPlaneDistance * sqrt(2), como o EntityRenderer.
+        // farPlaneDistance * sqrt(2), like the EntityRenderer.
         let far = distance * std::f32::consts::SQRT_2;
         let proj = Mat4::perspective_rh(cam.fov_deg.to_radians(), aspect, 0.05, far);
         let view = cam.view.unwrap_or_else(|| Mat4::look_to_rh(cam.eye, cam.forward(), Vec3::Y));
         proj * view
     }
 
-    /// Planos do frustum da câmera (os de `render`), para o `culling` do cliente.
+    /// Camera frustum planes (those of `render`), for the client's `culling`.
     pub fn cam_planes(&self, cam: &Camera) -> [Vec4; 5] {
         frustum_planes(&self.view_proj(cam))
     }
 
-    /// Desenha uma geometria do lote do quadro; o `base` leva os índices até os vértices dela.
+    /// Draws a geometry from the frame's batch; `base` carries the indices to its vertices.
     fn draw_mesh<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>, g: &FrameGeom, geo: &GeoQuadro) {
         let (Some(v), Some(i)) = (geo.mesh_v.slice(&self.geo_buf.buf), geo.mesh_i.slice(&self.geo_buf.buf)) else {
-            // Geometria com contagem mas sem dados no lote: desencontro entre as faixas e `g.count`.
+            // Geometry with a count but no data in the batch: mismatch between the ranges and `g.count`.
             debug_assert!(g.count == 0, "geometria do lote sem região de malha");
             return;
         };
@@ -1669,9 +1669,9 @@ impl Renderer {
         }
     }
 
-    /// Reordena de trás para a frente os quads translúcidos das seções mais perto cujo olho da última ordem
-    /// ficou a mais de um bloco (`RenderGlobal.setupTerrain` + `resortTransparency`), escrevendo os índices no
-    /// mesmo pedaço do buffer.
+    /// Reorders back to front the translucent quads of the nearest sections whose last-order eye
+    /// is more than a block away (`RenderGlobal.setupTerrain` + `resortTransparency`), writing the indices into the
+    /// same piece of the buffer.
     fn reordenar_translucidos(&mut self, eye: Vec3) {
         use crate::translucent_sort::RESORT_POR_QUADRO;
         let (mut r, mut velhas) = std::mem::take(&mut self.ordem_tmp);
@@ -1721,8 +1721,8 @@ impl Renderer {
         self.sections.len()
     }
 
-    /// Terreno de longe do bloco `key` (substitui o anterior; geometria vazia só remove).
-    /// Terreno de longe do bloco `key`: parte opaca e água (substitui o anterior; tudo vazio só remove).
+    /// Far terrain of block `key` (replaces the previous one; empty geometry only removes).
+    /// Far terrain of block `key`: opaque part and water (replaces the previous one; all empty only removes).
     pub fn upload_far(&mut self, key: (i32, i32), opaque: &Geometry, water: &Geometry) {
         self.remove_far(key);
         if opaque.is_empty() && water.is_empty() {
@@ -1760,7 +1760,7 @@ impl Renderer {
         self.far_tiles.len()
     }
 
-    /// Quadriláteros do terreno de longe na GPU (opaco + água), para o `[stats]`.
+    /// Far terrain quadrilaterals on the GPU (opaque + water), for the `[stats]`.
     pub fn far_quads(&self) -> usize {
         self.far_tiles.values().flat_map(|t| t.parts.iter().flatten()).map(|p| p.i.len as usize / 6).sum()
     }
@@ -1781,7 +1781,7 @@ impl Renderer {
         }
     }
 
-    /// Textura do céu (sol, lua, nuvens, céu do End, chuva e neve), com repetição e sem filtro.
+    /// Sky texture (sun, moon, clouds, End sky, rain and snow), with repeat and no filter.
     pub fn set_sky_texture(&mut self, tex: SkyTex, w: u32, h: u32, rgba: &[u8]) {
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("ceu"),
@@ -1869,7 +1869,7 @@ impl Renderer {
         }
     }
 
-    /// Desenha um quadro. Só devolve erro quando não dá para continuar.
+    /// Draws a frame. Only returns an error when it cannot continue.
     pub fn render(&mut self, f: &Frame) -> Result<(), String> {
         let cam = f.cam;
         self.reordenar_translucidos(cam.eye);
@@ -1895,7 +1895,7 @@ impl Renderer {
         };
         self.queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
         if let Some(h) = f.hand {
-            // Sem neblina e com a câmera na origem: a geometria já vem no espaço da câmera.
+            // Without fog and with the camera at the origin: the geometry already comes in camera space.
             let hg = Globals {
                 view_proj: h.proj.to_cols_array_2d(),
                 fog: [1.0e6, 2.0e6, 0.0, 0.0],
@@ -1905,12 +1905,12 @@ impl Renderer {
             self.queue.write_buffer(&self.hand_globals, 0, bytemuck::bytes_of(&hg));
         }
         if let Some(gm) = f.gui_models {
-            // Como a mão: sem neblina, a geometria já vem no espaço da tela.
+            // Like the hand: without fog, the geometry already comes in screen space.
             let gg = Globals { view_proj: gm.proj.to_cols_array_2d(), fog: [1.0e6, 2.0e6, 0.0, 0.0], camera: [0.0; 4], ..g };
             self.queue.write_buffer(&self.gui_globals, 0, bytemuck::bytes_of(&gg));
         }
 
-        // Desenhos do céu: um slot de uniforme e um vértice-buffer por desenho.
+        // Sky draws: one uniform slot and one vertex buffer per draw.
         let rot_view = cam.sky_view();
         let all: Vec<(u8, &SkyDraw)> = f
             .sky_draws
@@ -1959,7 +1959,7 @@ impl Renderer {
         for k in &keys {
             self.sky_pipeline(*k);
         }
-        // Vértices do céu num lote só; cada desenho guarda o primeiro vértice dele.
+        // Sky vertices in a single batch; each draw keeps its first vertex.
         self.sky_lote.clear();
         let sky_first: Vec<u32> = all
             .iter()
@@ -2009,13 +2009,13 @@ impl Renderer {
             })
             .collect();
         self.drawn_sections.set(visible.len());
-        // Argumentos dos desenhos indiretos: SOLID, CUTOUT_MIPPED e CUTOUT de frente para trás (o teste de
-        // profundidade corta o que fica atrás), TRANSLUCENT de trás para a frente.
+        // Indirect draw arguments: SOLID, CUTOUT_MIPPED and CUTOUT front to back (the depth test
+        // culls what is behind), TRANSLUCENT back to front.
         visible.sort_by(|a, b| center(a.0).distance_squared(cam.eye).total_cmp(&center(b.0).distance_squared(cam.eye)));
-        // Até 4 faixas por camada opaca de cada seção (`Faces::faixas`): reservado de uma vez, sem crescer.
+        // Up to 4 strips per opaque layer of each section (`Faces::faixas`): reserved at once, without growing.
         let mut args: Vec<[u32; 5]> = Vec::with_capacity(visible.len() * 14);
         let mut layers = [(0u32, 0u32); 4];
-        // Sem shaderpack os vértices do terreno não andam na GPU: o grupo de costas para o olho fica todo de costas.
+        // Without a shaderpack the terrain vertices do not move on the GPU: the group facing away from the eye stays entirely facing away.
         let olho = Some(cam.eye.to_array());
         for (n, layer) in layers.iter_mut().enumerate() {
             let first = args.len() as u32;
@@ -2028,8 +2028,8 @@ impl Renderer {
             }
             *layer = (first, args.len() as u32 - first);
         }
-        // Terreno de longe: o opaco depois das camadas de perto, de frente para trás; a água antes da de perto, de
-        // trás para a frente.
+        // Far terrain: the opaque after the near layers, front to back; the water before the near one,
+        // back to front.
         let (mut far_layer, mut far_water) = ((0u32, 0u32), (0u32, 0u32));
         {
             if let Some(ff) = f.far {
@@ -2055,7 +2055,7 @@ impl Renderer {
         }
         self.indirect.upload(&self.device, &self.queue, bytemuck::cast_slice(&args));
 
-        // Geometria do quadro (entidades, textos, mão e GUI) num lote só: um upload por buffer, antes do desenho.
+        // Frame geometry (entities, texts, hand and GUI) in a single batch: one upload per buffer, before drawing.
         let lote = &mut self.mesh_lote;
         lote.verts.clear();
         lote.indices.clear();
@@ -2066,7 +2066,7 @@ impl Renderer {
         let hand = f.hand.map(|h| (lote.push_all(&h.models), lote.push_all(&h.overlays)));
         let gui = f.gui_models.map(|gm| lote.push_all(&gm.models)).unwrap_or_default();
         let ui_count = f.ui.indices.len() as u32;
-        // Um envio só para céu, malhas, GUI e instâncias das partículas (as faixas valem só neste `render`).
+        // A single upload for sky, meshes, GUI and particle instances (the ranges only hold in this `render`).
         let geo = self.geo_buf.enviar(
             &self.device,
             &self.queue,
@@ -2098,7 +2098,7 @@ impl Renderer {
                 timestamp_writes: None,
                 occlusion_query_set: None,
             });
-            // Uma camada do terreno inteira: os buffers grandes e um desenho indireto (ou um draw_indexed por seção).
+            // A whole terrain layer: the big buffers and one indirect draw (or one draw_indexed per section).
             let terrain = |pass: &mut wgpu::RenderPass, layer: usize| {
                 let (first, count) = match layer {
                     0..=3 => layers[layer],
@@ -2158,7 +2158,7 @@ impl Renderer {
                 }
             }
 
-            // Partículas: depois das entidades e antes da água, camada a camada (como o EffectRenderer).
+            // Particles: after the entities and before the water, layer by layer (like EffectRenderer).
             if let Some(inst) = geo.particulas.slice(&self.geo_buf.buf) {
                 for d in &f.particles.draws {
                     if let Some(bg) = self.bind_group(d.tex) {
@@ -2169,7 +2169,7 @@ impl Renderer {
 
             sky_pass(&mut pass, 1);
 
-            // Translúcidos de trás para a frente: a água de longe primeiro.
+            // Translucents back to front: far water first.
             if far_water.1 > 0 {
                 pass.set_pipeline(&self.far_water_blocks);
                 pass.set_bind_group(0, &self.blocks_bg, &[]);
@@ -2180,7 +2180,7 @@ impl Renderer {
             terrain(&mut pass, 3);
             for (tex, translucent, g) in &dynamic {
                 if *translucent {
-                    // Camadas aditivas: o bit `ADDITIVE` (1 << 30) no id da textura personalizada.
+                    // Additive layers: the `ADDITIVE` bit (1 << 30) in the custom texture id.
                     let (add, tex) = match *tex {
                         Tex::Custom(id) if id & ADDITIVE != 0 => (true, Tex::Custom(id & !ADDITIVE)),
                         t => (false, t),
@@ -2204,8 +2204,8 @@ impl Renderer {
                     }
                 }
             }
-            // A mesma geometria com LessEqual passa só onde o corpo é o mais próximo: os textos sem profundidade
-            // atrás dele somem e o que está na frente (já com profundidade menor) fica.
+            // The same geometry with LessEqual passes only where the body is closest: the depthless texts
+            // behind it vanish and what is in front (already with lower depth) stays.
             if !overlay.is_empty() {
                 pass.set_pipeline(&self.cutout);
                 for (tex, translucent, g) in &front {
@@ -2219,7 +2219,7 @@ impl Renderer {
             }
 
             if f.crosshair && f.hand.is_none() {
-                // O pipeline da mira pede o grupo 0 mesmo sem textura: nada garante que outro desenho o pôs.
+                // The crosshair pipeline asks for group 0 even without a texture: nothing guarantees another draw set it.
                 pass.set_bind_group(0, &self.blocks_bg, &[]);
                 pass.set_pipeline(&self.overlay);
                 pass.set_vertex_buffer(0, self.crosshair.slice(..));
@@ -2235,7 +2235,7 @@ impl Renderer {
                     resolve_target: None,
                     ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
                 })],
-                // GlStateManager.clear(256): a mão não entra nos blocos.
+                // GlStateManager.clear(256): the hand does not go into the blocks.
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &self.depth,
                     depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Store }),
@@ -2262,9 +2262,9 @@ impl Renderer {
                     self.draw_mesh(&mut pass, g, &geo);
                 }
             }
-            // A mira é da GUI: vem depois da mão.
+            // The crosshair belongs to the GUI: it comes after the hand.
             if f.crosshair {
-                // Sem nada da mão desenhado (pedaços ainda carregando) o grupo 0 não foi posto neste passe.
+                // With nothing of the hand drawn (pieces still loading) group 0 was not set in this pass.
                 pass.set_bind_group(0, &self.blocks_hand_bg, &[]);
                 pass.set_pipeline(&self.overlay);
                 pass.set_vertex_buffer(0, self.crosshair.slice(..));
@@ -2272,9 +2272,9 @@ impl Renderer {
             }
         }
         if ui_count > 0 {
-            // A GUI usa a vista do alvo do quadro (mesmo descritor): sem outra por quadro.
+            // The GUI uses the frame target's view (same descriptor): no other per frame.
             let gui_pass = |enc: &mut wgpu::CommandEncoder, range: std::ops::Range<u32>| {
-                // As fatias saem antes do passe: sem dados de GUI, não se abre um passe vazio.
+                // The slices are taken before the pass: with no GUI data, an empty pass is not opened.
                 let bufs = geo.ui_v.slice(&self.geo_buf.buf).zip(geo.ui_i.slice(&self.geo_buf.buf));
                 debug_assert!(range.is_empty() || bufs.is_some(), "lote da GUI sem região de vértices ou índices");
                 let Some((v, i)) = bufs.filter(|_| !range.is_empty()) else { return };
@@ -2292,7 +2292,7 @@ impl Renderer {
                 pass.set_bind_group(0, &self.ui_bg, &[]);
                 pass.set_vertex_buffer(0, v);
                 pass.set_index_buffer(i, wgpu::IndexFormat::Uint32);
-                // A vinheta no meio do lote vai com a mistura dela.
+                // The vignette in the middle of the batch goes with its own blending.
                 match f.ui.vignette.clone().filter(|v| v.start >= range.start && v.end <= range.end) {
                     Some(v) => {
                         pass.set_pipeline(&self.ui_pipeline);
@@ -2319,7 +2319,7 @@ impl Renderer {
                             resolve_target: None,
                             ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
                         })],
-                        // GuiAchievement/GuiScreen limpam a profundidade antes; o modelo testa contra si mesmo.
+                        // GuiAchievement/GuiScreen clear the depth beforehand; the model tests against itself.
                         depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                             view: &self.depth,
                             depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Store }),
@@ -2332,8 +2332,8 @@ impl Renderer {
                         let (sw, sh) = (self.config.width as f32, self.config.height as f32);
                         let (x0, y0) = (x.clamp(0.0, sw), y.clamp(0.0, sh));
                         let (x1, y1) = ((x + w).clamp(0.0, sw), (y + h).clamp(0.0, sh));
-                        // A escala da GUI garante 320x240 de tela, então o viewport do Java cabe na janela;
-                        // o recorte só evita o erro do wgpu numa janela minúscula.
+                        // The GUI scale guarantees a 320x240 screen, so Java's viewport fits in the window;
+                        // the clipping only avoids the wgpu error in a tiny window.
                         if x1 > x0 && y1 > y0 {
                             pass.set_viewport(x0, y0, x1 - x0, y1 - y0, 0.0, 1.0);
                         }
@@ -2386,7 +2386,7 @@ impl Renderer {
             }
             drop(data);
             buf.unmap();
-            // Grava ao lado e renomeia: quem espera o PNG nunca vê o arquivo pela metade.
+            // Writes alongside and renames: whoever waits for the PNG never sees a half-written file.
             let tmp = path.with_extension("parcial");
             let r = image::save_buffer_with_format(&tmp, &rgba, w, h, image::ColorType::Rgba8, image::ImageFormat::Png).map_err(|e| e.to_string());
             if let Err(e) = r.and_then(|_| mc_world::replace::replace_file(&tmp, &path).map_err(|e| e.to_string())) {
@@ -2402,7 +2402,7 @@ impl Renderer {
                 if self.desacoplado.is_some() {
                     self.apresentar_copia();
                 }
-                // Sem apresentar, nada segura a CPU: espera o envio de dois quadros atrás, como a fila do surface.
+                // Without presenting, nothing holds the CPU back: waits for the submit from two frames ago, like the surface queue.
                 self.inflight.push_back(idx);
                 let espera = std::time::Instant::now();
                 while self.inflight.len() > 2 {
@@ -2421,20 +2421,20 @@ impl Renderer {
 mod tests {
     use super::{dispor_regioes, draw_args_olho, preencher_regioes, Part, Regiao, SHADER};
 
-    /// As faixas viram desenhos na posição da parte dentro da arena (primeiro índice e vértice base).
+    /// The ranges become draws at the part's position inside the arena (first index and base vertex).
     #[test]
     fn faixas_das_faces_caem_na_posicao_da_parte_na_arena() {
         use crate::arena::Slice;
         use mc_world::faces::Faces;
-        // Cubo agrupado: 6 índices por grupo, planos de um bloco em (0, 0, 0).
+        // Grouped cube: 6 indices per group, one-block planes at (0, 0, 0).
         let faces = Faces { conta: [6, 6, 6, 6, 6, 6, 0], plano: [0.0, 1.0, 0.0, 1.0, 0.0, 1.0] };
         let p = Part { v: Slice { start: 1000, len: 24 }, i: Slice { start: 5000, len: 36 }, faces: Some(faces) };
         let mut out = Vec::new();
-        // De cima, do sul e do leste: grupos 1, 3 e 5.
+        // From above, from the south and from the east: groups 1, 3 and 5.
         draw_args_olho(&p, Some([5.0, 5.0, 5.0]), &mut out);
         assert_eq!(out, [[6, 1, 5006, 1000, 0], [6, 1, 5018, 1000, 0], [6, 1, 5030, 1000, 0]]);
         out.clear();
-        // Sem olho (shaderpack) ou sem grupos: a parte inteira.
+        // Without an eye (shaderpack) or without groups: the whole part.
         draw_args_olho(&p, None, &mut out);
         let inteira = Part { faces: None, ..p };
         draw_args_olho(&inteira, Some([5.0, 5.0, 5.0]), &mut out);
@@ -2487,7 +2487,7 @@ mod tests {
         for (reg, src) in r.iter().zip(fontes) {
             assert_eq!(&dst[reg.ini as usize..(reg.ini + reg.len) as usize], src);
         }
-        // O buraco de alinhamento não é tocado.
+        // The alignment hole is not touched.
         assert_eq!(dst[10], 0xEE);
     }
 
@@ -2497,8 +2497,8 @@ mod tests {
 
     #[test]
     fn visao_do_ceu_e_a_do_olhar_fora_do_nadir() {
-        // Fora dos polos, os giros do orientCamera são o mesmo look_to de antes: o céu de quem olha para a frente
-        // não mudou.
+        // Away from the poles, orientCamera's rotations are the same look_to as before: the sky of someone looking forward
+        // did not change.
         for (yaw, pitch) in [(0.0, 0.0), (37.0, 20.0), (-140.0, -65.0), (275.0, 80.0)] {
             let c = camera(yaw, pitch);
             let antes = glam::Mat4::look_to_rh(glam::Vec3::ZERO, c.forward(), glam::Vec3::Y);
@@ -2508,17 +2508,17 @@ mod tests {
 
     #[test]
     fn visao_do_ceu_nao_pula_olhando_reto_para_baixo_ou_para_cima() {
-        // O look_to com o Y para cima degenerava no nadir e no zênite (frente paralela ao Y): o céu trocava de
-        // posição conforme o yaw. Agora a matriz é finita e gira junto com o yaw, de grau em grau.
+        // look_to with Y up degenerated at the nadir and zenith (forward parallel to Y): the sky switched
+        // position depending on the yaw. Now the matrix is finite and turns along with the yaw, degree by degree.
         for pitch in [90.0f32, -90.0] {
             let mut anterior = camera(0.0, pitch).sky_view();
             for yaw in 1..=360 {
                 let m = camera(yaw as f32, pitch).sky_view();
                 assert!(m.is_finite(), "yaw {yaw} pitch {pitch}");
-                // O sol (para cima no mundo) fica na frente ou atrás da câmera, nunca de lado.
+                // The sun (up in the world) is in front of or behind the camera, never to the side.
                 let cima = m.transform_vector3(glam::Vec3::Y);
                 assert!((cima.z.abs() - 1.0).abs() < 1e-5, "yaw {yaw} pitch {pitch}: {cima:?}");
-                // Um grau de yaw gira o céu um grau (0,0175 rad), sem salto.
+                // One degree of yaw turns the sky one degree (0.0175 rad), without a jump.
                 let leste = (m.transform_vector3(glam::Vec3::X) - anterior.transform_vector3(glam::Vec3::X)).length();
                 assert!((leste - 1.0f32.to_radians()).abs() < 1e-3, "yaw {yaw} pitch {pitch}: {leste}");
                 anterior = m;
@@ -2526,7 +2526,7 @@ mod tests {
         }
     }
 
-    /// Corpo de uma função WGSL (do `fn nome(` até a primeira `}`).
+    /// Body of a WGSL function (from `fn name(` to the first `}`).
     fn corpo(nome: &str) -> &'static str {
         let inicio = SHADER.find(&format!("fn {nome}(")).expect("função no shader");
         let resto = &SHADER[inicio..];
@@ -2535,11 +2535,11 @@ mod tests {
 
     #[test]
     fn limiares_de_recorte_como_o_alphafunc_do_java() {
-        // Blocos: GREATER 0,5 (passa se alfa > 0,5). Entidades e mão: GREATER 0,1.
+        // Blocks: GREATER 0.5 (passes if alpha > 0.5). Entities and hand: GREATER 0.1.
         assert!(corpo("fs_cutout_block").contains("c.a <= 0.5"));
-        // SOLID não testa alfa.
+        // SOLID does not test alpha.
         assert!(!corpo("fs_solid_block").contains("discard"));
-        // CUTOUT: sem mipmap, mesmo limiar.
+        // CUTOUT: no mipmap, same threshold.
         assert!(corpo("fs_cutout_block_nomip").contains("textureSampleLevel") && corpo("fs_cutout_block_nomip").contains("c.a <= 0.5"));
         assert!(corpo("fs_cutout").contains("c.a < 0.1"));
     }

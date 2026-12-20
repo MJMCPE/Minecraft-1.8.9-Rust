@@ -1,12 +1,12 @@
-//! Texturas animadas: `TextureAtlasSprite.updateAnimation` com `AnimationMetadataSection`
-//! (`.mcmeta` do jar), mais `TextureCompass` e `TextureClock`, que dependem do mundo.
+//! Animated textures: `TextureAtlasSprite.updateAnimation` with `AnimationMetadataSection`
+//! (the jar's `.mcmeta`), plus `TextureCompass` and `TextureClock`, which depend on the world.
 
 use image::RgbaImage;
 use mc_world::mesh::ATLAS_COLS;
 
 use crate::assets::Jar;
 
-/// `AnimationMetadataSection`: quadros (índice, tempo ou -1) e tempo padrão.
+/// `AnimationMetadataSection`: frames (index, time or -1) and default time.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AnimMeta {
     pub frame_time: i32,
@@ -15,7 +15,7 @@ pub struct AnimMeta {
 }
 
 impl AnimMeta {
-    /// `AnimationMetadataSectionSerializer.deserialize`; sem lista de quadros usa todos, em ordem.
+    /// `AnimationMetadataSectionSerializer.deserialize`; without a frame list it uses all, in order.
     pub fn parse(json: &[u8], frame_count: usize) -> Option<Self> {
         let v: serde_json::Value = serde_json::from_slice(json).ok()?;
         let a = v.get("animation")?;
@@ -50,7 +50,7 @@ impl AnimMeta {
     }
 }
 
-/// Mipmaps por média 2x2 (16, 8, 4, 2, 1 px), como o atlas.
+/// 2x2 average mipmaps (16, 8, 4, 2, 1 px), like the atlas.
 pub fn mip_chain(base: Vec<u8>, size: u32) -> Vec<Vec<u8>> {
     let mut levels = vec![base];
     let mut s = size;
@@ -72,7 +72,7 @@ pub fn mip_chain(base: Vec<u8>, size: u32) -> Vec<Vec<u8>> {
     levels
 }
 
-/// Quadro `i` da tira vertical, levado a `px` x `px` como `block_tile` (o atlas pode ser HD).
+/// Frame `i` of the vertical strip, brought to `px` x `px` like `block_tile` (the atlas can be HD).
 fn frame_rgba(img: &RgbaImage, i: u32, px: u32) -> Vec<u8> {
     let w = img.width().max(1);
     let mut out = Vec::with_capacity((px * px * 4) as usize);
@@ -89,7 +89,7 @@ fn strip_frames(img: &RgbaImage, px: u32) -> Vec<Vec<u8>> {
     (0..(img.height() / img.width().max(1)).max(1)).map(|i| frame_rgba(img, i, px)).collect()
 }
 
-/// Uma textura animada do atlas de blocos.
+/// An animated texture of the block atlas.
 pub struct Sprite {
     pub tile: u16,
     frames: Vec<Vec<Vec<u8>>>,
@@ -105,12 +105,12 @@ impl Sprite {
         Self { tile, frames, meta, frame_counter: 0, tick_counter: 0, blended: Vec::new() }
     }
 
-    /// Índice do quadro mostrado agora (`getFrameIndex(frameCounter)`).
+    /// Index of the frame shown now (`getFrameIndex(frameCounter)`).
     pub fn shown_frame(&self) -> usize {
         self.meta.frames[self.frame_counter].0
     }
 
-    /// `updateAnimation`: devolve os mipmaps a gravar no atlas, se este tick muda a imagem.
+    /// `updateAnimation`: returns the mipmaps to write to the atlas, if this tick changes the image.
     pub fn update(&mut self) -> Option<&[Vec<u8>]> {
         self.tick_counter += 1;
         let count = self.meta.frames.len();
@@ -162,7 +162,7 @@ pub struct Compass {
     frame: usize,
 }
 
-/// Dados do mundo que a bússola lê (`Minecraft.theWorld` e `thePlayer`).
+/// World data the compass reads (`Minecraft.theWorld` and `thePlayer`).
 pub struct CompassWorld {
     pub spawn: (i32, i32),
     pub x: f64,
@@ -176,8 +176,8 @@ impl Compass {
         Self { frames, current_angle: 0.0, angle_delta: 0.0, frame: 0 }
     }
 
-    /// `updateCompass(world, x, z, yaw, noWorld, snap)`; `random` é o `Math.random()` do nether/end.
-    /// Devolve o quadro novo quando ele muda.
+    /// `updateCompass(world, x, z, yaw, noWorld, snap)`; `random` is the nether/end's `Math.random()`.
+    /// Returns the new frame when it changes.
     pub fn update(&mut self, w: Option<CompassWorld>, random: f64) -> Option<usize> {
         let n = self.frames.len() as i32;
         if n == 0 {
@@ -236,7 +236,7 @@ impl Clock {
         Self { frames, current_angle: 0.0, angle_delta: 0.0, frame: 0 }
     }
 
-    /// `updateAnimation`: `celestial` é `getCelestialAngle(1.0F)` (None sem mundo); `random` vale
+    /// `updateAnimation`: `celestial` is `getCelestialAngle(1.0F)` (None without a world); `random` is worth
     /// no nether/end.
     pub fn update(&mut self, celestial: Option<f64>, surface: bool, random: f64) -> Option<usize> {
         let n = self.frames.len() as i32;
@@ -274,7 +274,7 @@ impl Clock {
     }
 }
 
-/// `WorldProvider.calculateCelestialAngle(time, 1.0F)` para o relógio.
+/// `WorldProvider.calculateCelestialAngle(time, 1.0F)` for the clock.
 pub fn celestial_angle(world_time: i64) -> f64 {
     let i = (world_time.unsigned_abs() % 24000) as i32;
     let mut f = (i as f32 + 1.0) / 24000.0 - 0.25;
@@ -289,7 +289,7 @@ pub fn celestial_angle(world_time: i64) -> f64 {
     (f1 + (f - f1) / 3.0) as f64
 }
 
-/// Todas as animações do atlas de blocos e os ícones vivos de bússola e relógio.
+/// All the block atlas animations and the compass and clock live icons.
 pub struct Animations {
     pub sprites: Vec<Sprite>,
     pub compass: Option<Compass>,
@@ -297,7 +297,7 @@ pub struct Animations {
 }
 
 impl Animations {
-    /// Procura `.mcmeta` para cada textura do atlas (`names` na ordem do atlas) e para os itens.
+    /// Looks for `.mcmeta` for each atlas texture (`names` in atlas order) and for the items.
     pub fn load(jar: &mut Jar, names: &[String], tile: u32) -> Self {
         let mut sprites = Vec::new();
         for (i, name) in names.iter().enumerate() {
@@ -311,12 +311,12 @@ impl Animations {
                 sprites.push(Sprite::new(i as u16, frames, meta));
             }
         }
-        // Quadros na resolução da textura (16 no jar, 32+ em pacotes HD), empilhados na vertical.
+        // Frames at the texture resolution (16 in the jar, 32+ in HD packs), stacked vertically.
         let item = |jar: &mut Jar, name: &str| jar.texture(&format!("items/{name}")).map(|img| strip_frames(&img, img.width().max(1)));
         Self { sprites, compass: item(jar, "compass").map(Compass::new), clock: item(jar, "clock").map(Clock::new) }
     }
 
-    /// Um tick do jogo: tiles do atlas que mudam, com todos os mipmaps.
+    /// One game tick: atlas tiles that change, with all the mipmaps.
     pub fn tick_blocks(&mut self) -> Vec<(u16, &[Vec<u8>])> {
         let mut out = Vec::new();
         for s in &mut self.sprites {
@@ -329,7 +329,7 @@ impl Animations {
     }
 }
 
-/// Origem e tamanho (px) do tile `tile` no nível de mipmap `level`, num atlas de tiles de `px` px.
+/// Origin and size (px) of tile `tile` at mipmap level `level`, in an atlas of `px` px tiles.
 pub fn tile_rect(tile: u16, level: u32, px: u32) -> (u32, u32, u32) {
     let (cx, cy) = ((tile as u32 % ATLAS_COLS) * px, (tile as u32 / ATLAS_COLS) * px);
     (cx >> level, cy >> level, px >> level)
@@ -366,7 +366,7 @@ mod tests {
                 changes.push((tick, l[0][0]));
             }
         }
-        // Troca no 3º, 6º, 9º e 12º tick: 1, 2, 0, 1.
+        // Switches on the 3rd, 6th, 9th and 12th tick: 1, 2, 0, 1.
         assert_eq!(changes, vec![(3, 20), (6, 30), (9, 10), (12, 20)]);
     }
 
@@ -384,7 +384,7 @@ mod tests {
 
     #[test]
     fn same_frame_index_twice_does_not_upload() {
-        // Lista 0,0,1: a passagem do primeiro 0 para o segundo 0 não regrava a textura.
+        // List 0,0,1: the transition from the first 0 to the second 0 does not rewrite the texture.
         let mut s = sprite(&[1, 2], AnimMeta { frame_time: 1, interpolate: false, frames: vec![(0, -1), (0, -1), (1, -1)] });
         let got: Vec<bool> = (0..4).map(|_| s.update().is_some()).collect();
         assert_eq!(got, vec![false, true, true, false]);
@@ -394,7 +394,7 @@ mod tests {
     fn interpolation_blends_between_frames_each_tick() {
         let mut s = sprite(&[0, 200], AnimMeta { frame_time: 4, interpolate: true, frames: vec![(0, -1), (1, -1)] });
         let vals: Vec<u8> = (0..4).map(|_| s.update().map(|l| l[0][0]).unwrap_or(255)).collect();
-        // d0 = 1 - t/4: mistura 0 * 0.75 + 200 * 0.25 = 50, depois 100, 150 e a troca (quadro 1 = 200).
+        // d0 = 1 - t/4: blend 0 * 0.75 + 200 * 0.25 = 50, then 100, 150 and the switch (frame 1 = 200).
         assert_eq!(vals, vec![50, 100, 150, 200]);
     }
 
@@ -412,13 +412,13 @@ mod tests {
     #[test]
     fn compass_points_to_spawn_and_settles() {
         let mut c = compass();
-        // Jogador em (0, 0) olhando para o sul (yaw 0), spawn ao sul (z positivo): ângulo alvo 0 -> quadro 0 (mod 32).
+        // Player at (0, 0) looking south (yaw 0), spawn to the south (positive z): target angle 0 -> frame 0 (mod 32).
         let w = || CompassWorld { spawn: (0, 100), x: 0.0, z: 0.0, yaw: 0.0, surface: true };
         for _ in 0..300 {
             c.update(Some(w()), 0.0);
         }
         let target = -((0.0 - 90.0) * std::f64::consts::PI / 180.0 - 100f64.atan2(0.0));
-        // O ângulo converge para o alvo a menos de voltas inteiras (a diferença é normalizada).
+        // The angle converges to the target up to whole turns (the difference is normalized).
         let diff = (c.current_angle - target).rem_euclid(std::f64::consts::TAU);
         assert!(diff.min(std::f64::consts::TAU - diff) < 1e-3, "{} vs {}", c.current_angle, target);
         let want = (((target / std::f64::consts::TAU).rem_euclid(1.0)) * 32.0) as i32;
@@ -431,13 +431,13 @@ mod tests {
         let mut c = compass();
         let w = CompassWorld { spawn: (100, 0), x: 0.0, z: 0.0, yaw: 0.0, surface: true };
         c.update(Some(w), 0.0);
-        // Um tick só move delta = clamp(d,-1,1) * 0.1 * 0.8 = no máximo 0.08 rad.
+        // One tick only moves delta = clamp(d,-1,1) * 0.1 * 0.8 = at most 0.08 rad.
         assert!(c.current_angle.abs() <= 0.08 + 1e-12 && c.current_angle != 0.0);
     }
 
     #[test]
     fn clock_follows_celestial_angle() {
-        // Meio-dia (6000): ângulo celeste 0.0 -> quadro 0; meia-noite (18000): 0.5 -> quadro 32 de 64.
+        // Noon (6000): celestial angle 0.0 -> frame 0; midnight (18000): 0.5 -> frame 32 of 64.
         assert!(celestial_angle(6000).abs() < 1e-3);
         assert!((celestial_angle(18000) - 0.5).abs() < 1e-3);
         let mut k = Clock::new((0..64).map(|i| solid(i as u8)).collect());

@@ -1,40 +1,40 @@
-//! Partículas por instância: o cliente manda uma instância por `EntityFX` (centro interpolado, tamanho,
-//! UV, cor, luz) e o vertex shader monta o quadrado com os vetores da câmera do `ActiveRenderInfo`
-//! (`rotationX/XZ/Z/YZ/XY`), com as mesmas contas e a mesma ordem de vértices do `renderParticle`.
+//! Per-instance particles: the client sends one instance per `EntityFX` (interpolated center, size,
+//! UV, color, light) and the vertex shader builds the square with the camera vectors of `ActiveRenderInfo`
+//! (`rotationX/XZ/Z/YZ/XY`), with the same computations and the same vertex order as `renderParticle`.
 
 use std::ops::Range;
 
 use crate::renderer::Tex;
 
-/// Uma partícula do quadro.
+/// A frame's particle.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct ParticleInstance {
-    /// `interpPos` já somado: centro do quadrado no mundo.
+    /// `interpPos` already added: center of the square in the world.
     pub pos: [f32; 3],
-    /// Meio lado (`0.1 * particleScale`).
+    /// Half side (`0.1 * particleScale`).
     pub size: f32,
     /// u0, u1, v0, v1.
     pub uv: [f32; 4],
     pub color: [u8; 4],
-    /// Céu, bloco (0..255 = 0..15), 255, 0: como `Vertex::light`.
+    /// Sky, block (0..255 = 0..15), 255, 0: like `Vertex::light`.
     pub light: [u8; 4],
-    /// Bit 0: UV espelhada (partículas de ícone: `EntityDiggingFX`, `EntityBreakingFX`).
+    /// Bit 0: mirrored UV (icon particles: `EntityDiggingFX`, `EntityBreakingFX`).
     pub flags: u32,
 }
 
 pub const MIRRORED: u32 = 1;
 
-/// Trecho de instâncias com a mesma textura, na ordem do `EffectRenderer.renderParticles`.
+/// Span of instances with the same texture, in `EffectRenderer.renderParticles` order.
 #[derive(Clone, Debug)]
 pub struct ParticleDraw {
     pub tex: Tex,
-    /// Camada com alfa (`translucent`): sem escrita de profundidade.
+    /// Layer with alpha (`translucent`): no depth write.
     pub translucent: bool,
     pub range: Range<u32>,
 }
 
-/// As partículas do quadro.
+/// The frame's particles.
 #[derive(Default)]
 pub struct ParticleBatch {
     /// `rotationX`, `rotationZ`, `rotationYZ`, `rotationXY`, `rotationXZ`.
@@ -43,7 +43,7 @@ pub struct ParticleBatch {
     pub draws: Vec<ParticleDraw>,
 }
 
-/// Vertex shader, acrescentado ao shader do mundo (usa `VsOut`, `light_at` e o `fs_particle` de lá).
+/// Vertex shader, appended to the world shader (uses `VsOut`, `light_at` and the `fs_particle` from there).
 pub const WGSL: &str = r#"
 struct ParticleCam {
     // rotationX, rotationZ, rotationYZ, rotationXY
@@ -64,7 +64,7 @@ struct ParticleIn {
 
 @vertex
 fn vs_particle(@builtin(vertex_index) vi: u32, p: ParticleIn) -> VsOut {
-    // Os dois triângulos do `quad_fixed`: 0 1 2, 0 2 3.
+    // The two triangles of `quad_fixed`: 0 1 2, 0 2 3.
     var corners = array<u32, 6>(0u, 1u, 2u, 0u, 2u, 3u);
     let k = corners[vi];
     let s = p.size;
@@ -100,7 +100,7 @@ fn vs_particle(@builtin(vertex_index) vi: u32, p: ParticleIn) -> VsOut {
 }
 "#;
 
-/// Câmera e os dois pipelines (com e sem escrita de profundidade).
+/// Camera and the two pipelines (with and without depth write).
 pub struct ParticlePass {
     with_depth: wgpu::RenderPipeline,
     no_depth: wgpu::RenderPipeline,
@@ -109,7 +109,7 @@ pub struct ParticlePass {
 }
 
 impl ParticlePass {
-    /// `shader`: o shader do mundo com `WGSL` no fim; `world` = layout do grupo 0.
+    /// `shader`: the world shader with `WGSL` at the end; `world` = group 0 layout.
     pub fn new(device: &wgpu::Device, shader: &str, world: &wgpu::BindGroupLayout, target: wgpu::TextureFormat, depth: wgpu::TextureFormat) -> Self {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("partículas"), source: wgpu::ShaderSource::Wgsl(shader.into()) });
         let cam_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -170,7 +170,7 @@ impl ParticlePass {
         Self { with_depth: pipeline(true), no_depth: pipeline(false), cam, cam_bg }
     }
 
-    /// Sobe a câmera do quadro (antes do passe). As instâncias vão no buffer de geometria do quadro, num envio só.
+    /// Uploads the frame's camera (before the pass). The instances go in the frame's geometry buffer, in a single upload.
     pub fn upload(&mut self, queue: &wgpu::Queue, b: &ParticleBatch) {
         if b.instances.is_empty() {
             return;
@@ -180,7 +180,7 @@ impl ParticlePass {
         queue.write_buffer(&self.cam, 0, bytemuck::cast_slice(&cam));
     }
 
-    /// Um trecho; `bg` é o grupo 0 da textura dele e `instances` a faixa das instâncias do quadro.
+    /// One span; `bg` is group 0 of its texture and `instances` the range of the frame's instances.
     pub fn draw<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>, d: &ParticleDraw, bg: &'a wgpu::BindGroup, instances: wgpu::BufferSlice<'a>) {
         if d.range.is_empty() {
             return;

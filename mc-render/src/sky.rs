@@ -1,7 +1,7 @@
-//! Céu, neblina, nuvens e mapa de luz da 1.8.9, portados de `WorldProvider`, `World`,
+//! 1.8.9 sky, fog, clouds and light map, ported from `WorldProvider`, `World`,
 //! `EntityRenderer` (updateFogColor, setupFog, updateLightmap) e `BiomeGenBase`.
-//! Toda a aritmética segue o Java em `f32`/`f64` na mesma ordem; as cores saem em espaço
-//! gama (0..1), como o OpenGL fixo do jogo original.
+//! All the arithmetic follows Java in `f32`/`f64` in the same order; colors come out in
+//! gamma space (0..1), like the original game's fixed-function OpenGL.
 
 use std::sync::OnceLock;
 
@@ -10,17 +10,17 @@ use mc_world::jmath::{clamp, cos, hsv_to_rgb, sin, Perlin1};
 
 pub const PI: f32 = 3.1415927;
 
-/// Estado do mundo que o céu consulta (`World`/`WorldInfo` do cliente).
+/// World state the sky queries (the client's `World`/`WorldInfo`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SkyWorld {
     pub dimension: i32,
-    /// `WorldInfo.getWorldTime()` (sempre positivo; o sinal só marca doDaylightCycle).
+    /// `WorldInfo.getWorldTime()` (always positive; the sign only marks doDaylightCycle).
     pub time: i64,
-    /// Mundo superplano (`WorldType.FLAT`): horizonte em 0 e neblina de vazio total.
+    /// Superflat world (`WorldType.FLAT`): horizon at 0 and total void fog.
     pub flat: bool,
     /// `rainingStrength` (S2B 1, 2 e 7).
     pub rain: f32,
-    /// `thunderingStrength` bruto (S2B 8); a força real é `thunder * rain`.
+    /// Raw `thunderingStrength` (S2B 8); the real strength is `thunder * rain`.
     pub thunder: f32,
     /// `lastLightningBolt`.
     pub lightning: i32,
@@ -36,7 +36,7 @@ impl SkyWorld {
         self.thunder * self.rain
     }
 
-    /// `WorldProvider.calculateCelestialAngle` de cada dimensão.
+    /// Each dimension's `WorldProvider.calculateCelestialAngle`.
     pub fn celestial_angle(&self, pt: f32) -> f32 {
         match self.dimension {
             -1 => 0.5,
@@ -141,7 +141,7 @@ impl SkyWorld {
         }
     }
 
-    /// `World.getSkyColorBody` com a cor do bioma (`getSkyBlendColour`) já calculada (0xRRGGBB).
+    /// `World.getSkyColorBody` with the biome color (`getSkyBlendColour`) already computed (0xRRGGBB).
     pub fn sky_color(&self, angle: f32, biome_rgb: i32, pt: f32) -> [f32; 3] {
         let f1 = clamp(cos(angle * PI * 2.0) * 2.0 + 0.5, 0.0, 1.0);
         let mut f3 = ((biome_rgb >> 16) & 255) as f32 / 255.0;
@@ -179,7 +179,7 @@ impl SkyWorld {
         [f3, f4, f5]
     }
 
-    /// `World.drawCloudsBody` (cor das nuvens; `cloudColour` fixo em 0xFFFFFF).
+    /// `World.drawCloudsBody` (cloud color; `cloudColour` fixed at 0xFFFFFF).
     pub fn cloud_color(&self, angle: f32) -> [f32; 3] {
         let f1 = clamp(cos(angle * PI * 2.0) * 2.0 + 0.5, 0.0, 1.0);
         let (mut f2, mut f3, mut f4) = (1.0f32, 1.0f32, 1.0f32);
@@ -252,9 +252,9 @@ fn temperature_noise() -> &'static Perlin1 {
     N.get_or_init(|| Perlin1::new(1234))
 }
 
-/// Bioma do id (desconhecido vira planície, como `Chunk.getBiome`).
+/// Biome of the id (unknown becomes plains, like `Chunk.getBiome`).
 fn biome(id: u8) -> (f32, f32, bool, bool, bool) {
-    // (temperatura, chuva, pode_chover, neve, céu_zero) por id, da tabela única `gen_biomes::BIOMES`.
+    // (temperature, rain, can_rain, snow, zero_sky) by id, from the single `gen_biomes::BIOMES` table.
     static T: OnceLock<[Option<(f32, f32, bool, bool, bool)>; 256]> = OnceLock::new();
     let t = T.get_or_init(|| {
         let mut t = [None; 256];
@@ -279,7 +279,7 @@ pub fn float_temperature(id: u8, x: i32, y: i32, z: i32) -> f32 {
 
 /// `BiomeGenBase.getSkyColorByTemp`.
 pub fn biome_sky_color(id: u8, t: f32) -> i32 {
-    // BiomeGenEnd.getSkyColorByTemp devolve 0 (única sobrescrita).
+    // BiomeGenEnd.getSkyColorByTemp returns 0 (the only override).
     if biome(id).4 {
         0
     } else {
@@ -298,13 +298,13 @@ pub fn biome_can_rain(id: u8) -> bool {
     biome(id).2
 }
 
-/// `BiomeGenBase.canRain() || getEnableSnow()` e se neva (temperatura < 0.15).
+/// `BiomeGenBase.canRain() || getEnableSnow()` and whether it snows (temperature < 0.15).
 pub fn biome_precipitates(id: u8) -> bool {
     let b = biome(id);
     b.2 || b.3
 }
 
-/// Raio do `ForgeHooksClient.getSkyBlendColour` (`ForgeModContainer.blendRanges`).
+/// Radius of `ForgeHooksClient.getSkyBlendColour` (`ForgeModContainer.blendRanges`).
 pub fn sky_blend_radius(render_distance_chunks: i32, fancy: bool) -> i32 {
     const RANGES: [i32; 17] = [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34];
     if fancy && (0..17).contains(&render_distance_chunks) {
@@ -314,7 +314,7 @@ pub fn sky_blend_radius(render_distance_chunks: i32, fancy: bool) -> i32 {
     }
 }
 
-/// `ForgeHooksClient.getSkyBlendColour`: média da cor do céu dos biomas ao redor.
+/// `ForgeHooksClient.getSkyBlendColour`: average of the surrounding biomes' sky color.
 pub fn sky_blend_color(x: i32, y: i32, z: i32, radius: i32, biome_at: &dyn Fn(i32, i32) -> u8) -> i32 {
     let (mut r, mut g, mut b, mut n) = (0i32, 0i32, 0i32, 0i32);
     for dx in -radius..=radius {
@@ -331,7 +331,7 @@ pub fn sky_blend_color(x: i32, y: i32, z: i32, radius: i32, biome_at: &dyn Fn(i3
     ((r / n) & 255) << 16 | ((g / n) & 255) << 8 | (b / n) & 255
 }
 
-/// Material em que fica o olho (`ActiveRenderInfo.getBlockAtEntityViewpoint`).
+/// Material the eye is in (`ActiveRenderInfo.getBlockAtEntityViewpoint`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Medium {
     #[default]
@@ -347,19 +347,19 @@ pub enum FogMode {
     Exp { density: f32 },
 }
 
-/// Efeitos e equipamento que mexem com a neblina e a luz.
+/// Effects and equipment that affect fog and light.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Effects {
-    /// Ticks restantes da cegueira.
+    /// Remaining blindness ticks.
     pub blindness: Option<i32>,
-    /// Ticks restantes da visão noturna.
+    /// Remaining night vision ticks.
     pub night_vision: Option<i32>,
     pub water_breathing: bool,
-    /// Nível de Respiração do capacete.
+    /// Helmet's Respiration level.
     pub respiration: i32,
 }
 
-/// `EntityRenderer.setupFog` (tipo -1 = céu, 0 = mundo).
+/// `EntityRenderer.setupFog` (type -1 = sky, 0 = world).
 pub fn setup_fog(kind: i32, far: f32, w: &SkyWorld, medium: Medium, fx: &Effects, eye_x: i32, eye_z: i32) -> FogMode {
     let _ = (eye_x, eye_z);
     if let Some(i) = fx.blindness {
@@ -389,24 +389,24 @@ pub fn setup_fog(kind: i32, far: f32, w: &SkyWorld, medium: Medium, fx: &Effects
     }
 }
 
-/// Entrada de `EntityRenderer.updateFogColor`.
+/// `EntityRenderer.updateFogColor` input.
 pub struct FogIn<'a> {
     pub w: &'a SkyWorld,
     pub pt: f32,
     pub render_distance_chunks: i32,
     /// `entity.getLook(pt)`.
     pub look: [f32; 3],
-    /// Cor do céu (`world.getSkyColor`).
+    /// Sky color (`world.getSkyColor`).
     pub sky: [f32; 3],
     pub medium: Medium,
     pub fx: Effects,
-    /// `fogColor2 + (fogColor1 - fogColor2) * pt`: brilho suavizado do local.
+    /// `fogColor2 + (fogColor1 - fogColor2) * pt`: smoothed brightness of the spot.
     pub smooth_brightness: f32,
     /// `entity.lastTickPosY + (posY - lastTickPosY) * pt`.
     pub eye_y: f64,
 }
 
-/// Valor de `getNightVisionBrightness`.
+/// Value of `getNightVisionBrightness`.
 pub fn night_vision_brightness(ticks: i32, pt: f32) -> f32 {
     if ticks > 200 {
         1.0
@@ -415,7 +415,7 @@ pub fn night_vision_brightness(ticks: i32, pt: f32) -> f32 {
     }
 }
 
-/// `EntityRenderer.updateFogColor`: cor de fundo e da neblina.
+/// `EntityRenderer.updateFogColor`: background and fog color.
 pub fn update_fog_color(i: &FogIn) -> [f32; 3] {
     let w = i.w;
     let pt = i.pt;
@@ -512,14 +512,14 @@ pub fn update_fog_color(i: &FogIn) -> [f32; 3] {
     [r, g, b]
 }
 
-/// `EntityRenderer.updateLightmap`: 256 cores (índice = céu * 16 + bloco), cada canal em
-/// 0..=255 como no `lightmapColors` do jogo.
+/// `EntityRenderer.updateLightmap`: 256 colors (index = sky * 16 + block), each channel in
+/// 0..=255 as in the game's `lightmapColors`.
 pub fn lightmap(w: &SkyWorld, flicker: f32, gamma: f32, night_vision: Option<i32>, pt: f32) -> [[u8; 3]; 256] {
     let sun = w.sun_brightness(w.celestial_angle(1.0));
     lightmap_core(w, sun, flicker, gamma, night_vision, pt)
 }
 
-/// Núcleo do mapa de luz para um brilho de sol dado (`world.getSunBrightness(1.0)`).
+/// Light map core for a given sun brightness (`world.getSunBrightness(1.0)`).
 pub fn lightmap_core(w: &SkyWorld, sun: f32, flicker: f32, gamma: f32, night_vision: Option<i32>, pt: f32) -> [[u8; 3]; 256] {
     let table = w.light_table();
     let f1 = sun * 0.95 + 0.05;
@@ -579,7 +579,7 @@ pub fn lightmap_core(w: &SkyWorld, sun: f32, flicker: f32, gamma: f32, night_vis
     out
 }
 
-/// `entity.getLook` (`getVectorForRotation`), com a tabela de seno do jogo.
+/// `entity.getLook` (`getVectorForRotation`), with the game's sine table.
 pub fn look_vector(pitch: f32, yaw: f32) -> [f32; 3] {
     let f = cos(-yaw * 0.017453292 - PI);
     let f1 = sin(-yaw * 0.017453292 - PI);
@@ -600,7 +600,7 @@ mod tests {
         assert!((a - b).abs() <= 1e-6 + 1e-6 * b.abs(), "{what}: Rust {a} ({:08x}) != Java {b} ({:08x}) em {ctx}", a.to_bits(), b.to_bits());
     }
 
-    /// Mesma regra de GenCeu.biomeAt.
+    /// Same rule as GenCeu.biomeAt.
     fn biome_at(x: i32, z: i32) -> u8 {
         let ids: Vec<u8> = BIOMES.iter().map(|b| b.0).collect();
         let k = ((x >> 3) * 31 + (z >> 3) * 17).rem_euclid(ids.len() as i32);
@@ -690,8 +690,8 @@ mod tests {
                     let (flicker, gamma) = (bits(p[2]), bits(p[3]));
                     let dim: i32 = p[4].parse().unwrap();
                     let lightning = p[5] == "1";
-                    // Reconstrói um mundo cuja luz do sol é `sun` (ângulo que dá esse brilho).
-                    // O mapa de luz só depende de sun_brightness; testa a parte aritmética.
+                    // Rebuilds a world whose sunlight is `sun` (the angle that gives that brightness).
+                    // The light map only depends on sun_brightness; tests the arithmetic part.
                     let w = SkyWorld { dimension: dim, lightning: lightning as i32, ..Default::default() };
                     let lm = lightmap_core(&w, sun, flicker, gamma, None, 1.0);
                     for (k, s) in p[7..].iter().enumerate() {
@@ -736,17 +736,17 @@ mod tests {
 
     #[test]
     fn horas_conhecidas() {
-        // Meio-dia (6000): ângulo 0, céu claro de planície, sol a pino.
+        // Noon (6000): angle 0, clear plains sky, sun at the zenith.
         let w = SkyWorld { time: 6000, ..Default::default() };
         assert_eq!(w.celestial_angle(0.0), 0.0);
         assert_eq!(w.skylight_subtracted(0.0), 0);
-        // Meia-noite (18000): ângulo 0.5, lua cheia no zênite oposto, luz do céu -11.
+        // Midnight (18000): angle 0.5, full moon at the opposite zenith, sky light -11.
         let w = SkyWorld { time: 18000, ..Default::default() };
         assert!((w.celestial_angle(0.0) - 0.5).abs() < 1e-6);
         assert_eq!(w.skylight_subtracted(0.0), 11);
         assert_eq!(SkyWorld { time: 24000 * 5 + 1, ..Default::default() }.moon_phase(), 5);
         assert_eq!(SkyWorld { time: 24000 * 8, ..Default::default() }.moon_phase(), 0);
-        // Pôr do sol (12000) tem cores; meio-dia não.
+        // Sunset (12000) has colors; noon does not.
         let w = SkyWorld { time: 12000, ..Default::default() };
         assert!(w.sunrise_colors(w.celestial_angle(0.0)).is_some());
         let w = SkyWorld { time: 6000, ..Default::default() };

@@ -1,6 +1,6 @@
-//! Interface 2D: atlas da GUI, fonte do jogo e lote de quadros por frame.
+//! 2D interface: GUI atlas, game font and per-frame batch of quads.
 //!
-//! Coordenadas em "pixels de GUI" (como o jogo: multiplicadas pela escala da GUI).
+//! Coordinates in "GUI pixels" (like the game: multiplied by the GUI scale).
 
 use std::collections::{HashMap, HashSet};
 
@@ -11,44 +11,44 @@ use crate::assets::Jar;
 use crate::container_tex::SGA_FONT;
 
 pub const UI_SIZE: u32 = 2048;
-/// Altura do atlas: a metade de baixo (y >= 2048) guarda as telas de container (`container_tex.rs`).
+/// Atlas height: the bottom half (y >= 2048) holds the container screens (`container_tex.rs`).
 pub const UI_H: u32 = 4096;
 pub const WIDGETS: (u32, u32) = (0, 0);
 pub const ICONS: (u32, u32) = (256, 0);
 pub const CHEST: (u32, u32) = (512, 0);
 pub const INVENTORY: (u32, u32) = (768, 0);
 pub const BACKGROUND: (u32, u32) = (1024, 0);
-/// `gui/server_selection.png` (setas da lista de servidores).
+/// `gui/server_selection.png` (server list arrows).
 pub const SERVER_SELECTION: (u32, u32) = (1280, 0);
 /// `gui/title/minecraft.png` (logotipo do menu principal).
 pub const TITLE: (u32, u32) = (1536, 0);
-/// `gui/resource_packs.png` (setas da tela de pacotes de recursos).
+/// `gui/resource_packs.png` (resource packs screen arrows).
 pub const RESOURCE_PACKS: (u32, u32) = (1792, 256);
-/// `misc/unknown_server.png`, guardado em 64x64.
+/// `misc/unknown_server.png`, stored at 64x64.
 pub const UNKNOWN_SERVER: (u32, u32) = (1792, 0);
-/// `gui/title/background/panorama_0.png`, guardado em 256x256.
+/// `gui/title/background/panorama_0.png`, stored at 256x256.
 pub const PANORAMA: (u32, u32) = (512, 256);
-/// `misc/pumpkinblur.png` (256x256), tela inteira com a abóbora na cabeça.
+/// `misc/pumpkinblur.png` (256x256), full screen with the pumpkin on the head.
 pub const PUMPKIN_BLUR: (u32, u32) = (768, 256);
-/// `misc/vignette.png` convertida: RGB preto e alfa = brilho do original (o jogo usa
-/// `ZERO, ONE_MINUS_SRC_COLOR`; com a mistura normal o resultado em RGB é o mesmo para cor cinza).
+/// Converted `misc/vignette.png`: black RGB and alpha = the original's brightness (the game uses
+/// `ZERO, ONE_MINUS_SRC_COLOR`; with normal blending the RGB result is the same for a gray color).
 pub const VIGNETTE: (u32, u32) = (1024, 256);
-/// `misc/underwater.png` (16x16), ladrilhada 4x sobre a tela.
+/// `misc/underwater.png` (16x16), tiled 4x over the screen.
 pub const UNDERWATER: (u32, u32) = (1280, 256);
-/// Primeiro quadro de `blocks/portal` (16x16) e de `blocks/fire_layer_1`.
+/// First frame of `blocks/portal` (16x16) and of `blocks/fire_layer_1`.
 pub const PORTAL: (u32, u32) = (1536, 256);
 pub const FIRE: (u32, u32) = (1552, 256);
 const FONT: (u32, u32) = (0, 256);
 const WHITE: (u32, u32) = (130, 258);
-/// Ícones de item 32x32 a partir daqui, 64 por linha.
+/// 32x32 item icons from here on, 64 per row.
 pub const ITEMS: (u32, u32) = (0, 512);
 pub const ITEM_PX: u32 = 32;
 pub const ITEM_COLS: u32 = 64;
 pub const ITEM_SLOTS: u32 = 64 * 16;
-/// Páginas unicode 256x256 a partir daqui, 8 por linha (32 vagas).
+/// 256x256 unicode pages from here on, 8 per row (32 slots).
 const PAGES: (u32, u32) = (0, 1024);
 
-/// Ordem dos caracteres em `font/ascii.png` (16x16 células).
+/// Character order in `font/ascii.png` (16x16 cells).
 const ASCII: &str = "ÀÁÂÈÊËÍÓÔÕÚßãõğİıŒœŞşŴŵžȇ\0\0\0\0\0\0\0 !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\0ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αβΓπΣσμτΦΘΩδ∞∅∈∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\0";
 
 const COLORS: [u32; 16] = [
@@ -67,21 +67,21 @@ pub struct UiVertex {
 pub struct Font {
     ascii: HashMap<char, u8>,
     widths: [u8; 256],
-    /// Larguras de `font/ascii_sga.png` (fonte das runas do encantamento).
+    /// Widths of `font/ascii_sga.png` (the enchanting runes font).
     sga_widths: [u8; 256],
     glyph_sizes: Vec<u8>,
     pages: HashMap<u8, u32>,
-    /// Páginas unicode que apareceram no texto e ainda não estão no atlas.
+    /// Unicode pages that appeared in the text and are not yet in the atlas.
     pub wanted: HashSet<u8>,
 }
 
 impl Font {
-    /// Fonte vazia (testes de layout sem o jar).
+    /// Empty font (layout tests without the jar).
     pub fn empty() -> Self {
         Self { ascii: HashMap::new(), widths: [0; 256], sga_widths: [0; 256], glyph_sizes: Vec::new(), pages: HashMap::new(), wanted: HashSet::new() }
     }
 
-    /// Fonte de testes: toda célula de `ascii.png` com a mesma largura (o espaço fica com 4), sem o jar.
+    /// Test font: every `ascii.png` cell with the same width (space stays at 4), without the jar.
     pub fn fixed_width(width: u8) -> Self {
         let mut f = Self::empty();
         f.ascii = ASCII.chars().enumerate().filter(|(_, c)| *c != '\0').map(|(i, c)| (c, i as u8)).collect();
@@ -90,14 +90,14 @@ impl Font {
         f
     }
 
-    /// Vaga no atlas para uma página recém-carregada.
+    /// Atlas slot for a newly loaded page.
     pub fn page_slot(&self) -> Option<u32> {
         let n = self.pages.len() as u32;
         (n < 32).then_some(n)
     }
 
-    /// Pede a página unicode só se ela ainda não está no atlas: pedir de novo uma carregada a gravaria numa vaga
-    /// nova, que a próxima página pedida também ocuparia (as duas se alternando no mesmo lugar).
+    /// Requests the unicode page only if it is not yet in the atlas: requesting an already loaded one again would write it to a new
+    /// slot, which the next requested page would also occupy (the two alternating in the same place).
     pub fn want(&mut self, page: u8) {
         if !self.pages.contains_key(&page) {
             self.wanted.insert(page);
@@ -109,29 +109,29 @@ impl Font {
         self.wanted.remove(&page);
     }
 
-    /// Posição (x, y) no atlas onde uma página deve ser gravada.
+    /// Position (x, y) in the atlas where a page must be written.
     pub fn page_origin(slot: u32) -> (u32, u32) {
         (PAGES.0 + (slot % 8) * 256, PAGES.1 + (slot / 8) * 256)
     }
 }
 
-/// Fator máximo de ampliação do atlas da GUI: a altura `UI_H` (4096) x 2 = 8192 px, o limite de
-/// textura 2D padrão do wgpu. Pacotes de GUI 64x entram reduzidos a 2x.
+/// Maximum GUI atlas upscale factor: the height `UI_H` (4096) x 2 = 8192 px, wgpu's default 2D
+/// texture limit. 64x GUI packs come in reduced to 2x.
 pub const MAX_UI_SCALE: u32 = 2;
 
-/// Fator de escala (potência de 2) de uma textura de `w` px cuja largura lógica é `logical`.
+/// Scale factor (power of 2) of a `w` px texture whose logical width is `logical`.
 fn scale_of(w: u32, logical: u32) -> u32 {
     (w.max(1).div_ceil(logical.max(1))).next_power_of_two().min(MAX_UI_SCALE)
 }
 
-/// Imagem RGBA do atlas da GUI e a fonte.
+/// RGBA image of the GUI atlas and the font.
 ///
-/// O atlas é uma grade lógica de `UI_SIZE` px (as constantes acima). Pacotes HD têm texturas
-/// maiores que o lugar lógico: o atlas físico passa a `UI_SIZE * k` x `UI_H * k` px (k = 1 ou 2) e cada
-/// textura entra ampliada para `k` px por px lógico. As coordenadas de UV são normalizadas, então
-/// o resto da interface não muda.
+/// The atlas is a logical grid of `UI_SIZE` px (the constants above). HD packs have textures
+/// bigger than the logical slot: the physical atlas goes to `UI_SIZE * k` x `UI_H * k` px (k = 1 or 2) and each
+/// texture goes in upscaled to `k` px per logical px. UV coordinates are normalized, so
+/// the rest of the interface does not change.
 pub fn build_ui_atlas(jar: &mut Jar) -> (Vec<u8>, Font) {
-    // (textura, origem lógica, largura lógica)
+    // (texture, logical origin, logical width)
     let fixed: [(&str, (u32, u32), u32); 8] = [
         ("gui/widgets", WIDGETS, 256),
         ("gui/icons", ICONS, 256),
@@ -156,7 +156,7 @@ pub fn build_ui_atlas(jar: &mut Jar) -> (Vec<u8>, Font) {
     let k = images.iter().map(|(img, _, l)| scale_of(img.width(), *l)).max().unwrap_or(1);
     let (w, h) = (UI_SIZE * k, UI_H * k);
     let mut rgba = vec![0u8; (w as usize) * (h as usize) * 4];
-    // `lx, ly`: origem lógica; a imagem já está na escala `k`.
+    // `lx, ly`: logical origin; the image is already at scale `k`.
     let mut put = |img: &RgbaImage, lx: u32, ly: u32| {
         let (ox, oy) = (lx * k, ly * k);
         for (x, y, p) in img.enumerate_pixels() {
@@ -183,7 +183,7 @@ pub fn build_ui_atlas(jar: &mut Jar) -> (Vec<u8>, Font) {
             put(&image::imageops::resize(&img, size * k, size * k, image::imageops::FilterType::Triangle), at.0, at.1);
         }
     }
-    // Texturas dos overlays do HUD (`GuiIngame`): abóbora, vinheta, água e o primeiro quadro de portal/fogo.
+    // HUD overlay textures (`GuiIngame`): pumpkin, vignette, water and the first portal/fire frame.
     let fit = |img: &RgbaImage, side: u32| image::imageops::resize(img, side * k, side * k, image::imageops::FilterType::Triangle);
     if let Some(img) = jar.texture("misc/pumpkinblur") {
         put(&fit(&img, 256), PUMPKIN_BLUR.0, PUMPKIN_BLUR.1);
@@ -205,7 +205,7 @@ pub fn build_ui_atlas(jar: &mut Jar) -> (Vec<u8>, Font) {
         }
     }
     crate::container_tex::put_all(jar, &mut |img: &RgbaImage, x: u32, y: u32, logical: u32| put(&to_scale(img, logical), x, y));
-    // `FontRenderer.readFontTexture`: largura de cada célula 8x8 pela última coluna com pixel.
+    // `FontRenderer.readFontTexture`: width of each 8x8 cell by the last column with a pixel.
     let cell_widths = |img: &RgbaImage| {
         let mut widths = [0u8; 256];
         let cell = img.width() / 16;
@@ -217,7 +217,7 @@ pub fn build_ui_atlas(jar: &mut Jar) -> (Vec<u8>, Font) {
                     last = x + 1;
                 }
             }
-            // FontRenderer.readFontTexture: (int)(0.5 + colunas * 8 / célula) + 1.
+            // FontRenderer.readFontTexture: (int)(0.5 + columns * 8 / cell) + 1.
             *w = (0.5 + last as f64 * (8.0 / cell.max(1) as f32) as f64) as u8 + 1;
         }
         widths[32] = 4;
@@ -231,18 +231,18 @@ pub fn build_ui_atlas(jar: &mut Jar) -> (Vec<u8>, Font) {
     (rgba, Font { ascii, widths, sga_widths, glyph_sizes, pages: HashMap::new(), wanted: HashSet::new() })
 }
 
-/// Lê uma página unicode do jar (256x256, glifos de 16 px).
+/// Reads a unicode page from the jar (256x256, 16 px glyphs).
 pub fn load_unicode_page(jar: &mut Jar, page: u8) -> Option<RgbaImage> {
     jar.texture(&format!("font/unicode_page_{page:02x}"))
 }
 
-/// Pedido de modelo 3D no meio da GUI: o jogo monta a geometria e o renderer a desenha entre os
-/// índices `0..at` e `at..` (`GuiModels`).
+/// Request for a 3D model in the middle of the GUI: the game builds the geometry and the renderer draws it between the
+/// indices `0..at` and `at..` (`GuiModels`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Gui3d {
-    /// `GuiInventory.drawEntityOnScreen(x, y, scale, mx, my, entidade)`; `entity` -1 é o próprio jogador.
+    /// `GuiInventory.drawEntityOnScreen(x, y, scale, mx, my, entity)`; `entity` -1 is the player itself.
     Entity { at: u32, x: i32, y: i32, scale: i32, mx: f32, my: f32, entity: i32 },
-    /// `GuiEnchantment`: o livro, com o canto da tela em (`l`, `t`).
+    /// `GuiEnchantment`: the book, with the screen corner at (`l`, `t`).
     Book { at: u32, l: i32, t: i32, partial: f32 },
 }
 
@@ -250,13 +250,13 @@ pub struct UiBatch {
     pub vertices: Vec<UiVertex>,
     pub indices: Vec<u32>,
     pub font: Font,
-    /// Transformação afim (a, b, c, d, tx, ty) aplicada às posições: x' = a*x + c*y + tx,
-    /// y' = b*x + d*y + ty (como o pushMatrix/rotate/scale do GlStateManager).
+    /// Affine transform (a, b, c, d, tx, ty) applied to the positions: x' = a*x + c*y + tx,
+    /// y' = b*x + d*y + ty (like GlStateManager's pushMatrix/rotate/scale).
     pub transform: Option<[f32; 6]>,
-    /// Estado do sorteio do texto ofuscado (`§k`).
+    /// State of the obfuscated text draw (`§k`).
     rng: u64,
     pub gui3d: Option<Gui3d>,
-    /// Índices do quadro da vinheta (`renderVignette`), desenhado com a mistura ZERO, ONE_MINUS_SRC_COLOR.
+    /// Indices of the vignette frame (`renderVignette`), drawn with ZERO, ONE_MINUS_SRC_COLOR blending.
     pub vignette: Option<std::ops::Range<u32>>,
 }
 
@@ -281,8 +281,8 @@ impl UiBatch {
         self.vignette = None;
     }
 
-    /// `GuiIngame.renderVignette`: o fundo vezes (1 - luminância da textura x cor); a cor é (brilho, brilho,
-    /// brilho) ou (0, f, f) perto da borda do mundo.
+    /// `GuiIngame.renderVignette`: the background times (1 - texture luminance x color); the color is (brightness, brightness,
+    /// brightness) or (0, f, f) near the world border.
     pub fn vignette(&mut self, w: f32, h: f32, rgb: [f32; 3]) {
         let c = rgb.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
         let start = self.indices.len() as u32;
@@ -290,7 +290,7 @@ impl UiBatch {
         self.vignette = Some(start..self.indices.len() as u32);
     }
 
-    /// Recorte do atlas (`sx, sy, sw, sh` em pixels do atlas) desenhado em `x, y, w, h`.
+    /// Atlas cutout (`sx, sy, sw, sh` in atlas pixels) drawn at `x, y, w, h`.
     /// Cor em 0xAARRGGBB (alfa 0 = opaco).
     #[allow(clippy::too_many_arguments)]
     pub fn sprite(&mut self, x: f32, y: f32, w: f32, h: f32, sx: f32, sy: f32, sw: f32, sh: f32, argb: u32) {
@@ -298,7 +298,7 @@ impl UiBatch {
         self.quad([x, y, x + w, y + h], [sx, sy, sx + sw, sy + sh], [c, c]);
     }
 
-    /// Quadro com cor de cima e de baixo; uv em pixels do atlas.
+    /// Frame with top and bottom color; uv in atlas pixels.
     fn quad(&mut self, [x0, y0, x1, y1]: [f32; 4], [u0, v0, u1, v1]: [f32; 4], [top, bottom]: [[u8; 4]; 2]) {
         let t = self.transform;
         let p = |x: f32, y: f32| match t {
@@ -315,21 +315,21 @@ impl UiBatch {
         self.indices.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
     }
 
-    /// `Gui.drawGradientRect`: degradê vertical com alfa literal (0 = transparente).
+    /// `Gui.drawGradientRect`: vertical gradient with literal alpha (0 = transparent).
     pub fn gradient(&mut self, x: f32, y: f32, w: f32, h: f32, top: u32, bottom: u32) {
         let c = |argb: u32| [(argb >> 16) as u8, (argb >> 8) as u8, argb as u8, (argb >> 24) as u8];
         let (u, v) = (WHITE.0 as f32, WHITE.1 as f32);
         self.quad([x, y, x + w, y + h], [u, v, u + 1.0, v + 1.0], [c(top), c(bottom)]);
     }
 
-    /// Recorte do atlas com cor de alfa literal (para fundos com transparência).
+    /// Atlas cutout with a literal-alpha color (for backgrounds with transparency).
     #[allow(clippy::too_many_arguments)]
     pub fn sprite_alpha(&mut self, x: f32, y: f32, w: f32, h: f32, sx: f32, sy: f32, sw: f32, sh: f32, argb: u32) {
         let c = [(argb >> 16) as u8, (argb >> 8) as u8, argb as u8, (argb >> 24) as u8];
         self.quad([x, y, x + w, y + h], [sx, sy, sx + sw, sy + sh], [c, c]);
     }
 
-    /// Recorte de uma das texturas da GUI com origem `at` (coordenadas da textura de 256 px).
+    /// Cutout of one of the GUI textures with origin `at` (coordinates of the 256 px texture).
     #[allow(clippy::too_many_arguments)]
     pub fn gui(&mut self, at: (u32, u32), x: f32, y: f32, u: f32, v: f32, w: f32, h: f32) {
         self.sprite(x, y, w, h, at.0 as f32 + u, at.1 as f32 + v, w, h, 0xFFFFFF);
@@ -339,13 +339,13 @@ impl UiBatch {
         self.sprite(x, y, w, h, WHITE.0 as f32, WHITE.1 as f32, 1.0, 1.0, argb);
     }
 
-    /// Ícone de item na vaga `slot` (16x16 GUI px).
+    /// Item icon in slot `slot` (16x16 GUI px).
     pub fn item_icon(&mut self, slot: u32, x: f32, y: f32, size: f32) {
         let (sx, sy) = item_origin(slot);
         self.sprite(x, y, size, size, sx as f32, sy as f32, ITEM_PX as f32, ITEM_PX as f32, 0xFFFFFF);
     }
 
-    /// Glifo: (origem no atlas, tamanho da célula em px do atlas, largura de avanço em GUI px, largura desenhada).
+    /// Glyph: (origin in the atlas, cell size in atlas px, advance width in GUI px, drawn width).
     fn glyph(&mut self, c: char) -> Option<(f32, f32, f32, f32, f32)> {
         if let Some(&i) = self.font.ascii.get(&c) {
             let (cx, cy) = (FONT.0 as f32 + (i % 16) as f32 * 8.0, FONT.1 as f32 + (i / 16) as f32 * 8.0);
@@ -370,12 +370,12 @@ impl UiBatch {
         Some((cx, cy, 16.0, w + 1.0, w))
     }
 
-    /// Largura de `s` na fonte "standard galactic" (`ascii_sga.png`).
+    /// Width of `s` in the "standard galactic" font (`ascii_sga.png`).
     pub fn sga_width(&self, s: &str) -> f32 {
         s.chars().filter_map(|c| self.font.ascii.get(&c)).map(|&i| self.font.sga_widths[i as usize] as f32).sum()
     }
 
-    /// Texto na fonte "standard galactic" (sem sombra, como `FontRenderer.drawString` do `standardGalacticFontRenderer`).
+    /// Text in the "standard galactic" font (no shadow, like `FontRenderer.drawString` of the `standardGalacticFontRenderer`).
     pub fn text_sga(&mut self, x: f32, y: f32, s: &str, argb: u32) -> f32 {
         let mut x = x;
         for c in s.chars() {
@@ -389,8 +389,8 @@ impl UiBatch {
         x
     }
 
-    /// `getCharWidth` da fonte galáctica (`standardGalacticFontRenderer`, `ascii_sga.png`); fora da tabela
-    /// ascii as páginas unicode são as mesmas.
+    /// `getCharWidth` of the galactic font (`standardGalacticFontRenderer`, `ascii_sga.png`); outside the ascii
+    /// table the unicode pages are the same.
     pub fn sga_char_width(&mut self, c: char) -> i32 {
         match c {
             '§' => -1,
@@ -402,8 +402,8 @@ impl UiBatch {
         }
     }
 
-    /// `FontRenderer.getCharWidth`: `-1` para `§`, 4 para o espaço, a largura da célula do
-    /// `ascii.png` e, fora dela, a do `glyph_sizes.bin` (divisão inteira, como no Java).
+    /// `FontRenderer.getCharWidth`: `-1` for `§`, 4 for the space, the `ascii.png` cell
+    /// width and, outside it, `glyph_sizes.bin`'s (integer division, like Java).
     pub fn char_width(&mut self, c: char) -> i32 {
         if c == '§' {
             return -1;
@@ -428,7 +428,7 @@ impl UiBatch {
         }
     }
 
-    /// `FontRenderer.getStringWidth`: o negrito (`§l`) soma 1 por caractere até o `§r`.
+    /// `FontRenderer.getStringWidth`: bold (`§l`) adds 1 per character up to `§r`.
     pub fn string_width(&mut self, s: &str) -> i32 {
         let chars: Vec<char> = s.chars().collect();
         let (mut total, mut bold) = (0, false);
@@ -457,12 +457,12 @@ impl UiBatch {
         self.string_width(s) as f32
     }
 
-    /// Texto com códigos `§`. Devolve a largura.
+    /// Text with `§` codes. Returns the width.
     pub fn text(&mut self, x: f32, y: f32, s: &str, argb: u32, shadow: bool) -> f32 {
         self.text_scaled(x, y, s, argb, shadow, 1.0)
     }
 
-    /// Texto ampliado `k` vezes a partir de `x, y` (títulos usam 4 e 2).
+    /// Text scaled `k` times from `x, y` (titles use 4 and 2).
     pub fn text_scaled(&mut self, x: f32, y: f32, s: &str, argb: u32, shadow: bool, k: f32) -> f32 {
         if shadow {
             let base = argb & 0xFFFFFF;
@@ -472,7 +472,7 @@ impl UiBatch {
         self.text_pass(x, y, s, argb, false, k)
     }
 
-    /// Sorteio do `fontRandom` do texto ofuscado (xorshift; o jogo também sorteia a cada quadro).
+    /// `fontRandom` draw for obfuscated text (xorshift; the game also draws every frame).
     fn next_random(&mut self, bound: usize) -> usize {
         let mut x = self.rng;
         x ^= x << 13;
@@ -482,7 +482,7 @@ impl UiBatch {
         (x % bound as u64) as usize
     }
 
-    /// `FontRenderer.renderStringAtPos`: cores, negrito, itálico, sublinhado, tachado e ofuscado.
+    /// `FontRenderer.renderStringAtPos`: colors, bold, italic, underline, strikethrough and obfuscated.
     fn text_pass(&mut self, x: f32, y: f32, s: &str, argb: u32, shadow: bool, k: f32) -> f32 {
         const CODES: &str = "0123456789abcdefklmnor";
         let alpha = argb & 0xFF000000;
@@ -511,7 +511,7 @@ impl UiBatch {
                         }
                     },
                     n => {
-                        // Código desconhecido (índice -1 no Java) cai na cor 15: branco.
+                        // Unknown code (index -1 in Java) falls on color 15: white.
                         (random, bold, strike, underline, italic) = (false, false, false, false, false);
                         let rgb = COLORS[n.unwrap_or(15)];
                         color = alpha | if shadow { (rgb & 0xFCFCFC) >> 2 } else { rgb };
@@ -544,7 +544,7 @@ impl UiBatch {
                     adv += 1.0;
                 }
             }
-            // `doDraw`: tachado e sublinhado cobrem o avanço (inclusive no espaço) e o cursor anda `(int) f`.
+            // `doDraw`: strikethrough and underline cover the advance (including on the space) and the cursor moves `(int) f`.
             if strike {
                 self.rect(cx, y + 4.0 * k - k, adv * k, k, color);
             }
@@ -556,8 +556,8 @@ impl UiBatch {
         cx - x
     }
 
-    /// Glifo `w x h` em `x, y` com a borda de cima deslocada `skew` para a direita e a de baixo
-    /// para a esquerda (`renderChar(c, italic)`). `uv` = origem, largura e altura no atlas.
+    /// `w x h` glyph at `x, y` with the top edge shifted `skew` to the right and the bottom
+    /// to the left (`renderChar(c, italic)`). `uv` = origin, width and height in the atlas.
     fn skewed(&mut self, x: f32, y: f32, w: f32, h: f32, [sx, sy, sw, sh]: [f32; 4], skew: f32, argb: u32) {
         let c = rgba(argb);
         let t = self.transform;
@@ -576,7 +576,7 @@ impl UiBatch {
     }
 }
 
-/// UV de um texel branco do atlas da GUI (para linhas e fundos em 3D).
+/// UV of a white texel in the GUI atlas (for lines and backgrounds in 3D).
 pub fn white_uv() -> [f32; 2] {
     uv(WHITE.0 as f32 + 0.5, WHITE.1 as f32 + 0.5)
 }
@@ -585,7 +585,7 @@ pub fn item_origin(slot: u32) -> (u32, u32) {
     (ITEMS.0 + (slot % ITEM_COLS) * ITEM_PX, ITEMS.1 + (slot / ITEM_COLS) * ITEM_PX)
 }
 
-/// Tira os códigos `§` (para o terminal).
+/// Strips the `§` codes (for the terminal).
 pub fn strip_codes(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut skip = false;
@@ -610,13 +610,13 @@ mod tests {
         let mut font = Font::empty();
         font.glyph_sizes = vec![0x0F; 65536];
         let mut ui = UiBatch::new(font);
-        // ✔ (página 0x27) e ★ (0x26): o mesmo holograma com duas páginas.
+        // ✔ (page 0x27) and ★ (0x26): the same hologram with two pages.
         ui.text_width("✔ ★");
         assert_eq!(ui.font.wanted, HashSet::from([0x27, 0x26]));
         let (a, b) = (ui.font.page_slot().unwrap(), 1);
         ui.font.page_loaded(0x27, a);
         ui.font.page_loaded(0x26, b);
-        // Medir o nome a cada quadro não pode pedir as páginas de novo (cada pedido regravava numa vaga nova).
+        // Measuring the name every frame must not request the pages again (each request rewrote them to a new slot).
         ui.text_width("✔ ★");
         ui.text(0.0, 0.0, "✔ ★", 0xFFFFFFFF, false);
         assert!(ui.font.wanted.is_empty());

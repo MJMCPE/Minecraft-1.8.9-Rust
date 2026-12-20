@@ -1,4 +1,4 @@
-//! Ícones de item 16x16 gerados sob demanda e gravados no atlas da GUI.
+//! 16x16 item icons generated on demand and written to the GUI atlas.
 
 use std::collections::HashMap;
 
@@ -9,13 +9,13 @@ use mc_world::model::{bake, ModelLib, Rot};
 use crate::assets::Jar;
 use crate::ui::{item_origin, ITEM_PX, ITEM_SLOTS};
 
-/// Primeiro quadro, ampliado sem suavizar para ITEM_PX.
+/// First frame, upscaled without smoothing to ITEM_PX.
 fn first_frame(img: RgbaImage) -> RgbaImage {
     let w = img.width().max(1);
     RgbaImage::from_fn(ITEM_PX, ITEM_PX, |x, y| *img.get_pixel(x * w / ITEM_PX, (y * w / ITEM_PX).min(img.height() - 1)))
 }
 
-/// Variação do ícone além de id/dano: cor do couro (0xRRGGBB) e bit 1 << 24 = encantado.
+/// Icon variation beyond id/damage: leather color (0xRRGGBB) and bit 1 << 24 = enchanted.
 pub const ENCHANTED: u32 = 1 << 24;
 
 fn tinted(mut img: RgbaImage, rgb: u32) -> RgbaImage {
@@ -27,7 +27,7 @@ fn tinted(mut img: RgbaImage, rgb: u32) -> RgbaImage {
     img
 }
 
-/// `top` por cima de `base` onde for opaco.
+/// `top` over `base` where it is opaque.
 fn layered(mut base: RgbaImage, top: &RgbaImage) -> RgbaImage {
     for (b, t) in base.pixels_mut().zip(top.pixels()) {
         if t.0[3] > 0 {
@@ -37,7 +37,7 @@ fn layered(mut base: RgbaImage, top: &RgbaImage) -> RgbaImage {
     base
 }
 
-/// Primeiro quadro quadrado (as texturas animadas são tiras verticais).
+/// First square frame (animated textures are vertical strips).
 fn frame0(img: &RgbaImage) -> RgbaImage {
     let w = img.width().max(1);
     image::imageops::crop_imm(img, 0, 0, w, w.min(img.height())).to_image()
@@ -45,7 +45,7 @@ fn frame0(img: &RgbaImage) -> RgbaImage {
 
 const WHITE: u32 = 0xFFFFFF;
 
-/// Normais de EnumFacing na ordem down, up, north, south, west, east.
+/// EnumFacing normals in the order down, up, north, south, west, east.
 const NORMALS: [[f32; 3]; 6] = [[0., -1., 0.], [0., 1., 0.], [0., 0., -1.], [0., 0., 1.], [-1., 0., 0.], [1., 0., 0.]];
 
 type M3 = [[f32; 3]; 3];
@@ -60,7 +60,7 @@ fn mul(a: &M3, b: &M3) -> M3 {
     r
 }
 
-/// `GlStateManager.rotate(graus, eixo)` (matriz de rotação do OpenGL).
+/// `GlStateManager.rotate(degrees, axis)` (OpenGL rotation matrix).
 fn rot_axis(deg: f32, axis: usize) -> M3 {
     let (s, c) = deg.to_radians().sin_cos();
     match axis {
@@ -74,8 +74,8 @@ fn apply(m: &M3, v: [f32; 3]) -> [f32; 3] {
     [0, 1, 2].map(|i| m[i][0] * v[0] + m[i][1] * v[1] + m[i][2] * v[2])
 }
 
-/// Transformação da GUI de um item 3D: `setupGuiTransform` (escala 40 * 0.5, Rx(210), Ry(-135)),
-/// `display.gui` do modelo, escala 0.5 de `renderItem` e centralização -0.5.
+/// GUI transform of a 3D item: `setupGuiTransform` (scale 40 * 0.5, Rx(210), Ry(-135)),
+/// the model's `display.gui`, `renderItem`'s 0.5 scale and -0.5 centering.
 struct GuiXform {
     local: M3,
     base: M3,
@@ -85,7 +85,7 @@ struct GuiXform {
 
 impl GuiXform {
     fn new(gui: Option<[[f32; 3]; 3]>) -> Self {
-        // Parte linear (rotação e escala) e deslocamento, aplicados da direita para a esquerda.
+        // Linear part (rotation and scale) and offset, applied right to left.
         let (rot, tr, sc) = match gui {
             Some([r, t, s]) => (r, t, s),
             None => ([0.0; 3], [0.0; 3], [1.0; 3]),
@@ -95,7 +95,7 @@ impl GuiXform {
         Self { local, base, sc, tr }
     }
 
-    /// Ponto do modelo (unidades de bloco) -> pixels centrados na tela e profundidade.
+    /// Model point (block units) -> screen-centered pixels and depth.
     fn to_eye(&self, p: [f32; 3]) -> [f32; 3] {
         let mut v = [p[0] - 0.5, p[1] - 0.5, p[2] - 0.5];
         v = v.map(|c| c * 0.5);
@@ -111,7 +111,7 @@ impl GuiXform {
         mul(&self.base, &self.local)
     }
 
-    /// Luzes: direções de RenderHelper (LIGHT0/1_POS) giradas por Ry(-30)·Rx(165) e normalizadas (espaço do olho).
+    /// Lights: RenderHelper directions (LIGHT0/1_POS) rotated by Ry(-30)·Rx(165) and normalized (eye space).
     fn eye_lights() -> Vec<[f32; 3]> {
         [[0.2f32, 1.0, -0.7], [-0.2, 1.0, 0.7]]
             .iter()
@@ -123,8 +123,8 @@ impl GuiXform {
     }
 }
 
-/// Direções das duas luzes da GUI vistas do espaço do modelo (inverso da rotação das normais e do
-/// espelho em z), para quem calcula o sombreado por face antes de rasterizar (tile entities).
+/// Directions of the two GUI lights seen from model space (inverse of the normal rotation and of the
+/// z mirror), for whoever computes per-face shading before rasterizing (tile entities).
 pub fn gui_model_lights(gui: Option<[[f32; 3]; 3]>) -> [[f32; 3]; 2] {
     let n = GuiXform::new(gui).normal_m();
     let mut t = [[0.0; 3]; 3];
@@ -137,7 +137,7 @@ pub fn gui_model_lights(gui: Option<[[f32; 3]; 3]>) -> [[f32; 3]; 2] {
     [0, 1].map(|i| apply(&t, [lights[i][0], lights[i][1], -lights[i][2]]))
 }
 
-/// Pixel a pixel como `GL_QUADS` com teste de profundidade: acumula cor e cobertura.
+/// Pixel by pixel like `GL_QUADS` with a depth test: accumulates color and coverage.
 struct Canvas {
     color: Vec<[f32; 4]>,
     depth: Vec<f32>,
@@ -148,7 +148,7 @@ impl Canvas {
         Self { color: vec![[0.0f32; 4]; (ITEM_PX * ITEM_PX) as usize], depth: vec![f32::NEG_INFINITY; (ITEM_PX * ITEM_PX) as usize] }
     }
 
-    /// Triângulo em pixels (x, y, profundidade) com UV normalizado (0..1) e cor multiplicada.
+    /// Triangle in pixels (x, y, depth) with normalized UV (0..1) and multiplied color.
     fn tri(&mut self, p: [[f32; 3]; 3], uv: [[f32; 2]; 3], tex: &RgbaImage, rgb: [f32; 3]) {
         let area = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (p[1][1] - p[0][1]);
         if area.abs() < 1e-6 {
@@ -194,7 +194,7 @@ impl Canvas {
         let color = self.color;
         RgbaImage::from_fn(ITEM_PX, ITEM_PX, |x, y| {
             let c = color[(y * ITEM_PX + x) as usize];
-            // Cobertura acumulada: cor já está misturada com o fundo transparente; reverte a pré-multiplicação.
+            // Accumulated coverage: the color is already blended with the transparent background; reverts the premultiplication.
             let a = c[3];
             if a <= 0.0 {
                 return image::Rgba([0, 0, 0, 0]);
@@ -205,7 +205,7 @@ impl Canvas {
     }
 }
 
-/// Ícone 3D de um modelo de bloco, como `RenderItem.renderItemIntoGUI` (ver `GuiXform`).
+/// 3D icon of a block model, like `RenderItem.renderItemIntoGUI` (see `GuiXform`).
 fn render_model3d(
     jar: &mut Jar,
     quads: &[mc_world::model::BakedQuad],
@@ -242,8 +242,8 @@ fn render_model3d(
     canvas.finish()
 }
 
-/// Ícone de um item `builtin/entity` (`TileEntityItemStackRenderer`): a geometria do tile entity em
-/// unidades de bloco, já sombreada nos vértices com `gui_model_lights`, vista pela transformação da GUI.
+/// Icon of a `builtin/entity` item (`TileEntityItemStackRenderer`): the tile entity geometry in
+/// block units, already shaded at the vertices with `gui_model_lights`, seen through the GUI transform.
 pub fn render_entity_icon(geo: &mc_world::mesh::Geometry, tex: &RgbaImage, gui: Option<[[f32; 3]; 3]>) -> RgbaImage {
     let xf = GuiXform::new(gui);
     let px_per_unit = ITEM_PX as f32 / 16.0;
@@ -262,7 +262,7 @@ pub fn render_entity_icon(geo: &mc_world::mesh::Geometry, tex: &RgbaImage, gui: 
     canvas.finish()
 }
 
-/// Item plano (`builtin/generated`): camadas `layer0..` com a cor de cada camada, uma por cima da outra.
+/// Flat item (`builtin/generated`): layers `layer0..` with each layer's color, one on top of the other.
 fn render_flat(jar: &mut Jar, m: &mc_world::model::ResolvedModel, tint: &dyn Fn(i32) -> u32) -> Option<RgbaImage> {
     let mut out: Option<RgbaImage> = None;
     for n in 0..8 {
@@ -280,10 +280,10 @@ fn render_flat(jar: &mut Jar, m: &mc_world::model::ResolvedModel, tint: &dyn Fn(
     out
 }
 
-/// Brilho de `RenderItem.renderEffect`: duas passadas de `enchanted_item_glint.png` (SRC_COLOR, ONE) com a
-/// matriz de textura escala(8)·translada·gira, cor -8372020, só onde o ícone foi desenhado.
+/// `RenderItem.renderEffect` glint: two passes of `enchanted_item_glint.png` (SRC_COLOR, ONE) with the
+/// texture matrix scale(8)·translate·rotate, color -8372020, only where the icon was drawn.
 fn glint_frame(base: &RgbaImage, glint: &RgbaImage, now_ms: u64) -> RgbaImage {
-    // Coordenada de atlas: a posição da sprite no atlas do jogo não é reproduzida; usa o canto do atlas.
+    // Atlas coordinate: the sprite's position in the game's atlas is not reproduced; uses the atlas corner.
     const ATLAS: f32 = 512.0;
     let col = [0x80 as f32 / 255.0, 0x40 as f32 / 255.0, 0xCC as f32 / 255.0];
     let passes = [
@@ -317,16 +317,16 @@ fn glint_frame(base: &RgbaImage, glint: &RgbaImage, now_ms: u64) -> RgbaImage {
     out
 }
 
-/// Ícone do item: `ItemModelMesher.getItemModel` -> `models/item/<nome>.json` -> plano ou 3D.
+/// Item icon: `ItemModelMesher.getItemModel` -> `models/item/<name>.json` -> flat or 3D.
 fn render_icon(jar: &mut Jar, lib: &mut ModelLib, id: i16, damage: i16, leather: Option<u32>) -> Option<RgbaImage> {
     let name = model_name(id, damage)?;
     let mut bytes = |p: &str| jar.bytes(p);
     let model = lib.resolve(&format!("item/{name}"), &mut bytes)?;
     let tint = |layer: i32| layer_color(id, damage, layer.max(0) as u32, leather);
     match model.builtin.as_deref() {
-        // Modelos desenhados por código (baús, cabeças, bandeiras): ainda não portados.
+        // Models drawn in code (chests, heads, banners): not ported yet.
         Some("builtin/entity") => None,
-        // O relógio e a bússola trocam de quadro por código; o ícone usa a textura base (camada 0).
+        // The clock and compass change frame in code; the icon uses the base texture (layer 0).
         Some("builtin/generated") | Some("builtin/compass") | Some("builtin/clock") => render_flat(jar, &model, &tint),
         _ => {
             let mut names: Vec<String> = Vec::new();
@@ -342,27 +342,27 @@ fn render_icon(jar: &mut Jar, lib: &mut ModelLib, id: i16, damage: i16, leather:
     }
 }
 
-/// Cache dos ícones já gravados no atlas da GUI.
+/// Cache of the icons already written to the GUI atlas.
 #[derive(Default)]
 pub struct ItemIcons {
     slots: HashMap<(i16, i16, u32), Option<u32>>,
     next: u32,
     lib: ModelLib,
-    /// Ícones encantados: vaga e imagem sem brilho, recompostos com o tempo.
+    /// Enchanted icons: slot and image without glint, recomposed over time.
     enchanted: Vec<(u32, RgbaImage)>,
     glint: Option<RgbaImage>,
     last_bucket: u64,
-    /// Quadro atual de ícones animados pelo mundo (bússola e relógio), por id de item.
+    /// Current frame of icons animated by the world (compass and clock), by item id.
     pub live: HashMap<i16, RgbaImage>,
 }
 
 impl ItemIcons {
-    /// Vagas já gravadas no atlas para qualquer dano/variante do item `id`.
+    /// Slots already written to the atlas for any damage/variant of item `id`.
     pub fn slots_of(&self, id: i16) -> Vec<u32> {
         self.slots.iter().filter(|(k, _)| k.0 == id).filter_map(|(_, s)| *s).collect()
     }
 
-    /// Vaga do ícone no atlas. Se ainda não existe, devolve também a imagem a gravar em `item_origin(vaga)`.
+    /// Icon slot in the atlas. If it does not exist yet, also returns the image to write at `item_origin(slot)`.
     pub fn get(&mut self, id: i16, damage: i16, variant: u32, jar: &mut Jar) -> (Option<u32>, Option<RgbaImage>) {
         let damage = normalize_damage(id, damage);
         if let Some(s) = self.slots.get(&(id, damage, variant)) {
@@ -373,7 +373,7 @@ impl ItemIcons {
         }
         let leather = (variant & 0xFFFFFF != 0).then_some(variant & 0xFFFFFF);
         let img = render_icon(jar, &mut self.lib, id, damage, leather);
-        // Bússola e relógio: o quadro atual de `TextureCompass`/`TextureClock` (`live`) no lugar do quadro base.
+        // Compass and clock: the current frame of `TextureCompass`/`TextureClock` (`live`) in place of the base frame.
         let img = match self.live.get(&id) {
             Some(l) if img.is_some() => Some(l.clone()),
             _ => img,
@@ -394,15 +394,15 @@ impl ItemIcons {
         (slot, img)
     }
 
-    /// `display.gui` de um item `builtin/entity` (baú, cabeça, estandarte): `Some(gui)` se o modelo
-    /// do item é desenhado por código (`TileEntityItemStackRenderer`), `None` se não.
+    /// `display.gui` of a `builtin/entity` item (chest, head, banner): `Some(gui)` if the item's
+    /// model is drawn in code (`TileEntityItemStackRenderer`), `None` if not.
     pub fn entity_display(&mut self, id: i16, damage: i16, jar: &mut Jar) -> Option<Option<[[f32; 3]; 3]>> {
         let name = model_name(id, normalize_damage(id, damage))?;
         let model = self.lib.resolve(&format!("item/{name}"), &mut |p: &str| jar.bytes(p))?;
         (model.builtin.as_deref() == Some("builtin/entity")).then_some(model.gui)
     }
 
-    /// Grava (ou regrava) a imagem de um ícone feito fora daqui; devolve a vaga no atlas.
+    /// Writes (or rewrites) the image of an icon made elsewhere; returns the slot in the atlas.
     pub fn put(&mut self, id: i16, damage: i16, variant: u32) -> Option<u32> {
         let key = (id, normalize_damage(id, damage), variant);
         if let Some(Some(s)) = self.slots.get(&key) {
@@ -416,7 +416,7 @@ impl ItemIcons {
         Some(self.next - 1)
     }
 
-    /// Quadros novos do brilho (a cada 50 ms): `(vaga, imagem)` a regravar no atlas.
+    /// New glint frames (every 50 ms): `(slot, image)` to rewrite in the atlas.
     pub fn animate(&mut self, now_ms: u64) -> Vec<(u32, RgbaImage)> {
         let bucket = now_ms / 50;
         if bucket == self.last_bucket || self.enchanted.is_empty() {
@@ -429,7 +429,7 @@ impl ItemIcons {
     }
 }
 
-/// Dano que muda o ícone: `ItemModelMesher.getMetadata` zera o dano dos itens que se gastam.
+/// Damage that changes the icon: `ItemModelMesher.getMetadata` zeroes the damage of items that wear out.
 pub fn normalize_damage(id: i16, damage: i16) -> i16 {
     model_meta(id, damage)
 }
@@ -442,7 +442,7 @@ pub fn icon_origin(slot: u32) -> (u32, u32) {
 mod tests {
     use super::*;
 
-    /// Um quadrado em z = 0.5 (unidades de bloco) cai no meio do ícone; a luz volta para o espaço do modelo.
+    /// A square at z = 0.5 (block units) lands in the middle of the icon; the light returns to model space.
     #[test]
     fn icone_de_geometria_de_entidade() {
         use mc_world::mesh::{Geometry, Vertex};
@@ -456,13 +456,13 @@ mod tests {
         assert!(opaque > 0 && opaque < (ITEM_PX * ITEM_PX) as usize, "{opaque}");
         let c = img.pixels().find(|p| p.0[3] == 255).unwrap().0;
         assert_eq!(c, [200, 100, 50, 255]);
-        // As luzes de volta ao modelo são unitárias (rotações apenas).
+        // The lights back in model space are unit vectors (rotations only).
         for l in gui_model_lights(Some([[30.0, 45.0, 0.0], [0.0; 3], [0.625; 3]])) {
             assert!(((l[0] * l[0] + l[1] * l[1] + l[2] * l[2]).sqrt() - 1.0).abs() < 1e-4);
         }
     }
 
-    /// Gera uma folha de ícones em $MINE_RS_FOLHA (png) com o jar real; ignorado sem o jar.
+    /// Generates an icon sheet in $MINE_RS_FOLHA (png) with the real jar; ignored without the jar.
     #[test]
     fn folha_de_icones() {
         let Some(out) = std::env::var_os("MINE_RS_FOLHA") else { return };

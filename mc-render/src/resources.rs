@@ -1,10 +1,10 @@
-//! Pilha de recursos do jogo: `SimpleReloadableResourceManager` + `FallbackResourceManager`,
-//! `ResourcePackRepository` e os pacotes (`FileResourcePack`, `FolderResourcePack`,
+//! Game resource stack: `SimpleReloadableResourceManager` + `FallbackResourceManager`,
+//! `ResourcePackRepository` and the packs (`FileResourcePack`, `FolderResourcePack`,
 //! `DefaultResourcePack`) da 1.8.9.
 //!
-//! A pilha tem o pacote padrão por baixo (jar do jogo + índice de assets do launcher), os pacotes
-//! escolhidos pelo jogador acima (na ordem de `resourcePacks` do `options.txt`, o último vence) e o
-//! pacote baixado do servidor no topo (`Minecraft.refreshResources`).
+//! The stack has the default pack at the bottom (game jar + the launcher's asset index), the packs
+//! chosen by the player above (in the `options.txt` `resourcePacks` order, the last one wins) and the
+//! pack downloaded from the server on top (`Minecraft.refreshResources`).
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -12,17 +12,17 @@ use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-/// `PackMetadataSection`: `pack_format` e a descrição já com os códigos de formatação.
+/// `PackMetadataSection`: `pack_format` and the description already with the formatting codes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PackMeta {
     pub pack_format: i32,
     pub description: String,
 }
 
-/// Versão de pacote que a 1.8.9 aceita sem avisar (`ResourcePackRepository.Entry.func_183027_f`).
+/// Pack version that 1.8.9 accepts without warning (`ResourcePackRepository.Entry.func_183027_f`).
 pub const PACK_FORMAT: i32 = 1;
 
-/// `PackMetadataSection` a partir do `pack.mcmeta`. `Err` = JSON inválido; `Ok(None)` = sem a seção `pack`.
+/// `PackMetadataSection` from `pack.mcmeta`. `Err` = invalid JSON; `Ok(None)` = no `pack` section.
 pub fn parse_pack_meta(bytes: &[u8]) -> Result<Option<PackMeta>, String> {
     let text = String::from_utf8_lossy(bytes);
     let text = text.trim_start_matches('\u{feff}');
@@ -34,7 +34,7 @@ pub fn parse_pack_meta(bytes: &[u8]) -> Result<Option<PackMeta>, String> {
     Ok(Some(PackMeta { pack_format: format as i32, description }))
 }
 
-/// Texto de um componente de chat JSON (`IChatComponent.getFormattedText` sem estilos além dos § do texto).
+/// Text of a JSON chat component (`IChatComponent.getFormattedText` with no styles besides the text's §).
 fn component_text(v: &serde_json::Value) -> String {
     match v {
         serde_json::Value::String(s) => s.clone(),
@@ -82,7 +82,7 @@ fn color_code(name: &str) -> Option<char> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Pacotes
+// Packets
 // ---------------------------------------------------------------------------------------------
 
 enum Source {
@@ -90,7 +90,7 @@ enum Source {
     Dir(PathBuf),
 }
 
-/// Um pacote de recursos em .zip (`FileResourcePack`) ou pasta (`FolderResourcePack`).
+/// A resource pack as a .zip (`FileResourcePack`) or folder (`FolderResourcePack`).
 pub struct Pack {
     pub name: String,
     pub path: PathBuf,
@@ -109,7 +109,7 @@ impl Pack {
         Ok(Self { name, path: path.to_path_buf(), src })
     }
 
-    /// `getInputStreamByName`: nome relativo à raiz do pacote (`assets/minecraft/...`).
+    /// `getInputStreamByName`: name relative to the pack root (`assets/minecraft/...`).
     pub fn bytes(&mut self, name: &str) -> Option<Vec<u8>> {
         match &mut self.src {
             Source::Zip(z) => {
@@ -145,7 +145,7 @@ impl Pack {
     }
 }
 
-/// Junta `name` a `root` sem deixar escapar da pasta do pacote.
+/// Joins `name` to `root` without letting it escape the pack folder.
 fn safe_join(root: &Path, name: &str) -> Option<PathBuf> {
     if name.split(['/', '\\']).any(|c| c == "..") || name.starts_with('/') {
         return None;
@@ -153,12 +153,12 @@ fn safe_join(root: &Path, name: &str) -> Option<PathBuf> {
     Some(root.join(name))
 }
 
-/// `AssetIndex`/`ResourceIndex`: chave (`minecraft/sounds.json`) -> arquivo em `objects/`.
+/// `AssetIndex`/`ResourceIndex`: key (`minecraft/sounds.json`) -> file in `objects/`.
 pub struct AssetIndex {
     map: HashMap<String, PathBuf>,
 }
 
-/// Nome do índice da 1.8 (`assets/indexes/1.8.json`).
+/// 1.8 index name (`assets/indexes/1.8.json`).
 pub const ASSET_INDEX: &str = "1.8";
 
 impl AssetIndex {
@@ -208,7 +208,7 @@ pub fn prism_dir() -> Option<PathBuf> {
     }
 }
 
-/// Pasta de assets do launcher: `MINE_RS_ASSETS`, Prism Launcher e `~/.minecraft/assets`.
+/// Launcher assets folder: `MINE_RS_ASSETS`, Prism Launcher and `~/.minecraft/assets`.
 pub fn find_assets_dir() -> Option<PathBuf> {
     let mut dirs = Vec::new();
     if let Some(d) = std::env::var_os("MINE_RS_ASSETS") {
@@ -219,7 +219,7 @@ pub fn find_assets_dir() -> Option<PathBuf> {
     dirs.into_iter().find(|d| d.join("indexes").join(format!("{ASSET_INDEX}.json")).is_file())
 }
 
-/// `DefaultResourcePack`: o jar do jogo e, para o que não está nele (sons, idiomas), o índice de assets.
+/// `DefaultResourcePack`: the game jar and, for what is not in it (sounds, languages), the asset index.
 pub struct Base {
     jar: Option<zip::ZipArchive<BufReader<File>>>,
     index: Option<AssetIndex>,
@@ -279,10 +279,10 @@ impl Layer {
     }
 }
 
-/// A pilha: índice 0 = pacote padrão; o último vence (`FallbackResourceManager.getResource`).
+/// The stack: index 0 = default pack; the last wins (`FallbackResourceManager.getResource`).
 pub struct Stack {
     layers: Vec<Layer>,
-    /// Sobe a cada `set_packs`: quem guarda cópias (atlas, ícones, texturas) sabe que precisa recarregar.
+    /// Goes up on every `set_packs`: whoever keeps copies (atlas, icons, textures) knows it must reload.
     pub generation: u32,
 }
 
@@ -295,13 +295,13 @@ impl Stack {
         self.layers.iter_mut().rev().any(|l| l.has(name))
     }
 
-    /// Nome do pacote que fornece `name` (o mais alto que o tem).
+    /// Name of the pack that provides `name` (the highest one that has it).
     pub fn provider(&mut self, name: &str) -> Option<String> {
         self.layers.iter_mut().rev().find_map(|l| l.has(name).then(|| l.name()))
     }
 
-    /// Recurso e o `.mcmeta` que o acompanha, como `FallbackResourceManager.getResource`: o
-    /// `.mcmeta` vem do pacote mais alto que o tem, entre o topo e o pacote que fornece o recurso.
+    /// Resource and the `.mcmeta` that goes with it, like `FallbackResourceManager.getResource`: the
+    /// `.mcmeta` comes from the highest pack that has it, between the top and the pack that provides the resource.
     pub fn resource(&mut self, name: &str) -> Option<(Vec<u8>, Option<Vec<u8>>)> {
         let meta_name = format!("{name}.mcmeta");
         let mut meta_layer: Option<usize> = None;
@@ -318,12 +318,12 @@ impl Stack {
         None
     }
 
-    /// Todos os recursos de `name`, do pacote mais baixo ao mais alto (`getAllResources`).
+    /// All the resources named `name`, from the lowest pack to the highest (`getAllResources`).
     pub fn all(&mut self, name: &str) -> Vec<Vec<u8>> {
         self.layers.iter_mut().filter_map(|l| if l.has(name) { l.bytes(name) } else { None }).collect()
     }
 
-    /// Nomes dos pacotes acima do padrão, de baixo para cima.
+    /// Names of the packs above the default, from bottom to top.
     pub fn pack_names(&self) -> Vec<String> {
         self.layers.iter().skip(1).map(Layer::name).collect()
     }
@@ -337,14 +337,14 @@ impl Stack {
     }
 }
 
-/// Acesso compartilhado à pilha. `Clone` entrega outro punho para a mesma pilha (som, ícones, skins).
+/// Shared access to the stack. `Clone` hands out another handle to the same stack (sound, icons, skins).
 #[derive(Clone)]
 pub struct Jar {
     stack: Arc<Mutex<Stack>>,
 }
 
 impl Jar {
-    /// Abre o jar do jogo como pacote padrão, com o índice de assets do launcher (se achar).
+    /// Opens the game jar as the default pack, with the launcher's asset index (if found).
     pub fn open(path: &Path) -> Result<Self, String> {
         let file = File::open(path).map_err(|e| format!("não abri {}: {e}", path.display()))?;
         let zip = zip::ZipArchive::new(BufReader::new(file)).map_err(|e| e.to_string())?;
@@ -357,7 +357,7 @@ impl Jar {
         self.stack.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Bytes de `assets/minecraft/...` vindos do pacote mais alto que o tem.
+    /// Bytes of `assets/minecraft/...` from the highest pack that has it.
     pub fn bytes(&mut self, path: &str) -> Option<Vec<u8>> {
         self.lock().bytes(path)
     }
@@ -370,12 +370,12 @@ impl Jar {
         self.lock().provider(path)
     }
 
-    /// Recurso e `.mcmeta` (ver `Stack::resource`).
+    /// Resource and `.mcmeta` (see `Stack::resource`).
     pub fn resource(&mut self, path: &str) -> Option<(Vec<u8>, Option<Vec<u8>>)> {
         self.lock().resource(path)
     }
 
-    /// `.mcmeta` de `textures/<path>.png` (ex.: animação), do pacote que vale para a textura.
+    /// `.mcmeta` of `textures/<path>.png` (e.g. animation), from the pack that applies to the texture.
     pub fn texture_mcmeta(&mut self, path: &str) -> Option<Vec<u8>> {
         self.lock().resource(&format!("assets/minecraft/textures/{path}.png"))?.1
     }
@@ -384,14 +384,14 @@ impl Jar {
         self.lock().all(path)
     }
 
-    /// `textures/...` sem o prefixo `assets/minecraft/` e sem `.png`.
+    /// `textures/...` without the `assets/minecraft/` prefix and without `.png`.
     pub fn texture(&mut self, path: &str) -> Option<image::RgbaImage> {
         let buf = self.bytes(&format!("assets/minecraft/textures/{path}.png"))?;
         Some(image::load_from_memory_with_format(&buf, image::ImageFormat::Png).ok()?.to_rgba8())
     }
 
-    /// Troca os pacotes acima do padrão (`Minecraft.refreshResources`): `paths` de baixo para cima.
-    /// Pacotes que não abrem são ignorados (e listados no retorno).
+    /// Replaces the packs above the default (`Minecraft.refreshResources`): `paths` from bottom to top.
+    /// Packs that do not open are ignored (and listed in the return).
     pub fn set_packs(&self, paths: &[PathBuf]) -> Vec<String> {
         let mut failed = Vec::new();
         let mut st = self.lock();
@@ -414,7 +414,7 @@ impl Jar {
         self.lock().generation
     }
 
-    /// Pilha só com pacotes (sem jar), para testes e ferramentas.
+    /// Stack with only packs (no jar), for tests and tools.
     pub fn from_packs(paths: &[PathBuf]) -> Self {
         let base = Base { jar: None, index: None };
         let jar = Self { stack: Arc::new(Mutex::new(Stack { layers: vec![Layer::Base(base)], generation: 0 })) };
@@ -422,24 +422,24 @@ impl Jar {
         jar
     }
 
-    /// Arquivo do pacote padrão, ignorando os pacotes de cima (`pack.png`, `pack.mcmeta`).
+    /// File from the default pack, ignoring the packs above (`pack.png`, `pack.mcmeta`).
     pub fn default_bytes(&mut self, name: &str) -> Option<Vec<u8>> {
         self.lock().layers.first_mut()?.bytes(name)
     }
 
-    /// Imagem do pacote padrão (`pack.png` do jar).
+    /// Default pack image (the jar's `pack.png`).
     pub fn default_icon(&mut self) -> Option<Vec<u8>> {
         self.default_bytes("pack.png")
     }
 
-    /// `pack.mcmeta` do pacote padrão (`DefaultResourcePack.getPackMetadata`).
+    /// Default pack's `pack.mcmeta` (`DefaultResourcePack.getPackMetadata`).
     pub fn default_meta(&mut self) -> Option<PackMeta> {
         parse_pack_meta(&self.default_bytes("pack.mcmeta")?).ok().flatten()
     }
 }
 
 // ---------------------------------------------------------------------------------------------
-// Repositório (ResourcePackRepository)
+// Repository (ResourcePackRepository)
 // ---------------------------------------------------------------------------------------------
 
 /// `ResourcePackRepository.Entry`.
@@ -451,17 +451,17 @@ pub struct Entry {
     /// `File.lastModified()` em milissegundos.
     pub modified: u64,
     pub meta: Option<PackMeta>,
-    /// PNG do `pack.png` (ou o do pacote padrão).
+    /// PNG of `pack.png` (or the default pack's).
     pub icon: Option<Vec<u8>>,
 }
 
 impl Entry {
-    /// `Entry.toString()`: identidade usada em `equals`.
+    /// `Entry.toString()`: identity used in `equals`.
     pub fn id(&self) -> String {
         format!("{}:{}:{}", self.name, if self.is_dir { "folder" } else { "zip" }, self.modified)
     }
 
-    /// `func_183027_f`: `pack_format` (0 sem a seção `pack`).
+    /// `func_183027_f`: `pack_format` (0 without the `pack` section).
     pub fn format(&self) -> i32 {
         self.meta.as_ref().map_or(0, |m| m.pack_format)
     }
@@ -475,15 +475,15 @@ impl Entry {
     }
 }
 
-/// `resourcePackFilter`: .zip ou pasta com `pack.mcmeta`.
+/// `resourcePackFilter`: .zip or folder with `pack.mcmeta`.
 pub fn is_pack_file(path: &Path) -> bool {
     let zip = path.is_file() && path.file_name().is_some_and(|n| n.to_string_lossy().ends_with(".zip"));
     let dir = path.is_dir() && path.join("pack.mcmeta").is_file();
     zip || dir
 }
 
-/// `Entry.updateResourcePack`: `None` quando o `pack.mcmeta` falta ou é JSON inválido (o Java
-/// descarta a entrada nesse caso).
+/// `Entry.updateResourcePack`: `None` when `pack.mcmeta` is missing or invalid JSON (Java
+/// discards the entry in that case).
 pub fn read_entry(path: &Path, default_icon: Option<&[u8]>) -> Option<Entry> {
     let mut pack = Pack::open(path).ok()?;
     let meta = pack.meta().ok()?;
@@ -503,7 +503,7 @@ pub fn read_entry(path: &Path, default_icon: Option<&[u8]>) -> Option<Entry> {
     })
 }
 
-/// `updateRepositoryEntriesAll`: todos os pacotes da pasta, em ordem de nome.
+/// `updateRepositoryEntriesAll`: all the packs in the folder, in name order.
 pub fn scan(dir: &Path, default_icon: Option<&[u8]>) -> Vec<Entry> {
     let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut files: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| is_pack_file(p)).collect();
@@ -511,8 +511,8 @@ pub fn scan(dir: &Path, default_icon: Option<&[u8]>) -> Vec<Entry> {
     files.iter().filter_map(|p| read_entry(p, default_icon)).collect()
 }
 
-/// Construtor do `ResourcePackRepository`: das `resourcePacks` do options, os que existem e são
-/// compatíveis (ou já marcados como incompatíveis aceitos). Devolve os nomes mantidos, na ordem.
+/// `ResourcePackRepository` constructor: of the options' `resourcePacks`, those that exist and are
+/// compatible (or already marked as accepted incompatible). Returns the kept names, in order.
 pub fn resolve_selected(all: &[Entry], names: &[String], incompatible: &[String]) -> Vec<Entry> {
     let mut out: Vec<Entry> = Vec::new();
     for n in names {
@@ -525,7 +525,7 @@ pub fn resolve_selected(all: &[Entry], names: &[String], incompatible: &[String]
     out
 }
 
-/// Pasta `resourcepacks` do jogo (`gameDir/resourcepacks`).
+/// The game's `resourcepacks` folder (`gameDir/resourcepacks`).
 pub fn resourcepacks_dir() -> PathBuf {
     if let Some(d) = std::env::var_os("MINE_RS_RESOURCEPACKS") {
         return PathBuf::from(d);
@@ -571,7 +571,7 @@ mod tests {
         let d = tmp("ordem");
         let a = d.join("a.zip");
         make_zip(&a, &[("pack.mcmeta", META), ("assets/minecraft/textures/blocks/stone.png", b"A"), ("assets/minecraft/lang/x.lang", b"A")]);
-        // Pasta: sobrescreve a pedra e traz uma textura nova.
+        // Folder: overrides stone and brings a new texture.
         let b = d.join("b");
         std::fs::create_dir_all(b.join("assets/minecraft/textures/blocks")).unwrap();
         std::fs::write(b.join("pack.mcmeta"), META).unwrap();
@@ -583,12 +583,12 @@ mod tests {
         assert_eq!(jar.provider(stone).as_deref(), Some("b"));
         assert_eq!(jar.bytes("assets/minecraft/lang/x.lang").unwrap(), b"A");
         assert_eq!(jar.all(stone), vec![b"A".to_vec(), b"B".to_vec()]);
-        // Ordem invertida: o zip passa a vencer.
+        // Reversed order: the zip now wins.
         jar.set_packs(&[b, a]);
         assert_eq!(jar.bytes(stone).unwrap(), b"A");
         assert_eq!(jar.pack_names(), vec!["b".to_string(), "a.zip".to_string()]);
         assert!(jar.bytes("assets/minecraft/nada.png").is_none());
-        // Sem pacotes: volta ao padrão (aqui vazio).
+        // Without packs: goes back to the default (empty here).
         jar.set_packs(&[]);
         assert!(jar.bytes(stone).is_none());
         let _ = std::fs::remove_dir_all(d);
@@ -603,10 +603,10 @@ mod tests {
         let b = d.join("b.zip");
         make_zip(&b, &[("pack.mcmeta", META), (tex, b"B")]);
         let mut jar = Jar::from_packs(&[a.clone(), b.clone()]);
-        // O pacote de cima fornece a imagem; o .mcmeta de baixo não vale (está abaixo do fornecedor).
+        // The upper pack provides the image; the lower .mcmeta does not apply (it is below the provider).
         let (img, meta) = jar.resource(tex).unwrap();
         assert_eq!((img.as_slice(), meta), (b"B".as_slice(), None));
-        // Se o de cima não tem imagem mas tem .mcmeta, ele vale sobre a imagem de baixo.
+        // If the upper one has no image but has a .mcmeta, it applies over the lower image.
         let c = d.join("c.zip");
         make_zip(&c, &[("pack.mcmeta", META), (&format!("{tex}.mcmeta"), b"META-C")]);
         jar.set_packs(&[a, c]);
@@ -638,7 +638,7 @@ mod tests {
         make_zip(&d.join("semmeta.zip"), &[("x.txt", b"x")]);
         std::fs::create_dir_all(d.join("pasta")).unwrap();
         std::fs::write(d.join("pasta/pack.mcmeta"), META).unwrap();
-        std::fs::create_dir_all(d.join("lixo")).unwrap(); // pasta sem pack.mcmeta
+        std::fs::create_dir_all(d.join("lixo")).unwrap(); // folder without pack.mcmeta
         std::fs::write(d.join("notas.txt"), b"x").unwrap();
         let all = scan(&d, Some(b"PADRAO"));
         let names: Vec<_> = all.iter().map(|e| e.name.as_str()).collect();
@@ -646,7 +646,7 @@ mod tests {
         assert_eq!(all[0].icon.as_deref(), Some(b"PNG".as_slice()));
         assert_eq!(all[2].icon.as_deref(), Some(b"PADRAO".as_slice()));
         assert!(all[2].is_dir && !all[0].is_dir);
-        // O pack de formato 3 só entra se estiver marcado como incompatível aceito.
+        // The format 3 pack only gets in if it is marked as accepted incompatible.
         let want = vec!["novo.zip".to_string(), "bom.zip".to_string(), "sumiu.zip".to_string()];
         let sel = resolve_selected(&all, &want, &[]);
         assert_eq!(sel.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), vec!["bom.zip"]);
