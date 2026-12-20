@@ -323,15 +323,15 @@ pub fn chat_messages() -> Vec<String> {
 
 /// Exemplos de componentes: cores e estilos, herança, link, comandos, hover (texto, item, conquista) e linhas longas.
 const CHAT_DEMO: &[&str] = &[
-    r#"{"translate":"chat.type.text","with":["Lohan","olá, mundo"]}"#,
+    r#"{"translate":"chat.type.text","with":["Steve","olá, mundo"]}"#,
     r#"{"text":"","extra":[{"text":"Cores: ","color":"white"},{"text":"vermelho ","color":"red"},{"text":"verde ","color":"green"},{"text":"azul ","color":"blue"},{"text":"ouro","color":"gold"}]}"#,
     r#"{"text":"Estilos: ","extra":[{"text":"negrito ","bold":true},{"text":"itálico ","italic":true},{"text":"sublinhado ","underlined":true},{"text":"tachado ","strikethrough":true},{"text":"ofuscado","obfuscated":true}]}"#,
     r#"{"text":"Herança: ","color":"aqua","bold":true,"extra":[{"text":"filho herda cor e negrito, "},{"text":"este troca a cor","color":"light_purple"},{"text":" e este tira o negrito","bold":false}]}"#,
     r#"{"text":"Clique para abrir ","color":"yellow","extra":[{"text":"[link]","color":"aqua","underlined":true,"clickEvent":{"action":"open_url","value":"https://example.com/pagina"},"hoverEvent":{"action":"show_text","value":{"text":"Abre example.com","color":"green"}}}]}"#,
-    r#"{"text":"[Home] ","color":"green","clickEvent":{"action":"run_command","value":"/home"},"hoverEvent":{"action":"show_text","value":{"text":"Executa /home\nsegunda linha","color":"gray"}},"extra":[{"text":"[Sugerir /tp] ","color":"gold","clickEvent":{"action":"suggest_command","value":"/tp Lohan"}},{"text":"[Inserir] ","color":"light_purple","insertion":"texto inserido"}]}"#,
+    r#"{"text":"[Home] ","color":"green","clickEvent":{"action":"run_command","value":"/home"},"hoverEvent":{"action":"show_text","value":{"text":"Executa /home\nsegunda linha","color":"gray"}},"extra":[{"text":"[Sugerir /tp] ","color":"gold","clickEvent":{"action":"suggest_command","value":"/tp Steve"}},{"text":"[Inserir] ","color":"light_purple","insertion":"texto inserido"}]}"#,
     r#"{"text":"Item: ","extra":[{"text":"[Espada]","color":"aqua","hoverEvent":{"action":"show_item","value":{"text":"{id:\"minecraft:diamond_sword\",Count:1b,Damage:0s,tag:{display:{Name:\"Excalibur\",Lore:[\"Forjada em testes\"]}}}"}}},{"text":" [Conquista]","color":"green","hoverEvent":{"action":"show_achievement","value":{"text":"achievement.mineWood"}}}]}"#,
     r#"{"text":"Esta é uma linha bem longa para testar a quebra por largura do chat: palavras e mais palavras seguidas, com cor que continua na linha de baixo e um link no fim ","color":"green","extra":[{"text":"https://example.com/um/caminho/bem/longo/para/quebrar","color":"aqua","underlined":true,"clickEvent":{"action":"open_url","value":"https://example.com/um/caminho/bem/longo"}}]}"#,
-    r#"{"translate":"multiplayer.player.joined","with":["Lohan"],"color":"yellow"}"#,
+    r#"{"translate":"multiplayer.player.joined","with":["Steve"],"color":"yellow"}"#,
 ];
 
 #[cfg(test)]

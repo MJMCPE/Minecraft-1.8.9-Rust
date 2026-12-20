@@ -1049,7 +1049,7 @@ mod tests {
     use super::*;
 
     const SAMPLE: &str = "invertYMouse:false\nmouseSensitivity:0.44366196\nfov:0.35\ngamma:10.0\nrenderDistance:10\nguiScale:2\n\
-maxFps:260\nrenderClouds:false\nresourcePacks:[\"FruitFul_32x.zip\"]\nlastServer:mc.auratoons.com\nlang:pt_BR\nenableVsync:false\n\
+maxFps:260\nrenderClouds:false\nresourcePacks:[\"FruitFul_32x.zip\"]\nlastServer:mc.example.com\nlang:pt_BR\nenableVsync:false\n\
 key_key.sprint:33\nkey_key.hotbar.8:-96\nkey_of.key.zoom:0\nsoundCategory_master:0.16887417\nsoundCategory_music:0.0\nmodelPart_cape:false\n";
 
     #[test]
@@ -1064,7 +1064,7 @@ key_key.sprint:33\nkey_key.hotbar.8:-96\nkey_of.key.zoom:0\nsoundCategory_master
         assert_eq!(s.max_fps, 260);
         assert_eq!(s.clouds, 0);
         assert_eq!(s.resource_packs, vec!["FruitFul_32x.zip".to_string()]);
-        assert_eq!(s.last_server, "mc.auratoons.com");
+        assert_eq!(s.last_server, "mc.example.com");
         assert!(!s.enable_vsync);
         assert_eq!(s.key("key.sprint"), 33);
         assert_eq!(s.key("key.hotbar.8"), -96);

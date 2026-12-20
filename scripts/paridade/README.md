@@ -1,5 +1,3 @@
-🇧🇷 Leia em português: [README.pt-BR.md](README.pt-BR.md)
-
 # Visual parity: mine-rs vs vanilla Minecraft 1.8.9
 
 A harness that takes matching screenshots of the vanilla Java 1.8.9 client and of mine-rs, in the same pose,

@@ -530,12 +530,12 @@ mod tests {
     #[test]
     fn translate_with_args() {
         install_test_lang();
-        let j = r#"{"translate":"chat.type.text","with":["Lohan","oi"]}"#;
-        assert_eq!(to_plain(j), "<Lohan> oi");
+        let j = r#"{"translate":"chat.type.text","with":["Steve","oi"]}"#;
+        assert_eq!(to_plain(j), "<Steve> oi");
         // Chaves do .lang que antes estavam numa lista fixa, e chave desconhecida crua.
-        let j = r#"{"translate":"multiplayer.player.joined","with":["Lohan"]}"#;
-        assert_eq!(to_plain(j), crate::lang::trf("multiplayer.player.joined", &["Lohan"]));
-        assert!(to_plain(j).contains("Lohan") && !to_plain(j).contains("%s"));
+        let j = r#"{"translate":"multiplayer.player.joined","with":["Steve"]}"#;
+        assert_eq!(to_plain(j), crate::lang::trf("multiplayer.player.joined", &["Steve"]));
+        assert!(to_plain(j).contains("Steve") && !to_plain(j).contains("%s"));
         assert_eq!(to_plain(r#"{"translate":"chave.inexistente.xyz"}"#), "chave.inexistente.xyz");
         assert!(to_plain(r#"{"translate":"commands.generic.notFound"}"#).len() > 10);
     }
@@ -566,11 +566,11 @@ mod tests {
     #[test]
     fn translation_args_inherit_the_translation_style() {
         install_test_lang();
-        let j = r#"{"translate":"chat.type.text","color":"yellow","with":[{"text":"Lohan","bold":true},"oi"]}"#;
+        let j = r#"{"translate":"chat.type.text","color":"yellow","with":[{"text":"Steve","bold":true},"oi"]}"#;
         let spans = comp(j).spans();
         // "<" + nome + "> " + "oi"
-        assert_eq!(spans.iter().map(|s| s.text.as_str()).collect::<String>(), "<Lohan> oi");
-        let name = spans.iter().find(|s| s.text == "Lohan").unwrap();
+        assert_eq!(spans.iter().map(|s| s.text.as_str()).collect::<String>(), "<Steve> oi");
+        let name = spans.iter().find(|s| s.text == "Steve").unwrap();
         assert_eq!(name.style.color, Some('e'));
         assert_eq!(name.style.bold, Some(true));
         assert_eq!(spans[0].style.color, Some('e'));

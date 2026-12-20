@@ -1,5 +1,3 @@
-🇧🇷 Leia em português: [PORT.pt-BR.md](PORT.pt-BR.md)
-
 # Minecraft 1.8.9 port to Rust (mine-rs)
 
 A Horizon-style port: the decompiled Java code from the player's own copy

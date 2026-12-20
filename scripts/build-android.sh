@@ -9,10 +9,9 @@
 #   ANDROID_ABI       arm64 (default, phones) or x86_64 (the Android emulator, for testing)
 #   APK_VERSION_NAME  versionName (default: the workspace version)
 #   APK_VERSION_CODE  versionCode (default 2; raise it on every published APK so Android accepts the update)
-#   APK_PACKAGE       package name (default io.github.lzofseven.minecraft189rust; the mods APK uses another one so both
-#                     install side by side)
+#   APK_PACKAGE       package name (default io.github.lzofseven.minecraft189rust)
 #   APK_LABEL         app name on the launcher (default "Minecraft 1.8.9 Rust")
-#   APK_SUFFIX        extra suffix on the output file name (e.g. "-mods")
+#   APK_SUFFIX        extra suffix on the output file name (optional)
 #
 # Output: target/android/minecraft-1.8.9-rust-arm64.apk (or -x86_64.apk)
 set -euo pipefail

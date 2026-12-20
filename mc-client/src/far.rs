@@ -442,7 +442,7 @@ mod tests {
 
     #[test]
     fn pasta_por_servidor_e_dimensao() {
-        let p = world_dir(Path::new("/x"), "Jogar.AuratoonsMC.com:25565", -1, (12, -340));
-        assert_eq!(p, PathBuf::from("/x/lod/jogar.auratoonsmc.com_25565/-1_12_-340"));
+        let p = world_dir(Path::new("/x"), "Play.Example.com:25565", -1, (12, -340));
+        assert_eq!(p, PathBuf::from("/x/lod/play.example.com_25565/-1_12_-340"));
     }
 }

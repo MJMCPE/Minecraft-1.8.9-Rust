@@ -1,5 +1,3 @@
-🇧🇷 Leia em português: [README.pt-BR.md](README.pt-BR.md)
-
 <div align="center">
 
 <img src="docs/logo.png" alt="Minecraft 1.8.9 Rust logo: a voxel crafting table" width="160">
@@ -9,26 +7,23 @@
 **A Minecraft Java 1.8.9 client rewritten from scratch in Rust.**
 Play on 1.8 servers with the same vanilla game, using a fraction of the memory.
 
-### ⬇️ Baixar e jogar (sem compilar nada)
+### Download and play (no build needed)
 
-<a href="https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases/latest/download/Minecraft-1.8.9-Rust-Instalador.exe"><img src="https://img.shields.io/badge/%E2%AC%87%20Baixar%20pro%20PC-Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Baixar pro PC (Windows)" width="364"></a>
-<a href="https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases/download/android-v0.1.7-toque.5/minecraft-1.8.9-rust-arm64.apk"><img src="https://img.shields.io/badge/%E2%AC%87%20Baixar%20APK-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Baixar APK Android" width="348"></a>
-<br>
-<a href="https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases/download/mods-v0.1.7/Minecraft-1.8.9-Rust-Mods-Instalador.exe"><img src="https://img.shields.io/badge/Vers%C3%A3o%20com%20mods-Windows-8957E5?style=for-the-badge&logo=windows&logoColor=white" alt="Baixar versão com mods (Windows)" width="380"></a>
-<a href="https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases/download/mods-android-v0.1.7-toque.7/minecraft-1.8.9-rust-mods-arm64.apk"><img src="https://img.shields.io/badge/Vers%C3%A3o%20com%20mods-Android-8957E5?style=for-the-badge&logo=android&logoColor=white" alt="Baixar versão com mods (Android)" width="370"></a>
-<a href="https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases"><img src="https://img.shields.io/badge/Todas%20as%20vers%C3%B5es-Releases-555555?style=for-the-badge&logo=github&logoColor=white" alt="Todas as versões (Releases)" width="408"></a>
+<a href="https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases/latest/download/Minecraft-1.8.9-Rust-Instalador.exe"><img src="https://img.shields.io/badge/Download-Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows" width="250"></a>
+<a href="https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases/download/android-v0.1.7-toque.5/minecraft-1.8.9-rust-arm64.apk"><img src="https://img.shields.io/badge/Download%20APK-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Download the Android APK" width="270"></a>
+<a href="https://github.com/lzofseven/Minecraft-1.8.9-Rust/releases"><img src="https://img.shields.io/badge/All%20versions-Releases-555555?style=for-the-badge&logo=github&logoColor=white" alt="All releases" width="260"></a>
 
 </div>
 
-*Download the ready-to-play builds above: Windows installer, Android APK (experimental) and the Windows build with mods. Linux has no prebuilt binary yet, see [Installation](#installation).*
+*Ready-to-play builds: Windows installer and Android APK (experimental). Linux has no prebuilt binary yet; build it from source, see [Installation](#installation).*
 
-**Como instalar no PC (Windows):**
-1. Clique em **Baixar pro PC** e abra o arquivo baixado (se o Windows avisar "O Windows protegeu o computador", clique em **Mais informações → Executar assim mesmo**).
-2. Abra o atalho **Minecraft 1.8.9 Rust** na Área de Trabalho. Na primeira vez ele baixa os arquivos do jogo (alguns minutos, só uma vez).
+**Installing on Windows:**
+1. Click **Download Windows** and run the downloaded file (if Windows says "Windows protected your PC", click **More info, then Run anyway**).
+2. Open the **Minecraft 1.8.9 Rust** shortcut on the desktop. On the first run it downloads the game files (a few minutes, only once).
 
-**Android (experimental):** baixe o APK no celular, toque nele e permita "instalar apps desconhecidos" (Android 8.0+, arm64). Joga só com o dedo: arraste no canto esquerdo para andar, arraste à direita para olhar, toque para colocar e segure para quebrar; os outros botões ficam na tela. Quem já tem a versão com toque instala por cima; quem tem uma versão Android mais antiga (sem toque) precisa desinstalá-la antes. Por enquanto foi testado só no emulador do Android, ainda não em celular de verdade.
+**Android (experimental):** download the APK on your phone, tap it and allow "install unknown apps" (Android 8.0+, arm64). It is played with touch only: drag on the left side to move, drag on the right to look around, tap to place and hold to break; the other buttons are on screen. It has so far been tested only on the Android emulator, not yet on a real phone.
 
-**Linux:** ainda não há versão pronta; siga a [Instalação](#installation) (precisa compilar).
+**Linux:** no prebuilt binary yet; build from source, see [Installation](#installation).
 
 <div align="center">
 
@@ -38,55 +33,17 @@ Play on 1.8 servers with the same vanilla game, using a fraction of the memory.
 ![RAM](https://img.shields.io/badge/RAM-~150%20MB-1f6feb)
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue)
 
-<img src="docs/tela-mundo.png" alt="In-game world with mobs, buildings and the player's hand" width="820">
-
-</div>
-
----
-
-## Table of contents
-
-- [What it is](#what-it-is)
-- [Repository layout](#repository-layout)
-- [Performance](#performance)
-- [Windows](#windows)
-- [Android (experimental)](#android-experimental)
-- [Installation](#installation)
-- [First run](#first-run)
-- [Account](#account)
-- [OptiFine graphics options](#optifine-graphics-options)
-- [How it works](#how-it-works)
-- [Code structure](#code-structure)
-- [Tests](#tests)
-- [License](#license)
-- [Legal notice](#legal-notice)
-
-## What it is
-
-The client is a port of the original game: networking, login, world, physics, rendering, HUD, inventories and menus were translated method by method from the Minecraft 1.8.9 code, with the same numbers. The goal is vanilla gameplay behavior with high performance. There are no hacks and no gameplay mods.
-
-| | |
-| --- | --- |
-| 🌐 **Multiplayer** | protocol 47, compression, encryption, online (Microsoft) or offline login |
-| 🧱 **World** | chunks, lighting, smooth-lit meshes, water, lava, weather, sky, clouds, world border |
-| 🐄 **Entities** | players with skin and cape, all mobs, items, projectiles, armor stands, holograms |
-| 🎒 **Interface** | HUD, chat with components, tab list, scoreboard, inventories, creative, chests, furnaces, enchanting |
-| ⚙️ **Options** | the game's `options.txt`, resource packs and the OptiFine graphics options |
-
 <img src="docs/tela-inventario.png" alt="Creative inventory with the potion effects panel" width="640">
 
 ## Repository layout
 
-Everything lives in this one repository, all of it open source under the same license:
+This repository contains the **vanilla** client only: no mods, no gameplay changes. One codebase builds for three platforms.
 
-| Where | What | Downloads |
+| Platform | Where | Downloads |
 | --- | --- | --- |
-| [`master`](https://github.com/lzofseven/Minecraft-1.8.9-Rust/tree/master) | the vanilla client, **no mods**: Linux and Windows from the same code | releases `vX.Y.Z` (Windows installer) |
-| [`mods`](https://github.com/lzofseven/Minecraft-1.8.9-Rust/tree/mods) | the same client **with mods**: HUD mods, mod menu (Right Shift), kill animations, auras, trails, pets, replay recording | releases `mods-vX.Y.Z` (Windows installer) |
-| `mc-android/` on `master` | **Android** build (arm64 APK), experimental, with touch controls | releases `android-vX.Y.Z` (APK) |
-
-The `mods` branch is rebuilt on top of `master` from time to time, so it gets every vanilla fix. Neither branch has
-fast place, fast break or any other gameplay advantage: the mods are visual, HUD and quality of life only.
+| Windows | `mc-client/` + `windows/` (NSIS installer) | releases `vX.Y.Z` (installer) |
+| Linux | `mc-client/` (build from source) | none yet |
+| Android | `mc-android/` (arm64 APK, experimental, touch controls) | releases `android-vX.Y.Z` (APK) |
 
 ## Performance
 

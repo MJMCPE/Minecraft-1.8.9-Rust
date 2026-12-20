@@ -1892,7 +1892,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("mine-rs-test-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let p = dir.join("servers.dat");
-        let mut a = ServerEntry::new("Aura".into(), "mc.auratoons.com".into());
+        let mut a = ServerEntry::new("Example".into(), "mc.example.com".into());
         a.icon_b64 = Some("TWFu".into());
         a.resource_mode = 0;
         let b = ServerEntry::new("Ação §aé".into(), "1.2.3.4:25566".into());
@@ -1901,7 +1901,7 @@ mod tests {
         std::fs::write(&p, servers_nbt(&[a, b, c])).unwrap();
         let back = load_servers(&p);
         assert_eq!(back.len(), 3);
-        assert_eq!(back[0].name, "Aura");
+        assert_eq!(back[0].name, "Example");
         assert_eq!(back[0].icon_b64.as_deref(), Some("TWFu"));
         assert_eq!(back[0].icon_png.as_deref(), Some(&b"Man"[..]));
         assert_eq!(back[0].resource_mode, 0);

@@ -370,8 +370,7 @@ impl Inventory {
     /// (guiLeft, guiTop, xSize, ySize) da tela para uma janela de `w` x `h` pixels de GUI.
     pub fn frame(&self, w: f32, h: f32) -> (i32, i32, i32, i32) {
         let (xs, ys) = gui_size(self.kind(), self.container().len());
-        // Sempre no centro, mesmo com efeitos (pedido do Lohan, como o `centralizar` do LzTweaks); o painel dos
-        // efeitos continua à esquerda da tela.
+        // Always centered, even with effects; the effects panel stays on the left of the screen.
         ((w as i32 - xs) / 2, ((h as i32) - ys) / 2, xs, ys)
     }
 
