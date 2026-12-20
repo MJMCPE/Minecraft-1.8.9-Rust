@@ -1,6 +1,6 @@
-// Gera mc-client/src/gen_debug.rs rodando o código original (forgeBin 1.8.9): para cada id e meta,
-// o nome no Block.blockRegistry e as propriedades de getStateFromMeta na ordem de getProperties()
-// com o toString() de cada valor, como o GuiOverlayDebug.getDebugInfoRight lista.
+// Generates mc-client/src/gen_debug.rs by running the original code (forgeBin 1.8.9): for each id and meta,
+// the name in Block.blockRegistry and the properties of getStateFromMeta in getProperties() order
+// with each value's toString(), as GuiOverlayDebug.getDebugInfoRight lists them.
 import java.io.*;
 import java.lang.reflect.Field;
 import java.util.*;

@@ -1,7 +1,7 @@
 #!/bin/bash
-# Gera o executável e o instalador do Windows (rodar num Linux com rustup, mingw-w64 e nsis):
+# Builds the Windows executable and installer (run on a Linux with rustup, mingw-w64 and nsis):
 #   rustup target add x86_64-pc-windows-gnu; apt install mingw-w64 nsis
-# Saída: target/windows/Minecraft-1.8.9-Rust-Instalador.exe (e o mine-rs.exe solto). O nome é fixo para o
+# Output: target/windows/Minecraft-1.8.9-Rust-Instalador.exe (and the standalone mine-rs.exe). The name is fixed so
 # link `releases/latest/download/...` do README.
 set -euo pipefail
 cd "$(dirname "$0")/.."

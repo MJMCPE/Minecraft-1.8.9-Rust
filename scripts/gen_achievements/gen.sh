@@ -1,5 +1,5 @@
 #!/bin/bash
-# Gera mc-client/src/gen_achievements.rs rodando o código original do forgeBin 1.8.9 (ícones das conquistas).
+# Generates mc-client/src/gen_achievements.rs by running the original forgeBin 1.8.9 code (achievement icons).
 # Uso: scripts/gen_achievements/gen.sh
 set -e
 cd "$(dirname "$0")"

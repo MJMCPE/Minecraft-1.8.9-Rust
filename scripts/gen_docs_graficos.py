@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Gera os gráficos SVG do README (docs/*.svg) a partir das medições abaixo.
+"""Generates the README SVG charts (docs/*.svg) from the measurements below.
 
-Medido com `MINE_RS_STATS=1` (média das últimas 4 linhas do [prof]) e o VmRSS de /proc/<pid>/status
-depois de 20 s, no mundo de teste (`--test-world --offline`), 1280x720, Intel Iris Xe (Vulkan).
-Para refazer com a sua máquina, troque os números e rode: python3 scripts/gen_docs_graficos.py
+Measured with `MINE_RS_STATS=1` (average of the last 4 [prof] lines) and the VmRSS of /proc/<pid>/status
+after 20 s, in the test world (`--test-world --offline`), 1280x720, Intel Iris Xe (Vulkan).
+To redo it on your machine, change the numbers and run: python3 scripts/gen_docs_graficos.py
 """
 from pathlib import Path
 
@@ -64,7 +64,7 @@ def arquitetura():
     retas = [(520, 168, 478, 130), (520, 188, 478, 226), (375, 160, 375, 196), (272, 226, 230, 226), (127, 160, 127, 196)]
     for x1, y1, x2, y2 in retas:
         p.append(f"<line x1='{x1}' y1='{y1}' x2='{x2}' y2='{y2}' stroke='{MUTED}' stroke-width='1.5' marker-end='url(#s)'/>")
-    # mc-client também usa mc-net (por cima) e mc-protocol (por baixo).
+    # mc-client also uses mc-net (on top) and mc-protocol (underneath).
     for d in ["M623 148 C623 74 127 70 127 98", "M623 208 C623 300 127 304 127 258"]:
         p.append(f"<path d='{d}' fill='none' stroke='{MUTED}' stroke-width='1.5' marker-end='url(#s)'/>")
     for nome, desc, x, y in caixas:

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Gera mc-client/src/gen_block_names.rs rodando o código original do forgeBin 1.8.9 (nomes de registro dos blocos).
+# Generates mc-client/src/gen_block_names.rs by running the original forgeBin 1.8.9 code (block registry names).
 # Uso: scripts/gen_item_flags/gen.sh
 set -e
 cd "$(dirname "$0")"

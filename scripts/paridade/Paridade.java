@@ -1,7 +1,7 @@
-// Referência numérica do movimento do jogador 1.8.9 em chão plano infinito.
-// As contas são as do código decompilado (EntityPlayerSP/EntityPlayer/EntityLivingBase/
-// Entity.moveEntity), em Java, com float/double e o MathHelper de tabela do jogo.
-// O chão é o topo do bloco y=63 (pés em y=64). Gera mc-client/src/physics/paridade.rs.
+// Numeric reference for 1.8.9 player movement on an infinite flat floor.
+// The computations are those of the decompiled code (EntityPlayerSP/EntityPlayer/EntityLivingBase/
+// Entity.moveEntity), in Java, with float/double and the game's table MathHelper.
+// The floor is the top of block y=63 (feet at y=64). Generates mc-client/src/physics/paridade.rs.
 // Uso: java scripts/paridade/Paridade.java > mc-client/src/physics/paridade.rs
 public class Paridade {
     static final float[] SIN_TABLE = new float[65536];
@@ -29,7 +29,7 @@ public class Paridade {
         }
     }
 
-    // Caixa do jogador: a posição sai dela (setPosition / resetPositionToBB), como no Entity.
+    // Player box: the position comes from it (setPosition / resetPositionToBB), as in Entity.
     double minX, minY, minZ, maxX, maxY, maxZ;
     void setPos(double x, double y, double z) {
         posX = x; posY = y; posZ = z;
@@ -39,7 +39,7 @@ public class Paridade {
 
     void moveEntity(double x, double y, double z) {
         double d4 = y;
-        if (minY + y < 64.0D && minY >= 64.0D) y = 64.0D - minY; // chão (calculateYOffset)
+        if (minY + y < 64.0D && minY >= 64.0D) y = 64.0D - minY; // floor (calculateYOffset)
         minY += y; maxY += y;
         minX += x; maxX += x;
         minZ += z; maxZ += z;

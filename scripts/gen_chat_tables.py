@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Gera mc-client/src/gen_chat_tables.rs a partir do Java decompilado (.local/src).
+"""Generates mc-client/src/gen_chat_tables.rs from the decompiled Java (.local/src).
 
-Tabelas que o chat precisa para os eventos de hover (`GuiScreen.handleComponentHover`):
-- `ITEM_NAMES`: registro de itens (`Item.itemRegistry`): id -> nome, para `Item.getByNameOrId`;
-- `ACHIEVEMENTS`: `AchievementList` (id da estatística, é especial?);
-- `GENERAL_STATS`: `StatBasic` de `StatList` registrados (`getOneShotStat`);
-- `ENTITY_IDS`: `EntityList.addMapping` (nome -> id), para `getIDFromString`.
+Tables the chat needs for hover events (`GuiScreen.handleComponentHover`):
+- `ITEM_NAMES`: item registry (`Item.itemRegistry`): id -> name, for `Item.getByNameOrId`;
+- `ACHIEVEMENTS`: `AchievementList` (stat id, is it special?);
+- `GENERAL_STATS`: registered `StatBasic`s of `StatList` (`getOneShotStat`);
+- `ENTITY_IDS`: `EntityList.addMapping` (name -> id), for `getIDFromString`.
 """
 import re, sys, pathlib
 

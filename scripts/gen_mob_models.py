@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Gera mc-client/src/gen_mob_models.rs a partir dos construtores dos ModelXxx do Java decompilado.
+"""Generates mc-client/src/gen_mob_models.rs from the decompiled Java ModelXxx constructors.
 
-Nada é digitado à mão: cada construtor Java (`.local/src/net/minecraft/client/model/*.java`) é
-traduzido linha a linha para Python e executado com um `ModelRenderer` simulado que registra
-caixas (`addBox`), pontos de giro, rotações iniciais, espelho, tamanho de textura e filhos.
-O resultado vira tabelas `GenModel` em Rust. Uso:  python3 scripts/gen_mob_models.py
+Nothing is typed by hand: each Java constructor (`.local/src/net/minecraft/client/model/*.java`) is
+translated line by line to Python and run with a simulated `ModelRenderer` that records
+boxes (`addBox`), pivot points, initial rotations, mirror, texture size and children.
+The result becomes `GenModel` tables in Rust. Usage:  python3 scripts/gen_mob_models.py
 """
 import ast, math, os, re, struct, sys
 
@@ -13,7 +13,7 @@ SRC = os.environ.get("MC_SRC") or os.path.join(os.path.dirname(os.path.abspath(_
 MODEL_DIR = os.path.join(SRC, "net/minecraft/client/model")
 OUT = os.path.join(ROOT, "mc-client/src/gen_mob_models.rs")
 
-# (nome Rust, classe Java, argumentos do construtor)
+# (Rust name, Java class, constructor arguments)
 INSTANCES = [
     ("CREEPER", "ModelCreeper", [0.0]),
     ("CREEPER_CHARGED", "ModelCreeper", [2.0]),
@@ -152,7 +152,7 @@ class JavaClass:
         m = re.search(r"class\s+%s(?:\s+extends\s+(\w+))?" % name, src)
         self.sup = m.group(1) if m else None
         self.ctors = []   # (params, body)
-        self.methods = {}  # nome -> (params, body)
+        self.methods = {}  # name -> (params, body)
         i = src.index("{", m.end())
         end = match_brace(src, i)
         body = src[i + 1:end]
@@ -170,7 +170,7 @@ class JavaClass:
             else:
                 self.methods[mm.group(2)] = (params, body[bs + 1:be])
             pos = be + 1
-        # inicializadores de campo (ex.: `public ModelRenderer head = new ModelRenderer(this, 0, 0);`)
+        # field initializers (e.g. `public ModelRenderer head = new ModelRenderer(this, 0, 0);`)
         rest = body
         for (a, b) in sorted([(m_.start(), m_.end()) for m_ in []]):
             pass
@@ -192,7 +192,7 @@ class JavaClass:
 
 
 def balanced_arrays(src):
-    """`new int[][]{{1,2},{3}}` -> `[[1,2],[3]]` (inicializadores de arrays primitivos)."""
+    """`new int[][]{{1,2},{3}}` -> `[[1,2],[3]]` (primitive array initializers)."""
     pat = re.compile(r"new\s+(?:int|float|double)(?:\[\])+\s*\{")
     while True:
         m = pat.search(src)
@@ -205,7 +205,7 @@ def balanced_arrays(src):
 
 
 class JRandom:
-    """java.util.Random (LCG de 48 bits), para os modelos que sorteiam com semente fixa."""
+    """java.util.Random (48-bit LCG), for the models that roll with a fixed seed."""
     def __init__(self, seed):
         self.seed = (seed ^ 0x5DEECE66D) & ((1 << 48) - 1)
 
@@ -268,7 +268,7 @@ def compile_java_py(code):
 
 
 def cast_args(e):
-    """`(float)x`, `(float)(expr)`, `(int)f(x)` -> `float(x)` etc., com um nível de parênteses."""
+    """`(float)x`, `(float)(expr)`, `(int)f(x)` -> `float(x)` etc., with one level of parentheses."""
     operand = r"(\w+(?:\.\w+)*(?:\[[^\]]*\])*(?:\((?:[^()]|\([^()]*\))*\))?|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))"
     pat = re.compile(r"\(\s*(float|int|double|byte|long)\s*\)\s*" + operand)
     prev = None
@@ -297,7 +297,7 @@ def java_expr(e, methods=()):
 
 
 def rebuild(body, cls):
-    """Tradução por varredura com contagem de chaves e parênteses (trata `for(;;)`)."""
+    """Translation by scanning with brace and parenthesis counting (handles `for(;;)`)."""
     out = []
     ind = 0
     buf = ""
@@ -405,7 +405,7 @@ def run_chain(cls, args, obj):
     exec(compile_java_py(rebuild(body, cls)), env)
 
 
-# ---------- saída Rust ----------
+# ---------- Rust output ----------
 
 def num(x):
     x = f32(x)
@@ -431,10 +431,10 @@ def collect(obj):
 def emit_model(rname, obj):
     names = collect(obj)
     parts = [r for r in obj.all_renderers if id(r) in names]
-    # filhos anônimos (não nomeados) viram nomes derivados
+    # anonymous (unnamed) children become derived names
     seen = {id(p) for p in parts}
-    # renderers sobrescritos pelo construtor da subclasse (ex.: ModelCow refaz head/body/legs do
-    # ModelQuadruped) ficam órfãos e o Java nunca os desenha: só entram os alcançáveis por filhos.
+    # renderers overridden by the subclass constructor (e.g. ModelCow redoes head/body/legs of
+    # ModelQuadruped) become orphans and Java never draws them: only those reachable through children go in.
     reach = set(seen)
     stack = list(parts)
     while stack:
@@ -464,7 +464,7 @@ def emit_model(rname, obj):
 
 
 def sheep_colors():
-    """EntitySheep.DYE_TO_RGB indexado pela metadata de EnumDyeColor."""
+    """EntitySheep.DYE_TO_RGB indexed by the EnumDyeColor metadata."""
     dye = open(os.path.join(SRC, "net/minecraft/item/EnumDyeColor.java")).read()
     meta = {m.group(1): int(m.group(2)) for m in re.finditer(r"^\s*(\w+)\((\d+), \d+, \"", dye, re.M)}
     sh = open(os.path.join(SRC, "net/minecraft/entity/passive/EntitySheep.java")).read()

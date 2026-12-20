@@ -1,7 +1,7 @@
 #!/bin/bash
-# Gera mc-client/src/gen_container_items.rs (rodando o código original do forgeBin 1.8.9) e
-# mc-client/src/gen_containers.rs (layout dos slots lido dos construtores Container*.java).
-# Uso: scripts/gen_containers/gen.sh [pasta-com-.local/src]
+# Generates mc-client/src/gen_container_items.rs (running the original forgeBin 1.8.9 code) and
+# mc-client/src/gen_containers.rs (slot layout read from the Container*.java constructors).
+# Usage: scripts/gen_containers/gen.sh [folder-with-.local/src]
 set -e
 cd "$(dirname "$0")"
 SRC="${1:-$(cd ../.. && pwd)/.local/src}"

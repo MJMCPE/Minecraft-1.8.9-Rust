@@ -1,5 +1,5 @@
-// Gera mc-client/src/gen_pick_block.rs rodando o código original (forgeBin 1.8.9): o item do
-// Block.getPickBlock (getItem + getDamageValue) de cada estado, usado pelo clique do meio.
+// Generates mc-client/src/gen_pick_block.rs by running the original code (forgeBin 1.8.9): the item of
+// Block.getPickBlock (getItem + getDamageValue) of each state, used by the middle click.
 import java.io.*;
 import java.lang.reflect.Field;
 import net.minecraft.block.Block;
@@ -10,7 +10,7 @@ import net.minecraft.util.BlockPos;
 import net.minecraft.world.World;
 
 public class GenPickBlock {
-    /** Mundo de um bloco só: getBlockState devolve o estado da vez (criado sem construtor). */
+    /** One-block world: getBlockState returns the current state (created without a constructor). */
     public static class OneBlock extends World {
         static IBlockState state;
         protected OneBlock() { super(null, null, null, null, false); }

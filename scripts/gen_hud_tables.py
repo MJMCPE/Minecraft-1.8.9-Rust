@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Gera mc-client/src/gen_hud.rs a partir do Java decompilado (.local/src):
-poções (Potion.java) e valores de armadura (Item.java + ItemArmor.ArmorMaterial)."""
+"""Generates mc-client/src/gen_hud.rs from the decompiled Java (.local/src):
+potions (Potion.java) and armor values (Item.java + ItemArmor.ArmorMaterial)."""
 import re, sys, pathlib
 
 SRC = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else str(pathlib.Path(__file__).resolve().parents[1] / ".local/src"))

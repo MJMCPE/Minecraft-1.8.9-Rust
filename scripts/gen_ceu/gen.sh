@@ -1,7 +1,7 @@
 #!/bin/bash
-# Gera mc-render/src/sky_golden.txt rodando o código original
-# (forgeBin 1.8.9, nomes MCP). A tabela de biomas vem de scripts/gen_biomes/gen.sh. Precisa do jar do ForgeGradle no cache do gradle e das
-# bibliotecas do Prism.
+# Generates mc-render/src/sky_golden.txt by running the original code
+# (forgeBin 1.8.9, MCP names). The biome table comes from scripts/gen_biomes/gen.sh. Needs the ForgeGradle jar in the gradle cache and the
+# Prism libraries.
 set -e
 cd "$(dirname "$0")"
 trap "rm -rf logs" EXIT

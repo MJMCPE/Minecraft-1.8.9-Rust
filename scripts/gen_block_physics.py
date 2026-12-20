@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Gera mc-client/src/block_physics.rs a partir do código decompilado da 1.8.9.
+"""Generates mc-client/src/block_physics.rs from the decompiled 1.8.9 code.
 
-Lê `Block.registerBlocks` (id -> classe e argumentos), os construtores das classes
-(material), `Material.java` (flags) e as sobrescritas de `slipperiness`,
-`isFullCube`, `isOpaqueCube` e `canProvidePower`. Nada é escrito à mão: se o
-script não conseguir resolver algo, ele para com erro.
+Reads `Block.registerBlocks` (id -> class and arguments), the class constructors
+(material), `Material.java` (flags) and the overrides of `slipperiness`,
+`isFullCube`, `isOpaqueCube` and `canProvidePower`. Nothing is written by hand: if the
+script cannot resolve something, it stops with an error.
 
-Uso: python3 scripts/gen_block_physics.py <.local/src> > mc-client/src/block_physics.rs
+Usage: python3 scripts/gen_block_physics.py <.local/src> > mc-client/src/block_physics.rs
 """
 import re
 import sys
@@ -20,7 +20,7 @@ def read(name):
     return p.read_text() if p.exists() else None
 
 
-# --- Materiais -----------------------------------------------------------------
+# --- Materials -----------------------------------------------------------------
 mat_src = (SRC / "material/Material.java").read_text()
 MATERIALS = {}
 for m in re.finditer(r"public static final Material (\w+) = (.*?);\n", mat_src, re.S):
@@ -33,7 +33,7 @@ for m in re.finditer(r"public static final Material (\w+) = (.*?);\n", mat_src, 
     MATERIALS[name] = dict(liquid=liquid, solid=solid, blocks=blocks, opaque=(not translucent) and blocks)
 MAT_NAMES = list(MATERIALS)
 
-# --- Registro dos blocos ---------------------------------------------------------
+# --- Block registry ---------------------------------------------------------
 blk = (SRC / "Block.java").read_text()
 body = blk[blk.index("public static void registerBlocks()"):]
 body = body[: body.index("\n   }\n")]
@@ -67,12 +67,12 @@ def chain(cls):
 
 
 def ctor_material(cls, args):
-    """Material de `new cls(args)`."""
+    """Material of `new cls(args)`."""
     m = re.search(r"Material\.(\w+)", args)
     if m and m.group(1) in MATERIALS:
         return m.group(1)
     m = re.match(r"(\w+)(?:\.getDefaultState\(\).*)?$", args.strip())
-    if m and m.group(1) in vars_:  # escadas e muros: material do bloco de origem
+    if m and m.group(1) in vars_:  # stairs and walls: material of the source block
         return expr_material(vars_[m.group(1)])
     for c in chain(cls):
         s = class_src(c)
@@ -86,7 +86,7 @@ def ctor_material(cls, args):
 
 
 def new_args(expr):
-    """Classe e argumentos (parênteses balanceados) do primeiro `new X(...)`."""
+    """Class and arguments (balanced parentheses) of the first `new X(...)`."""
     m = re.search(r"new (\w+)(?:\.\w+)?\(", expr)
     i, depth = m.end(), 1
     while depth:
@@ -102,12 +102,12 @@ def expr_material(expr):
 def expr_class(expr):
     if "new " not in expr:
         raise SystemExit(f"registro sem new: {expr}")
-    # Classe interna (BlockBanner.BlockBannerStanding): as regras vêm da externa.
+    # Inner class (BlockBanner.BlockBannerStanding): the rules come from the outer one.
     return re.search(r"new (\w+)[.(]", expr).group(1)
 
 
 def method_return(cls, name):
-    """Valor literal de `name()` na cadeia de classes (None = expressão)."""
+    """Literal value of `name()` along the class chain (None = expression)."""
     for c in chain(cls):
         s = class_src(c)
         m = re.search(rf"public (?:boolean|float|int) {name}\(\) \{{\s*return (.*?);\s*\}}", s)
@@ -129,7 +129,7 @@ def full_cube(id_, cls):
     if v in ("true", "false"):
         return v == "true"
     if v == "this.isDouble()":
-        # BlockSlab: a classe "Double" de cada laje devolve true.
+        # BlockSlab: each slab's "Double" class returns true.
         return "Double" in regs[id_]
     raise SystemExit(f"isFullCube não literal em {c}: {v}")
 
@@ -177,7 +177,7 @@ for id_, r in enumerate(rows):
         print(f"    ({MAT_NAMES.index(mat)}, {sl}, {str(normal).lower()}), // {id_}: {cls} ({mat})")
 print("];")
 
-# Blocos com `getRenderType() == 2` (baú e afins, desenhados por TileEntity): o LayerHeldItem os ajusta.
+# Blocks with `getRenderType() == 2` (chest and the like, drawn by a TileEntity): LayerHeldItem adjusts them.
 rt2 = [i for i, r in enumerate(rows) if r and method_return(r[3], "getRenderType")[1] == "2"]
 print("\n/// Ids com `getRenderType() == 2`.")
 print(f"pub const RENDER_TYPE_2: &[u16] = &{rt2};")

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Gera mc-client/src/gen_recipes.rs rodando o código original do forgeBin 1.8.9 (receitas do CraftingManager).
+# Generates mc-client/src/gen_recipes.rs by running the original forgeBin 1.8.9 code (CraftingManager recipes).
 # Uso: scripts/gen_item_flags/gen.sh
 set -e
 cd "$(dirname "$0")"

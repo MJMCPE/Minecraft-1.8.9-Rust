@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Gera mc-client/src/gen_shadows.rs: tamanho e opacidade da sombra (`Render.shadowSize`/`shadowOpaque`)
-de cada entidade, avaliando os construtores dos `Render*` do Java decompilado.
+"""Generates mc-client/src/gen_shadows.rs: shadow size and opacity (`Render.shadowSize`/`shadowOpaque`)
+of each entity, by evaluating the constructors of the decompiled Java `Render*` classes.
 
-Nada digitado à mão: lê `EntityList` (id -> classe), `RenderManager` (classe -> renderizador e os
-argumentos do construtor), o `handleSpawnObject` do `NetHandlerPlayClient` (tipo de objeto -> classe)
-e percorre a cadeia de construtores `super(...)` dos renderizadores, aplicando `this.shadowSize = x`
-e `*= x`. O que `doRender` troca em tempo de execução (lesma: `0.25 * tamanho`; aldeão filhote) fica
-sinalizado em `RUNTIME_SHADOW`. Uso:  python3 scripts/gen_shadows.py
+Nothing typed by hand: reads `EntityList` (id -> class), `RenderManager` (class -> renderer and the
+constructor arguments), `NetHandlerPlayClient`'s `handleSpawnObject` (object type -> class)
+and walks the chain of `super(...)` constructors of the renderers, applying `this.shadowSize = x`
+and `*= x`. What `doRender` changes at run time (slime: `0.25 * size`; baby villager) is
+flagged in `RUNTIME_SHADOW`. Usage:  python3 scripts/gen_shadows.py
 """
 import os, re
 
@@ -31,7 +31,7 @@ def render_source(name):
 
 
 def split_args(s):
-    """Divide argumentos no nível de topo (parênteses balanceados)."""
+    """Splits arguments at the top level (balanced parentheses)."""
     out, depth, cur = [], 0, ""
     for ch in s:
         if ch == "(":
@@ -49,7 +49,7 @@ def split_args(s):
 
 
 def eval_expr(e, env):
-    """Float literal, parâmetro, produto `a * b`; qualquer outra coisa (modelos, RenderManager) é None."""
+    """Float literal, parameter, product `a * b`; anything else (models, RenderManager) is None."""
     e = e.strip()
     m = re.fullmatch(r"([0-9]*\.?[0-9]+)[Ff]", e)
     if m:
@@ -72,14 +72,14 @@ def f32(x):
 
 
 def shadow_of(cls, args, depth=0):
-    """(shadowSize, shadowOpaque) do renderizador `cls` construído com `args` (valores avaliados)."""
+    """(shadowSize, shadowOpaque) of renderer `cls` built with `args` (evaluated values)."""
     if cls == "Render":
         return 0.0, 1.0
     src = render_source(cls)
     if src is None:
         raise SystemExit(f"sem fonte para {cls}")
     parent = re.search(r"class\s+%s(?:<[^{]*?>)?\s+extends\s+(\w+)" % cls, src).group(1)
-    # Construtor com a mesma quantidade de argumentos (RenderBiped tem dois, ligados por `this(...)`).
+    # Constructor with the same number of arguments (RenderBiped has two, linked by `this(...)`).
     ctors = re.findall(r"public\s+%s\s*\(([^)]*)\)\s*\{(.*?)\n   \}" % cls, src, re.S)
     chosen = None
     for plist, body in ctors:
@@ -114,25 +114,25 @@ manager = read(os.path.join(RDIR, "RenderManager.java"))
 class_render = {}
 for ecls, rcls, rest in re.findall(r"entityRenderMap\.put\((\w+)\.class,\s*new\s+(\w+)(?:<[^>]*>)?\(this(.*?)\)\);", manager):
     args = [eval_expr(a, {}) for a in split_args(rest.lstrip(", "))] if rest.strip() else []
-    class_render[ecls] = (rcls, [None] + args)  # primeiro argumento = RenderManager
+    class_render[ecls] = (rcls, [None] + args)  # first argument = RenderManager
 
 net = read(os.path.join(MC, "client/network/NetHandlerPlayClient.java"))
 obj_class = {}
 spawn = net[net.index("public void handleSpawnObject"):net.index("if(entity != null) {", net.index("public void handleSpawnObject"))]
-# o corpo das ramificações varia (peixe, moldura...): pega o primeiro `new EntityXxx` depois de cada `getType() == N`
+# the body of the branches varies (fish, frame...): takes the first `new EntityXxx` after each `getType() == N`
 for m in re.finditer(r"getType\(\)\s*==\s*(\d+)\)\s*\{(.*?)\n      (?:\}|\} else)", spawn, re.S):
     t, body = int(m.group(1)), m.group(2)
     c = re.search(r"new\s+(Entity\w+)\(", body)
     obj_class.setdefault(t, c.group(1) if c else "EntityMinecart")
 
-# minecart (tipo 10): todos os subtipos usam renderizadores com sombra 0.5 (RenderMinecart / RenderTntMinecart / spawner)
+# minecart (type 10): all subtypes use renderers with shadow 0.5 (RenderMinecart / RenderTntMinecart / spawner)
 lookup = {}
 
 
 def classes_shadow(ecls):
     if ecls in lookup:
         return lookup[ecls]
-    # `EntityMinecartChest` etc. caem no `Entity.class`? Não: o mapa tem EntityMinecart(Empty/TNT/Spawner).
+    # `EntityMinecartChest` etc. fall into `Entity.class`? No: the map has EntityMinecart(Empty/TNT/Spawner).
     key = ecls
     if key not in class_render and ecls.startswith("EntityMinecart"):
         key = "EntityMinecart"
@@ -155,7 +155,7 @@ for t, ecls in sorted(obj_class.items()):
     if s is not None:
         obj_rows.append((t, ecls, s))
 
-# Tamanhos que `doRender` troca a cada quadro.
+# Sizes that `doRender` changes every frame.
 runtime = []
 for name in ("RenderSlime", "RenderVillager"):
     runtime.append(name)

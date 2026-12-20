@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Proxy TCP com atraso fixo em cada direção: lagproxy.py PORTA_LOCAL HOST:PORTA ATRASO_MS."""
+"""TCP proxy with a fixed delay in each direction: lagproxy.py LOCAL_PORT HOST:PORT DELAY_MS."""
 import asyncio, sys, time
 
 LOCAL, DEST, DELAY = int(sys.argv[1]), sys.argv[2], int(sys.argv[3]) / 1000.0

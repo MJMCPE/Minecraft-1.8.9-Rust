@@ -1,5 +1,5 @@
-// Gera mc-client/src/gen_mapcolors.rs rodando o código original (forgeBin 1.8.9): a cor de cada
-// MapColor.mapColorArray com os quatro tons de getMapColor, como o MapItemRenderer pinta o mapa.
+// Generates mc-client/src/gen_mapcolors.rs by running the original code (forgeBin 1.8.9): the color of each
+// MapColor.mapColorArray with the four shades of getMapColor, as MapItemRenderer paints the map.
 import java.io.*;
 import net.minecraft.block.material.MapColor;
 

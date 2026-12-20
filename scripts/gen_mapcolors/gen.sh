@@ -1,5 +1,5 @@
 #!/bin/bash
-# Gera mc-client/src/gen_mapcolors.rs rodando o código original do forgeBin 1.8.9 (cores do mapa).
+# Generates mc-client/src/gen_mapcolors.rs by running the original forgeBin 1.8.9 code (map colors).
 # Uso: scripts/gen_mapcolors/gen.sh
 set -e
 cd "$(dirname "$0")"

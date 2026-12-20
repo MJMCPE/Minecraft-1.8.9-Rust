@@ -76,7 +76,7 @@ cat > "$OUT/AndroidManifest.xml" <<EOF
 EOF
 
 "$BT/aapt2" link -o "$OUT/base.apk" --manifest "$OUT/AndroidManifest.xml" -I "$PLATFORM"
-# Bibliotecas sem compressão (o zipalign -p alinha na página e o Android carrega direto do APK).
+# Libraries without compression (zipalign -p aligns to the page and Android loads straight from the APK).
 python3 - "$STAGE" "$OUT/base.apk" <<'PY'
 import os, sys, zipfile
 stage, apk = sys.argv[1], sys.argv[2]

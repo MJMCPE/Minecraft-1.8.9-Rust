@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Gera mc-client/src/gen_paintings.rs a partir de `EntityPainting.EnumArt` do Java decompilado.
+"""Generates mc-client/src/gen_paintings.rs from the decompiled Java `EntityPainting.EnumArt`.
 
-Nada digitado à mão: cada constante `NOME("Título", largura, altura, offsetX, offsetY)` do enum e o
-comprimento máximo do título (`"SkullAndRoses".length()`, usado pelo S10PacketSpawnPainting) vêm do
-código-fonte. Uso:  python3 scripts/gen_paintings.py
+Nothing typed by hand: each `NAME("Title", width, height, offsetX, offsetY)` constant of the enum and the
+maximum title length (`"SkullAndRoses".length()`, used by S10PacketSpawnPainting) come from the
+source code. Usage:  python3 scripts/gen_paintings.py
 """
 import os, re
 

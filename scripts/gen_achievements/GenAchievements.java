@@ -1,5 +1,5 @@
-// Gera mc-client/src/gen_achievements.rs rodando o código original (forgeBin 1.8.9): o ícone
-// (theItemStack: id e meta) de cada conquista do AchievementList, para o GuiAchievement.
+// Generates mc-client/src/gen_achievements.rs by running the original code (forgeBin 1.8.9): the icon
+// (theItemStack: id and meta) of each achievement in AchievementList, for the GuiAchievement.
 import java.io.*;
 import java.lang.reflect.Field;
 import net.minecraft.block.Block;

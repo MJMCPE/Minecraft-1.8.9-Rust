@@ -1,5 +1,5 @@
-// Gera mc-client/src/gen_special_recipes.rs rodando o código original (forgeBin 1.8.9): os dados que as receitas
-// especiais do CraftingManager leem (cores dos corantes, padrões de estandarte, itens reparáveis e de couro).
+// Generates mc-client/src/gen_special_recipes.rs by running the original code (forgeBin 1.8.9): the data the CraftingManager
+// special recipes read (dye colors, banner patterns, repairable and leather items).
 import java.io.*;
 import java.lang.reflect.Field;
 import net.minecraft.block.Block;

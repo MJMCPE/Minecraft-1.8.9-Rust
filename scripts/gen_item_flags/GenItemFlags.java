@@ -1,5 +1,5 @@
-// Gera mc-client/src/gen_item_flags.rs rodando o código original (forgeBin 1.8.9): os itens com
-// Item.isFull3D() e com shouldRotateAroundWhenRendering(), usados nas camadas de item na mão.
+// Generates mc-client/src/gen_item_flags.rs by running the original code (forgeBin 1.8.9): the items with
+// Item.isFull3D() and with shouldRotateAroundWhenRendering(), used in the held-item layers.
 import java.io.*;
 import java.lang.reflect.Field;
 import net.minecraft.block.Block;

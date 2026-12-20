@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Lê os construtores de net/minecraft/inventory/Container*.java e grava o layout dos slots
-(tipo, x, y na ordem de addSlotToContainer) em mc-client/src/gen_containers.rs.
-Uso: gen_layouts.py <pasta .local/src> <saida.rs>"""
+"""Reads the net/minecraft/inventory/Container*.java constructors and writes the slot layout
+(type, x, y in addSlotToContainer order) to mc-client/src/gen_containers.rs.
+Usage: gen_layouts.py <.local/src folder> <output.rs>"""
 import re, sys
 
 src, out = sys.argv[1], sys.argv[2]
 INV = src + "/net/minecraft/inventory/"
 
-# (arquivo, nome Rust, variantes de parâmetros)
+# (file, Rust name, parameter variants)
 TARGETS = [
     ("ContainerPlayer", "PLAYER", [{}]),
     ("ContainerWorkbench", "WORKBENCH", [{}]),
@@ -52,7 +52,7 @@ def ev(expr, scope):
 
 
 def constructor_body(text, cls):
-    """Corpo do construtor com mais chamadas addSlotToContainer."""
+    """Body of the constructor with the most addSlotToContainer calls."""
     best = ""
     for m in re.finditer(r"public %s\(" % cls, text):
         i = text.index("{", m.start())
@@ -75,7 +75,7 @@ def layout(cls, params):
     body = constructor_body(open(INV + cls + ".java").read(), cls)
     slots = []
     scope = dict(params)
-    stack = []  # (variável do for, valores restantes, linhas) simplificado: executa por recursão
+    stack = []  # (for variable, remaining values, lines) simplified: executes by recursion
     lines = [l.strip() for l in body.split("\n") if l.strip()]
 
     def run(lines, scope):
@@ -117,7 +117,7 @@ def layout(cls, params):
             if "addSlotToContainer(" in l:
                 m = re.search(r"new ([\w.]+)\((.*)$", l)
                 name = m.group(1)
-                # junta o resto da chamada até fechar os parênteses
+                # joins the rest of the call until the parentheses close
                 text, k = m.group(2), i
                 depth = 1 + sum(1 if c == "(" else -1 if c == ")" else 0 for c in "")
                 depth = 1
@@ -137,7 +137,7 @@ def layout(cls, params):
                 if kind is None or (anon and name == "Slot"):
                     kind = "Plain"
                 slots.append((kind, x, y, anon))
-                if anon:  # pula o corpo da classe anônima
+                if anon:  # skips the anonymous class body
                     depth, j = 1, i + 1
                     while depth:
                         depth += lines[j].count("{") - lines[j].count("}")

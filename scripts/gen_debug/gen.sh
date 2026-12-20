@@ -1,5 +1,5 @@
 #!/bin/bash
-# Gera mc-client/src/gen_debug.rs rodando o código original do forgeBin 1.8.9 (nomes e propriedades dos blocos para o F3).
+# Generates mc-client/src/gen_debug.rs by running the original forgeBin 1.8.9 code (block names and properties for F3).
 # Uso: scripts/gen_debug/gen.sh
 set -e
 cd "$(dirname "$0")"

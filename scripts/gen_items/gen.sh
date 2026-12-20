@@ -1,9 +1,9 @@
 #!/bin/bash
-# Gera mc-world/src/gen_items.rs rodando o código original (forgeBin 1.8.9): copia o corpo de
-# RenderItem.registerItems de .local/src, executa-o contra um "mesher" que só anota, e consulta
+# Generates mc-world/src/gen_items.rs by running the original code (forgeBin 1.8.9): copies the body of
+# RenderItem.registerItems from .local/src, runs it against a "mesher" that only records, and queries
 # Item.getColorFromItemStack, EntityList.entityEggs e PotionHelper.getLiquidColor.
-# Também grava mc-world/src/gen_tools.rs (dureza e ferramentas).
-# Uso: scripts/gen_items/gen.sh [pasta-com-.local/src]
+# Also writes mc-world/src/gen_tools.rs (hardness and tools).
+# Usage: scripts/gen_items/gen.sh [folder-with-.local/src]
 set -e
 cd "$(dirname "$0")"
 SRC="${1:-$(cd ../.. && pwd)/.local/src}"
@@ -20,7 +20,7 @@ src = open(sys.argv[1]).read().split("\n")
 imports = [l for l in src if l.startswith("import net.minecraft") or l.startswith("import java.util")]
 start = next(i for i, l in enumerate(src) if "private void registerItems() {" in l)
 end = next(i for i in range(start + 1, len(src)) if src[i] == "   }")
-body = "\n".join(l for l in src[start + 1:end] if "ModelLoader.onRegisterItems" not in l)  # gancho do Forge, irrelevante
+body = "\n".join(l for l in src[start + 1:end] if "ModelLoader.onRegisterItems" not in l)  # Forge hook, irrelevant
 tpl = open("GenItems.java.in").read()
 open(sys.argv[2], "w").write(tpl.replace("//IMPORTS", "\n".join(imports)).replace("//BODY", body))
 PY

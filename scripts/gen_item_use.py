@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Gera mc-client/src/item_use.rs: ação e duração de uso de cada item da 1.8.9.
+"""Generates mc-client/src/item_use.rs: use action and duration of each 1.8.9 item.
 
-Lê `Item.registerItems` (id -> classe, `setAlwaysEdible`) e, na cadeia de classes,
-`getItemUseAction` e `getMaxItemUseDuration`. Itens sem ação (NONE) ficam de fora.
+Reads `Item.registerItems` (id -> class, `setAlwaysEdible`) and, along the class chain,
+`getItemUseAction` and `getMaxItemUseDuration`. Items with no action (NONE) are left out.
 
-Uso: python3 scripts/gen_item_use.py <.local/src> > mc-client/src/item_use.rs
+Usage: python3 scripts/gen_item_use.py <.local/src> > mc-client/src/item_use.rs
 """
 import re
 import sys
@@ -54,7 +54,7 @@ for id_, name, action, dur, always, cls in rows:
     print(f"    ({id_}, UseAction::{a}, {dur}, {str(always).lower()}), // {name} ({cls})")
 print("];")
 
-# Armaduras: (id, material de textura, armorType 0 capacete .. 3 botas) e a cor padrão do couro.
+# Armor: (id, texture material, armorType 0 helmet .. 3 boots) and the default leather color.
 armor_src = (SRC / "ItemArmor.java").read_text()
 mats = dict(re.findall(r"^\s+(\w+)\(\"(\w+)\", \d+", armor_src, re.M))
 print("\n/// (id, nome do material em models/armor, armorType: 0 capacete, 1 peito, 2 calça, 3 botas).")

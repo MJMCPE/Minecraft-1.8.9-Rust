@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Harness de paridade visual: mine-rs (display :125) contra o cliente Java 1.8.9 vanilla (:124).
-# Os dois entram no mesmo servidor 1.8.9 local (127.0.0.1, offline). Em cada cena, cada cliente
-# é levado para a mesma pose, tira um print do próprio display e os dois são unidos lado a lado
-# (Java à esquerda, mine-rs à direita). Ver README.md ao lado deste arquivo.
+# Visual parity harness: mine-rs (display :125) against the vanilla Java 1.8.9 client (:124).
+# Both join the same local 1.8.9 server (127.0.0.1, offline). In each scene, each client
+# is taken to the same pose, takes a screenshot of its own display and the two are joined side by side
+# (Java on the left, mine-rs on the right). See README.md next to this file.
 #
-# Uso: paridade.sh {tudo|servidor|clientes|preparar|spawn|cenas [nome...]|parar}
+# Usage: paridade.sh {tudo|servidor|clientes|preparar|spawn|cenas [name...]|parar}
 set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,7 +25,7 @@ ESPERA="${PARIDADE_ESPERA:-10}"
 PORTA=25577
 JOGADOR_JAVA=Teste
 JOGADOR_RS=Teste2
-# Onde fica o jogador que não está em cena: espectador, longe e alto, fora da visão e do rastreio.
+# Where the player who is not in the scene stays: spectator, far away and high up, out of view and tracking.
 PARQUE="-300 250 -300"
 
 MC="$HOME/.local/share/PrismLauncher"
@@ -34,7 +34,7 @@ LIBS="$MC/libraries"
 NATIVOS="$MC/instances/1.8.9/natives"
 ASSETS="$MC/assets"
 MC_JAR="$LIBS/com/mojang/minecraft/1.8.9/minecraft-1.8.9-client.jar"
-# Bibliotecas do 1.8.9 vanilla (as do launcher, sem Forge nem launchwrapper).
+# Vanilla 1.8.9 libraries (the launcher's, without Forge or launchwrapper).
 BIBLIOTECAS=(
   org/ow2/asm/asm-all/5.0.3/asm-all-5.0.3.jar
   org/lwjgl/lwjgl/lwjgl/2.9.4-nightly-20150209/lwjgl-2.9.4-nightly-20150209.jar
@@ -79,13 +79,13 @@ BIBLIOTECAS=(
 log() { printf '[paridade] %s\n' "$*" >&2; }
 die() { log "erro: $*"; exit 1; }
 
-# --- utilidades -----------------------------------------------------------
+# --- utilities -----------------------------------------------------------
 
-processo_ativo() { # nome (servidor, java, rs)
+processo_ativo() { # name (servidor, java, rs)
   [[ -f "$LOGS/$1.pid" ]] && kill -0 "$(cat "$LOGS/$1.pid")" 2>/dev/null
 }
 
-esperar_linha() { # arquivo texto segundos
+esperar_linha() { # text file seconds
   local i
   for ((i = 0; i < $3; i++)); do
     grep -qF -- "$2" "$1" 2>/dev/null && return 0
@@ -94,7 +94,7 @@ esperar_linha() { # arquivo texto segundos
   return 1
 }
 
-esperar_fim() { # nome segundos
+esperar_fim() { # name seconds
   local i
   for ((i = 0; i < $2; i++)); do
     processo_ativo "$1" || return 0
@@ -103,7 +103,7 @@ esperar_fim() { # nome segundos
   return 1
 }
 
-garantir_display() { # :N (nunca :0)
+garantir_display() { # :N (never :0)
   local n=${1#:}
   [[ "$1" == ":0" ]] && die "não uso o display :0"
   [[ -S /tmp/.X11-unix/X$n ]] && return 0
@@ -112,13 +112,13 @@ garantir_display() { # :N (nunca :0)
   [[ -S /tmp/.X11-unix/X$n ]] || die "não consegui subir o display $1"
 }
 
-# Console do servidor: escreve no FIFO que o próprio servidor lê (ver _servidor).
+# Server console: writes to the FIFO the server itself reads (see _servidor).
 servidor_cmd() {
   timeout 5 bash -c 'printf "%s\n" "$1" > "$2"' _ "$1" "$SERVIDOR/server.stdin" \
     || log "comando não entregue ao servidor: $1"
 }
 
-# --- servidor -------------------------------------------------------------
+# --- server -------------------------------------------------------------
 
 servidor_escrever_config() {
   mkdir -p "$SERVIDOR"
@@ -149,10 +149,10 @@ enable-query=false
 enable-rcon=false
 motd=Paridade mine-rs
 EOF
-  # PARIDADE_VD: view-distance do servidor (o benchmark usa 10).
+  # PARIDADE_VD: the server's view-distance (the benchmark uses 10).
   sed -i "s/^view-distance=.*/view-distance=${PARIDADE_VD:-8}/" "$SERVIDOR/server.properties"
   sed -i "s/^pvp=.*/pvp=${PARIDADE_PVP:-false}/" "$SERVIDOR/server.properties"
-  # ops.json com o UUID offline (MD5 de "OfflinePlayer:<nome>"), como o servidor offline calcula.
+  # ops.json with the offline UUID (MD5 of "OfflinePlayer:<name>"), as the offline server computes it.
   python3 -I - "$SERVIDOR/ops.json" "$JOGADOR_JAVA" "$JOGADOR_RS" <<'PY'
 import hashlib, json, sys, uuid
 
@@ -205,9 +205,9 @@ mundo_preparar() {
   sleep 3
 }
 
-# --- clientes -------------------------------------------------------------
+# --- clients -------------------------------------------------------------
 
-opcoes_escrever() { # pasta: mesmo options.txt para os dois clientes
+opcoes_escrever() { # folder: the same options.txt for both clients
   mkdir -p "$1"
   cat > "$1/options.txt" <<'EOF'
 version:1343
@@ -257,8 +257,8 @@ clientes_parar() {
   done
 }
 
-# Espera uma entrada NOVA no log do servidor (contagem maior que a anterior).
-esperar_entrada() { # jogador contagem-anterior
+# Waits for a NEW entry in the server log (count greater than the previous one).
+esperar_entrada() { # player previous-count
   local i n
   for ((i = 0; i < 180; i++)); do
     n=$(grep -c "$1 joined the game" "$LOGS/servidor.log" || true)
@@ -288,7 +288,7 @@ clientes_iniciar() {
   log "os dois clientes estão no servidor"
 }
 
-# Ponto de entrada (spawn): o servidor loga a posição de entrada do primeiro jogador.
+# Entry point (spawn): the server logs the first player's entry position.
 ponto_de_entrada() {
   [[ -s "$LOGS/spawn.txt" ]] && return 0
   grep -m 1 'logged in with entity id' "$LOGS/servidor.log" \
@@ -297,13 +297,13 @@ ponto_de_entrada() {
   log "ponto de entrada: $(cat "$LOGS/spawn.txt")"
 }
 
-# --- cenas ----------------------------------------------------------------
+# --- scenes ----------------------------------------------------------------
 
-janela() { # display padrão-do-nome
+janela() { # display default-from-name
   DISPLAY="$1" xdotool search --onlyvisible --name "$2" 2>/dev/null | tail -n 1 || true
 }
 
-tecla() { # display janela teclas...
+tecla() { # display window keys...
   local display=$1 w=$2 t
   shift 2
   DISPLAY="$display" timeout 5 xdotool windowfocus "$w" 2>/dev/null || true
@@ -324,19 +324,19 @@ captura() { # display arquivo.png
   DISPLAY="$1" xwd -root -silent | ffmpeg -loglevel error -y -f image2pipe -c:v xwd -i - -frames:v 1 "$2"
 }
 
-ativar() { # jogador "x y z yaw pitch"
+ativar() { # player "x y z yaw pitch"
   servidor_cmd "gamemode 1 $1"
   servidor_cmd "tp $1 $2"
 }
 
-# Parque: espectador 40 blocos acima da pose (PARQUE_CENA), fora da visão e com os chunks
-# já carregados. Assim, ao entrar em cena o jogador só desce, sem chunks novos (ver README).
-estacionar() { # jogador
+# Park: spectator 40 blocks above the pose (PARQUE_CENA), out of view and with the chunks
+# already loaded. That way, on entering the scene the player only descends, without new chunks (see README).
+estacionar() { # player
   servidor_cmd "gamemode 3 $1"
   servidor_cmd "tp $1 $PARQUE_CENA"
 }
 
-capturar_lado() { # jogador display padrão-da-janela pose arquivo
+capturar_lado() { # player display default-from-window pose file
   local jogador=$1 display=$2 padrao=$3 pose=$4 arq=$5 w
   servidor_cmd "gamemode 1 $jogador"
   servidor_cmd "tp $jogador $pose"
@@ -352,7 +352,7 @@ capturar_lado() { # jogador display padrão-da-janela pose arquivo
   sleep 2
 }
 
-cena_executar() { # nome spawn
+cena_executar() { # name spawn
   local nome=$1 spawn=$2 pose brutas="$LOGS/brutas" c px py pz yaw pitch
   CENA_POSE=""
   CENA_PREP=()
@@ -383,7 +383,7 @@ cenas_rodar() {
   ponto_de_entrada
   spawn="$(cat "$LOGS/spawn.txt")"
   for nome in "${lista[@]}"; do
-    # O mine-rs ainda pode abortar (bug do fs_overlay, ver README): reinicia os clientes e tenta de novo.
+    # mine-rs may still abort (fs_overlay bug, see README): restarts the clients and tries again.
     for tentativa in 1 2 3; do
       if (cena_executar "$nome" "$spawn"); then
         break
@@ -394,7 +394,7 @@ cenas_rodar() {
   done
 }
 
-# --- despacho -------------------------------------------------------------
+# --- dispatch -------------------------------------------------------------
 
 main() {
   mkdir -p "$LOGS" "$SAIDA"

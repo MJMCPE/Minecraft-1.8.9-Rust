@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gera mc-world/src/item_keys.rs (id -> chave de tradução) a partir do código decompilado em .local/src."""
+"""Generates mc-world/src/item_keys.rs (id -> translation key) from the decompiled code in .local/src."""
 import re, sys, pathlib
 
 src = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".local/src/net/minecraft")

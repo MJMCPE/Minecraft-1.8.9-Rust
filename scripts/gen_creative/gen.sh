@@ -1,5 +1,5 @@
 #!/bin/bash
-# Gera mc-client/src/gen_creative.rs rodando o código original do forgeBin 1.8.9 (CreativeTabs).
+# Generates mc-client/src/gen_creative.rs by running the original forgeBin 1.8.9 code (CreativeTabs).
 # Uso: scripts/gen_creative/gen.sh
 set -e
 cd "$(dirname "$0")"

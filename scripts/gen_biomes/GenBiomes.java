@@ -1,5 +1,5 @@
-// Gera mc-world/src/gen_biomes.rs (tabela de BiomeGenBase) e gen_biome_vectors.txt (cores de
-// grama/folhagem calculadas pelo código original) executando as classes da 1.8.9.
+// Generates mc-world/src/gen_biomes.rs (BiomeGenBase table) and gen_biome_vectors.txt (grass/foliage
+// colors computed by the original code) by executing the 1.8.9 classes.
 //
 // Uso: scripts/gen_biomes/gen.sh
 

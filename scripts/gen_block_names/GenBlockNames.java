@@ -1,5 +1,5 @@
-// Gera mc-client/src/gen_block_names.rs rodando o código original (forgeBin 1.8.9): o nome de registro de cada
-// bloco (Block.blockRegistry), usado pelo CanDestroy e CanPlaceOn (Block.getBlockFromName).
+// Generates mc-client/src/gen_block_names.rs by running the original code (forgeBin 1.8.9): the registry name of each
+// block (Block.blockRegistry), used by CanDestroy and CanPlaceOn (Block.getBlockFromName).
 import java.io.*;
 import java.lang.reflect.Field;
 import net.minecraft.block.Block;

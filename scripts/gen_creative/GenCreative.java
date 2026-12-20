@@ -1,7 +1,7 @@
-// Gera mc-client/src/gen_creative.rs rodando o código original (forgeBin 1.8.9): as abas de
-// CreativeTabs (posição, ícone, fundo, busca) e a lista de itens de cada uma
-// (displayAllReleventItems), mais a lista da aba de busca como GuiContainerCreative.updateCreativeSearch
-// a monta (getSubItems de todo o registro + livros encantados de Enchantment.enchantmentsBookList).
+// Generates mc-client/src/gen_creative.rs by running the original code (forgeBin 1.8.9): the
+// CreativeTabs tabs (position, icon, background, search) and the item list of each one
+// (displayAllReleventItems), plus the search tab list as GuiContainerCreative.updateCreativeSearch
+// builds it (getSubItems of the whole registry + enchanted books from Enchantment.enchantmentsBookList).
 import java.io.*;
 import java.lang.reflect.Field;
 import java.util.*;

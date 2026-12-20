@@ -1,8 +1,8 @@
-// Gera mc-world/src/gen_shapes.rs executando o código original da 1.8.9 (jar forgeBin com
-// nomes MCP): para cada estado de bloco (e cada vizinhança relevante) consulta
-// addCollisionBoxesToList, getSelectedBoundingBox e as propriedades usadas na malha.
+// Generates mc-world/src/gen_shapes.rs by running the original 1.8.9 code (forgeBin jar with
+// MCP names): for each block state (and each relevant neighborhood) it queries
+// addCollisionBoxesToList, getSelectedBoundingBox and the properties used in the mesh.
 //
-// Uso: scripts/gen_shapes/gen.sh  (monta o classpath, compila e roda).
+// Usage: scripts/gen_shapes/gen.sh  (builds the classpath, compiles and runs).
 
 import java.io.PrintWriter;
 import java.lang.reflect.Field;
@@ -21,7 +21,7 @@ import net.minecraft.world.chunk.IChunkProvider;
 import sun.misc.Unsafe;
 
 public class GenShapes {
-    /// Mundo falso: só guarda estados num mapa (criado sem construtor).
+    /// Fake world: only stores states in a map (created without a constructor).
     public static abstract class FakeWorld extends World {
         public Map<BlockPos, IBlockState> map;
 
@@ -58,18 +58,18 @@ public class GenShapes {
         }
     }
 
-    // Na origem: as caixas saem sem erro de subtração.
+    // At the origin: the boxes come out without a subtraction error.
     static final BlockPos POS = new BlockPos(0, 0, 0);
-    // Ordem dos bits de conexão: norte, leste, sul, oeste.
+    // Order of the connection bits: north, east, south, west.
     static final EnumFacing[] NESW = {EnumFacing.NORTH, EnumFacing.EAST, EnumFacing.SOUTH, EnumFacing.WEST};
-    // getHorizontal: sul, oeste, norte, leste.
+    // getHorizontal: south, west, north, east.
     static final EnumFacing[] HORIZ = {EnumFacing.SOUTH, EnumFacing.WEST, EnumFacing.NORTH, EnumFacing.EAST};
 
     static boolean isStairs(int id) {
         return Block.getBlockById(id) instanceof BlockStairs;
     }
 
-    /// Quantas vizinhanças distintas o bloco tem para a forma (igual a states::shape_count).
+    /// How many distinct neighborhoods the block has for the shape (equal to states::shape_count).
     static int count(int id) {
         Block b = Block.getBlockById(id);
         if (b instanceof BlockFence || b instanceof BlockPane || b instanceof BlockWall) return 16;
@@ -85,7 +85,7 @@ public class GenShapes {
         return m | (top ? 4 : 0);
     }
 
-    /// Monta os vizinhos que produzem `bits` (mesma codificação de states.rs).
+    /// Builds the neighbors that produce `bits` (same encoding as states.rs).
     static void neighbors(World w, Map<BlockPos, IBlockState> map, Block b, int meta, IBlockState st, int bits) {
         if (b instanceof BlockFence || b instanceof BlockPane || b instanceof BlockWall) {
             for (int i = 0; i < 4; i++) if ((bits & (1 << i)) != 0) map.put(POS.offset(NESW[i]), st);
@@ -93,7 +93,7 @@ public class GenShapes {
             if (bits == 0) return;
             EnumFacing f = (EnumFacing) st.getValue(BlockStairs.FACING);
             boolean top = st.getValue(BlockStairs.HALF) == BlockStairs.EnumHalf.TOP;
-            // 1 inner_left, 2 inner_right, 3 outer_left, 4 outer_right; "direita" = vizinho no sentido horário (invertido no topo).
+            // 1 inner_left, 2 inner_right, 3 outer_left, 4 outer_right; "right" = neighbor clockwise (inverted on top).
             boolean right = bits == 2 || bits == 4;
             boolean cw = right != top;
             EnumFacing of = cw ? f.rotateY() : f.rotateYCCW();
@@ -104,7 +104,7 @@ public class GenShapes {
                 map.put(POS.up(), b.getStateFromMeta(8 | (bits & 1)));
             } else {
                 EnumFacing f = HORIZ[bits & 3];
-                // Metade de baixo: facing = getHorizontal(meta & 3).rotateYCCW().
+                // Bottom half: facing = getHorizontal(meta & 3).rotateYCCW().
                 int lm = -1;
                 for (int k = 0; k < 4; k++) if (HORIZ[k].rotateYCCW() == f) lm = k;
                 if ((bits & 4) != 0) lm |= 4;
@@ -123,7 +123,7 @@ public class GenShapes {
 
     public static void main(String[] args) throws Exception {
         Block.registerBlocks();
-        // `Blocks` exige o Bootstrap; só os blocos interessam aqui.
+        // `Blocks` requires the Bootstrap; only the blocks matter here.
         Field reg = net.minecraft.init.Bootstrap.class.getDeclaredField("alreadyRegistered");
         reg.setAccessible(true);
         reg.setBoolean(null, true);
@@ -148,7 +148,7 @@ public class GenShapes {
         int[] valid = new int[256];
         List<String> problems = new ArrayList<>();
 
-        // Estado de cada id<<4|meta como o jogo monta (BLOCK_STATE_IDS: o último estado válido com aquele meta vence).
+        // State of each id<<4|meta as the game builds it (BLOCK_STATE_IDS: the last valid state with that meta wins).
         IBlockState[] byId = new IBlockState[4096];
         for (int id = 0; id < 256; id++) {
             Block b = Block.getBlockById(id);
@@ -173,7 +173,7 @@ public class GenShapes {
             if (b.getMaterial().isLiquid()) f |= 128;
             if (b.getMaterial().blocksMovement()) f |= 256;
             if (b.getMaterial().isSolid()) f |= 2048;
-            // O raio da mira usa canCollideCheck(estado, false): ar e líquidos ficam de fora.
+            // The aim ray uses canCollideCheck(state, false): air and liquids are left out.
             if (b.canCollideCheck(b.getDefaultState(), false)) f |= 512;
             flags[id] = f;
             light[id] = b.getLightValue();
@@ -187,7 +187,7 @@ public class GenShapes {
                     w.map.clear();
                     w.map.put(POS, st);
                     neighbors(w, w.map, b, m, st, bits);
-                    // Confere que a vizinhança dá a forma esperada (valida o port de getActualState).
+                    // Checks that the neighborhood gives the expected shape (validates the getActualState port).
                     if (b instanceof BlockStairs) {
                         int shape = ((BlockStairs.EnumShape) b.getActualState(st, w, POS).getValue(BlockStairs.SHAPE)).ordinal();
                         // EnumShape: STRAIGHT, INNER_LEFT, INNER_RIGHT, OUTER_LEFT, OUTER_RIGHT.
@@ -217,7 +217,7 @@ public class GenShapes {
             }
         }
 
-        // Variante de cada estado (vizinhos = ar) pelos mapeadores do próprio jogo.
+        // Variant of each state (neighbors = air) through the game's own mappers.
         if (args.length > 1) {
             net.minecraft.client.renderer.BlockModelShapes bms = new net.minecraft.client.renderer.BlockModelShapes(null);
             Map<IBlockState, net.minecraft.client.resources.model.ModelResourceLocation> locs =

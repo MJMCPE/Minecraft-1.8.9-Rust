@@ -1,5 +1,5 @@
-// Gera mc-client/src/gen_recipes.rs rodando o código original (forgeBin 1.8.9): as receitas do CraftingManager na
-// ordem da lista (as com forma e as sem forma; as do OreDictionary do Forge também, se houver) e os itens de container.
+// Generates mc-client/src/gen_recipes.rs by running the original code (forgeBin 1.8.9): the CraftingManager recipes in
+// list order (shaped and shapeless; Forge's OreDictionary ones too, if any) and the container items.
 import java.io.*;
 import java.lang.reflect.Field;
 import java.util.*;

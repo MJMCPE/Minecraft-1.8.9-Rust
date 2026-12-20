@@ -1,5 +1,5 @@
 #!/bin/bash
-# Gera mc-client/src/gen_pick_block.rs rodando o código original do forgeBin 1.8.9 (Block.getPickBlock de cada estado).
+# Generates mc-client/src/gen_pick_block.rs by running the original forgeBin 1.8.9 code (Block.getPickBlock of each state).
 # Uso: scripts/gen_item_flags/gen.sh
 set -e
 cd "$(dirname "$0")"

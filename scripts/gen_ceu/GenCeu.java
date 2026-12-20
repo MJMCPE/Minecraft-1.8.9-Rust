@@ -1,6 +1,6 @@
-// Gera os dados do céu a partir do código original da 1.8.9 (forgeBin com nomes MCP):
-//  - mc-render/src/sky_golden.txt: valores de referência (World/WorldProvider/RenderGlobal
-//    executados de verdade) contra os quais os testes em Rust comparam.
+// Generates the sky data from the original 1.8.9 code (forgeBin with MCP names):
+//  - mc-render/src/sky_golden.txt: reference values (World/WorldProvider/RenderGlobal
+//    actually executed) against which the Rust tests compare.
 //
 // Uso: scripts/gen_ceu/gen.sh
 
@@ -32,7 +32,7 @@ public class GenCeu {
     static Unsafe U;
     static int[] ids;
 
-    /// Bioma em função da coluna (determinístico; o teste em Rust usa a mesma regra).
+    /// Biome as a function of the column (deterministic; the Rust test uses the same rule).
     static BiomeGenBase biomeAt(int x, int z) {
         int k = Math.floorMod((x >> 3) * 31 + (z >> 3) * 17, ids.length);
         return BiomeGenBase.getBiome(ids[k]);
@@ -124,7 +124,7 @@ public class GenCeu {
         else if (dim == -1) p = (WorldProvider) U.allocateInstance(WorldProviderHell.class);
         else p = (WorldProvider) U.allocateInstance(WorldProviderEnd.class);
         putInt(p, "dimensionId", dim);
-        // a tabela de brilho é preenchida pelo generateLightBrightnessTable da própria classe
+        // the brightness table is filled by the class's own generateLightBrightnessTable
         putObj(p, "lightBrightnessTable", new float[16]);
         Method m = WorldProvider.class.getDeclaredMethod("generateLightBrightnessTable");
         m.setAccessible(true);
@@ -139,7 +139,7 @@ public class GenCeu {
         f.setBoolean(null, false);
     }
 
-    /// Cópia literal (aritmética) do EntityRenderer.updateLightmap sem poções/chefe.
+    /// Literal (arithmetic) copy of EntityRenderer.updateLightmap without potions/boss.
     static float[] lightmap(float sun, float flicker, float gamma, boolean lightning, int dim, float[] table) {
         float f1 = sun * 0.95F + 0.05F;
         float[] out = new float[256 * 3];
@@ -206,7 +206,7 @@ public class GenCeu {
         for (int i = 0; i < 256; i++) if (all[i] != null) idl.add(i);
         ids = idl.stream().mapToInt(Integer::intValue).toArray();
 
-        // Minecraft/GameSettings falsos para o ForgeHooksClient.getSkyBlendColour.
+        // Fake Minecraft/GameSettings for ForgeHooksClient.getSkyBlendColour.
         Minecraft mc = (Minecraft) U.allocateInstance(Minecraft.class);
         GameSettings gs = (GameSettings) U.allocateInstance(GameSettings.class);
         gs.fancyGraphics = true;
@@ -218,7 +218,7 @@ public class GenCeu {
         // ---- sky_golden.txt ----
         try (PrintWriter w = new PrintWriter(args[0])) {
             w.println("# Gerado por scripts/gen_ceu/gen.sh (código original da 1.8.9 executado). Floats em bits hex.");
-            // Biomas: temperatura com ruído de altura e cor do céu.
+            // Biomes: temperature with height noise and sky color.
             int[][] cols = {{0, 0}, {100, -250}, {-33, 17}, {1234, 4321}, {-2000, 77}};
             int[] ys = {63, 64, 65, 100, 200};
             for (int id : ids) {
@@ -272,7 +272,7 @@ public class GenCeu {
                 }
             }
 
-            // Tabela de brilho por dimensão.
+            // Brightness table per dimension.
             for (int dim : new int[] {0, -1, 1}) {
                 WorldProvider p = provider(dim);
                 StringBuilder sb = new StringBuilder("table " + dim);
@@ -280,7 +280,7 @@ public class GenCeu {
                 w.println(sb);
             }
 
-            // Mapa de luz (lightmap).
+            // Light map (lightmap).
             WorldProvider p0 = provider(0);
             for (float sun : new float[] {1.0F, 0.8F, 0.2F}) {
                 for (float flicker : new float[] {0.0F, 0.7F, -0.4F}) {
@@ -301,7 +301,7 @@ public class GenCeu {
                 }
             }
 
-            // Estrelas e domo: RenderGlobal executado de verdade (sem GL).
+            // Stars and dome: RenderGlobal actually executed (without GL).
             RenderGlobal rg = (RenderGlobal) U.allocateInstance(RenderGlobal.class);
             WorldRenderer wr = new WorldRenderer(2097152);
             Method stars = RenderGlobal.class.getDeclaredMethod("renderStars", WorldRenderer.class);

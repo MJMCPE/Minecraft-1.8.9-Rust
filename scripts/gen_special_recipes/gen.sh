@@ -1,5 +1,5 @@
 #!/bin/bash
-# Gera mc-client/src/gen_special_recipes.rs rodando o código original do forgeBin 1.8.9 (dados das receitas especiais).
+# Generates mc-client/src/gen_special_recipes.rs by running the original forgeBin 1.8.9 code (special recipe data).
 # Uso: scripts/gen_item_flags/gen.sh
 set -e
 cd "$(dirname "$0")"

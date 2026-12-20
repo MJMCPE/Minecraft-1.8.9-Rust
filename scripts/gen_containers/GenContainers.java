@@ -1,4 +1,4 @@
-// Gera mc-client/src/gen_container_items.rs rodando o código original (forgeBin 1.8.9):
+// Generates mc-client/src/gen_container_items.rs by running the original code (forgeBin 1.8.9):
 // Item.getItemStackLimit/getMaxDamage/getHasSubtypes/isValidArmor/isPotionIngredient,
 // TileEntityFurnace.getItemBurnTime e FurnaceRecipes.getSmeltingResult.
 import java.io.*;

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Gera mc-world/src/gen_biomes.rs e gen_biome_vectors.txt rodando o código original (forgeBin 1.8.9, nomes MCP).
+# Generates mc-world/src/gen_biomes.rs and gen_biome_vectors.txt by running the original code (forgeBin 1.8.9, MCP names).
 set -e
 cd "$(dirname "$0")"
 trap "rm -rf logs" EXIT

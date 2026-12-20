@@ -1,15 +1,15 @@
-# Cenas e mundo de teste da paridade. Carregado por paridade.sh (não executar sozinho).
+# Parity scenes and test world. Loaded by paridade.sh (do not run on its own).
 #
-# Cada função cena_NN_nome define, com a mesma pose para os dois clientes:
-#   CENA_POSE      "x y z yaw pitch"; SPAWN é trocado pelo ponto de entrada medido no servidor
-#   CENA_PREP      comandos do console do servidor antes de posicionar (hora, clima, entidades)
-#   CENA_TECLAS    teclas (nomes do xdotool) pressionadas depois de chegar na pose
-#   CENA_DESFAZER  teclas para voltar ao normal antes do próximo cliente
-# "texto:..." digita o texto em vez de apertar tecla.
+# Each cena_NN_nome function defines, with the same pose for both clients:
+#   CENA_POSE      "x y z yaw pitch"; SPAWN is replaced by the entry point measured on the server
+#   CENA_PREP      server console commands before positioning (time, weather, entities)
+#   CENA_TECLAS    keys (xdotool names) pressed after reaching the pose
+#   CENA_DESFAZER  keys to return to normal before the next client
+# "texto:..." types the text instead of pressing a key.
 #
-# Mundo de teste (montado por mundo_comandos): plataforma de pedra em x/z 180..215,
-# camadas y 68..70, superfície em y 71. Piscinas de água e lava em y 69..70.
-# Fileira de blocos em z=198; mobs em z=207; itens em z 204..206.
+# Test world (built by mundo_comandos): stone platform at x/z 180..215,
+# layers y 68..70, surface at y 71. Water and lava pools at y 69..70.
+# Row of blocks at z=198; mobs at z=207; items at z 204..206.
 
 CENAS=(
   01_spawn_meio_dia
@@ -25,7 +25,7 @@ CENAS=(
   11_pausa
 )
 
-# Comandos do console que montam o mundo de teste (um por linha).
+# Console commands that build the test world (one per line).
 mundo_comandos() {
   cat <<'EOF'
 fill 180 68 180 215 70 215 stone
@@ -58,10 +58,10 @@ setblock 214 71 198 log 0
 EOF
 }
 
-# Limpeza: tira mobs e itens do mundo, mantendo os jogadores.
+# Cleanup: removes mobs and items from the world, keeping the players.
 LIMPEZA="kill @e[type=!Player]"
 
-# Entidades de teste. NoAI congela os mobs; motion zero e PickupDelay alto congelam os itens.
+# Test entities. NoAI freezes the mobs; zero motion and high PickupDelay freeze the items.
 mobs_comandos() {
   cat <<'EOF'
 summon Zombie 198.5 71 207.5 {NoAI:1b}
@@ -86,7 +86,7 @@ itens_comandos() {
   done
 }
 
-# Cenas em dia/noite/chuva: no ponto de entrada (SPAWN), sem entidades.
+# Day/night/rain scenes: at the entry point (SPAWN), without entities.
 cena_01_spawn_meio_dia() {
   CENA_POSE="SPAWN 0 0"
   CENA_PREP=("time set 6000" "weather clear 100000")
