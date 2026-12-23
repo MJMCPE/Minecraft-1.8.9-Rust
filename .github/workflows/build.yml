@@ -18,6 +18,7 @@ concurrency:
 
 jobs:
   build:
+    name: Build ARM64
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -61,6 +62,8 @@ jobs:
         shell: bash
         env:
           ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
+          ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/28.2.13676358
+          ANDROID_NDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}/ndk/28.2.13676358
           APK_VERSION_NAME: ${{ steps.ver.outputs.version }}
           APK_VERSION_CODE: ${{ steps.ver.outputs.code }}
           APK_KEYSTORE_PASS: android
