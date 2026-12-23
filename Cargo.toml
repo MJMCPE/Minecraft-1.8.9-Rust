@@ -36,6 +36,3 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 # `patches/winit/src/platform_impl/android/mod.rs` (`mine_rs_mouse`). The rest is the original.
 [patch.crates-io]
 winit = { path = "patches/winit" }
-
-[lib]
-crate-type = ["cdylib", "rlib"]
