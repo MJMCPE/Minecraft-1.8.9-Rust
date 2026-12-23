@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       create_release:
-        description: "Create a GitHub Release"
-        required: true
+        description: "Create GitHub Release"
         type: boolean
+        required: true
         default: true
 
 permissions:
@@ -18,40 +18,57 @@ concurrency:
 
 jobs:
   build:
-    name: Build Android ARM64
+    name: Build ARM64
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          submodules: recursive
 
-      - name: Compute next version
+      - name: Compute version
         id: ver
         shell: bash
         run: |
           set -euo pipefail
           LAST=$(git tag -l 'v0.1.*' | sed 's/^v0\.1\.//' | grep -E '^[0-9]+$' | sort -n | tail -n1 || true)
-          if [ -z "$LAST" ]; then LAST=0; fi
+          LAST=${LAST:-0}
           NEXT=$((LAST + 1))
-          VERSION="0.1.${NEXT}"
-          echo "last=$LAST next=$NEXT version=$VERSION"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version=0.1.${NEXT}" >> "$GITHUB_OUTPUT"
+          echo "tag=v0.1.${NEXT}" >> "$GITHUB_OUTPUT"
 
-      - name: Set paths
+      - name: Detect layout
+        id: detect
+        shell: bash
         run: |
           set -euo pipefail
-          if [ -d rust ]; then RUST_DIR=rust; else RUST_DIR=.; fi
-          echo "RUST_DIR=$RUST_DIR" >> "$GITHUB_ENV"
-          if [ -d android/app ]; then
-            JNI_DIR="$GITHUB_WORKSPACE/android/app/src/main/jniLibs"
+          if [ -f android/settings.gradle ] || [ -f android/settings.gradle.kts ]; then
+            ANDROID_DIR=android
+          elif [ -f settings.gradle ] || [ -f settings.gradle.kts ]; then
+            ANDROID_DIR=.
           else
-            JNI_DIR="$GITHUB_WORKSPACE/android/src/main/jniLibs"
+            ANDROID_DIR=""
           fi
-          mkdir -p "$JNI_DIR"
-          echo "JNI_DIR=$JNI_DIR" >> "$GITHUB_ENV"
+          if [ -n "$ANDROID_DIR" ]; then
+            HAS_ANDROID=true
+            if [ -d "$ANDROID_DIR/app" ]; then
+              JNI="$GITHUB_WORKSPACE/$ANDROID_DIR/app/src/main/jniLibs"
+            else
+              JNI="$GITHUB_WORKSPACE/$ANDROID_DIR/src/main/jniLibs"
+            fi
+          else
+            HAS_ANDROID=false
+            JNI="$GITHUB_WORKSPACE/release/jniLibs"
+          fi
+          mkdir -p "$JNI"
+          echo "has_android=$HAS_ANDROID" >> "$GITHUB_OUTPUT"
+          echo "android_dir=$ANDROID_DIR" >> "$GITHUB_OUTPUT"
+          echo "jni_dir=$JNI" >> "$GITHUB_OUTPUT"
+          echo "JNI_DIR=$JNI" >> "$GITHUB_ENV"
+          test -f Cargo.toml || { echo "Cargo.toml missing at root"; exit 1; }
+          test -f src/lib.rs || { echo "src/lib.rs missing — [lib] cannot build"; exit 1; }
+          test -f patches/winit/Cargo.toml || { echo "patches/winit missing — path patch fails"; exit 1; }
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -62,51 +79,49 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Install Android SDK packages
+      - name: Install Android SDK + NDK
         shell: bash
         run: |
           set -euo pipefail
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0" \
-            "ndk;28.2.13676358"
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"
 
-      - name: Configure Android NDK
+      - name: Configure NDK
         run: |
           echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/28.2.13676358" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/28.2.13676358" >> "$GITHUB_ENV"
 
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust 1.88
+        uses: dtolnay/rust-toolchain@1.88.0
         with:
           targets: aarch64-linux-android
 
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --locked
 
-      - name: Build Rust engine for ARM64
+      - name: Build Rust library (arm64-v8a)
         shell: bash
         run: |
           set -euo pipefail
-          cd "$GITHUB_WORKSPACE/$RUST_DIR"
-          cargo ndk -t arm64-v8a -o "$JNI_DIR" build --release
-          SO_DIR="$JNI_DIR/arm64-v8a"
-          mapfile -t SO_FILES < <(find "$SO_DIR" -maxdepth 1 -type f -name '*.so' | sort)
+          cd "$GITHUB_WORKSPACE"
+          cargo ndk -t arm64-v8a -o "$JNI_DIR" build --release --lib
+          mapfile -t SO_FILES < <(find "$JNI_DIR/arm64-v8a" -maxdepth 1 -type f -name '*.so' | sort)
           if [ "${#SO_FILES[@]}" -eq 0 ]; then
-            echo "No native library produced in $SO_DIR"
+            echo "No .so produced in $JNI_DIR/arm64-v8a"
             find "$JNI_DIR" -type f -print || true
             exit 1
           fi
           printf '%s\n' "${SO_FILES[@]}"
 
-      - name: Configure Kotlin and Java JVM target
+      - name: Patch JVM target 17
+        if: steps.detect.outputs.has_android == 'true'
         shell: bash
         run: |
           set -euo pipefail
-          if [ -f android/app/build.gradle ]; then FILE=android/app/build.gradle; else FILE=android/build.gradle; fi
-          if ! grep -q "jvmTarget = '17'" "$FILE"; then
+          DIR="${{ steps.detect.outputs.android_dir }}"
+          FILE="$DIR/app/build.gradle"
+          [ -f "$FILE" ] || FILE="$DIR/build.gradle"
+          if [ -f "$FILE" ] && ! grep -q "jvmTarget = '17'" "$FILE"; then
             cat >> "$FILE" <<'EOF'
 
           android {
@@ -122,68 +137,83 @@ jobs:
           fi
 
       - name: Set up Gradle 8.7
+        if: steps.detect.outputs.has_android == 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
 
       - name: Build Android debug APK
-        working-directory: android
+        if: steps.detect.outputs.has_android == 'true'
         shell: bash
         run: |
           set -euo pipefail
+          cd "$GITHUB_WORKSPACE/${{ steps.detect.outputs.android_dir }}"
           if [ -x ./gradlew ]; then ./gradlew --no-daemon assembleDebug; else gradle --no-daemon assembleDebug; fi
 
       - name: Package engine ZIP
         env:
           VERSION: ${{ steps.ver.outputs.version }}
+        shell: bash
         run: |
           set -euo pipefail
           mkdir -p release/engine
           cp "$JNI_DIR"/arm64-v8a/*.so release/engine/
-
-          LIBS_JSON=""
+          LIBS=""
           for f in release/engine/*.so; do
             b="$(basename "$f")"
-            if [ -z "$LIBS_JSON" ]; then LIBS_JSON="\"$b\""; else LIBS_JSON="$LIBS_JSON, \"$b\""; fi
+            if [ -z "$LIBS" ]; then LIBS="\"$b\""; else LIBS="$LIBS, \"$b\""; fi
           done
-
           cat > release/engine/version.json <<EOF
           {
             "version": "$VERSION",
             "platform": "android",
             "abi": "arm64-v8a",
-            "libraries": [$LIBS_JSON]
+            "libraries": [$LIBS]
           }
           EOF
+          (cd release/engine && sha256sum *.so > SHA256SUMS.txt && zip -r ../engine-android-arm64.zip .)
 
-          cd release/engine
-          sha256sum *.so > SHA256SUMS.txt
-          zip -r ../engine-android-arm64.zip .
-          cd ../..
-
-      - name: Verify output files
+      - name: Collect outputs
+        id: out
+        shell: bash
         run: |
           set -euo pipefail
-          test -f android/app/build/outputs/apk/debug/app-debug.apk
           test -f release/engine-android-arm64.zip
-          ls -lh android/app/build/outputs/apk/debug/app-debug.apk release/engine-android-arm64.zip
+          APK=""
+          if [ "${{ steps.detect.outputs.has_android }}" = "true" ]; then
+            APK=$(find "$GITHUB_WORKSPACE/${{ steps.detect.outputs.android_dir }}" -path '*/build/outputs/apk/debug/*.apk' -type f | head -n1 || true)
+            [ -n "$APK" ] || { echo "APK not found"; exit 1; }
+          fi
+          echo "apk=$APK" >> "$GITHUB_OUTPUT"
+          ls -lh release/engine-android-arm64.zip $APK
 
-      - name: Upload APK and engine artifacts
+      - name: Upload engine artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Minecraft-1.8.9-Rust-Android-${{ steps.ver.outputs.version }}
-          path: |
-            android/app/build/outputs/apk/debug/app-debug.apk
-            release/engine-android-arm64.zip
+          name: Minecraft-Rust-Engine-${{ steps.ver.outputs.version }}
+          path: release/engine-android-arm64.zip
+          if-no-files-found: error
+
+      - name: Upload APK artifact
+        if: steps.detect.outputs.has_android == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Minecraft-Rust-APK-${{ steps.ver.outputs.version }}
+          path: ${{ steps.out.outputs.apk }}
           if-no-files-found: error
 
       - name: Create GitHub Release
         if: ${{ inputs.create_release }}
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.ver.outputs.tag }}
-          name: Minecraft 1.8.9 Rust Engine ${{ steps.ver.outputs.version }}
-          generate_release_notes: true
-          files: |
-            android/app/build/outputs/apk/debug/app-debug.apk
-            release/engine-android-arm64.zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          VER: ${{ steps.ver.outputs.version }}
+          APK: ${{ steps.out.outputs.apk }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "Minecraft 1.8.9 Rust Engine $VER" --generate-notes
+          fi
+          gh release upload "$TAG" release/engine-android-arm64.zip --clobber
+          if [ -n "$APK" ]; then gh release upload "$TAG" "$APK" --clobber; fi
